@@ -113,7 +113,7 @@ function mount(root,{api,campaignId,readOnly}){
    if(!disposed)controls.forEach(control=>control.disabled=false);
   }
  }
- function rowsHTML(rows,checks=false){return rows.map((r,i)=>`<article class="activity-tool-row">${checks?`<input type="checkbox" data-pick="${i}" aria-label="選擇 ${esc(r.studentName+' '+r.prizeName)}">`:''}<div><strong>${esc(r.studentName)}</strong><div class="item-meta">${esc(r.email)}</div><p>${esc(r.prizeName)} · ${esc(r.quantity)} 件<br>${esc(r.venue)} · ${esc(state(r.status))}</p></div></article>`).join('');}
+ function rowsHTML(rows,checks=false){return rows.map((r,i)=>`<article class="activity-tool-row">${checks?`<input type="checkbox" data-pick="${i}" aria-label="選擇 ${esc(r.studentName+' '+r.prizeName)}">`:''}<div><strong>${esc(r.studentName)}</strong><div class="item-meta">${esc(r.email)}</div><p>${esc(r.prizeName)} · ${esc(r.quantity)} 件<br>${esc(r.venue)} · ${esc(state(r.status))}${Number.isInteger(r.waitDays)?` · <strong>已等 ${esc(r.waitDays)} 天</strong>`:''}</p></div></article>`).join('');}
  function paintArrivalReceipt(){
   const box=body.querySelector('[data-arrival-receipt]');
   if(!box||!arrivalReceipt)return;

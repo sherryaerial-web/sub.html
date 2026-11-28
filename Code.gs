@@ -24498,6 +24498,30 @@ function rafflePickupInfo_(campaign, now) {
   return {pickupDeadline:deadline,pickupBlocked:!!deadline && (!Number.isFinite(Date.parse(deadline)) || Date.parse(now) > Date.parse(deadline))};
 }
 
+// Derive the current waiting period from the same validated journal as fulfillment.
+function readRafflePackingClaims_(campaignId) {
+  var state = readRaffleState_(), since = new Map(), now = Date.now();
+  state.events.forEach(function(entry) {
+    entry.event.changes.forEach(function(change) {
+      var c = change.claim;
+      if (c.campaignId !== campaignId) return;
+      if (c.status !== 'waiting') since.delete(c.id);
+      else if (!since.has(c.id)) since.set(c.id, Date.parse(entry.createdAt));
+    });
+  });
+  return state.claims.filter(function(c) { return c.campaignId === campaignId; }).map(function(c) {
+    var waiting = c.status === 'waiting' && !raffleIsFloorCourseClaim_(c);
+    var start = waiting && since.has(c.id) ? since.get(c.id) : null;
+    return Object.assign({},c,{packingWaiting:waiting,waitStart:start,waitDays:start == null ? null : Math.max(0,Math.floor((now-start)/86400000))});
+  });
+}
+function rafflePackingOrder_(a,b) {
+  if (a.packingWaiting !== b.packingWaiting) return a.packingWaiting ? -1 : 1;
+  if (a.waitStart == null && b.waitStart == null) return 0;
+  if (a.waitStart == null) return 1;
+  if (b.waitStart == null) return -1;
+  return a.waitStart-b.waitStart;
+}
 function getRaffleFulfillment_(session, query) {
   assertRafflePreparer_(session);
   query = query || {};
@@ -24507,7 +24531,7 @@ function getRaffleFulfillment_(session, query) {
   if (!campaign) throw new Error('請先選擇已設定的抽獎活動。');
   var offset = query.offset == null || query.offset === '' ? 0 : Number(query.offset);
   if (!Number.isInteger(offset) || offset < 0) throw new Error('備貨清單分頁格式有誤。');
-  var claims = readRaffleClaims_().filter(function(c) { return c.campaignId === campaign.id; });
+  var claims = readRafflePackingClaims_(campaign.id);
   var groups = Object.create(null), totals = {waiting:0,ready:0,claimed:0}, excluded = {digital:0,cancelled:0};
   claims.forEach(function(c) {
     if (raffleIsFloorCourseClaim_(c)) return;
@@ -24516,20 +24540,26 @@ function getRaffleFulfillment_(session, query) {
     if (!c.prizeId || !c.prizeName || !Number.isSafeInteger(c.quantity) || !Number.isSafeInteger(c.claimedQuantity) || c.quantity < 1 || c.claimedQuantity < 0 || c.claimedQuantity > c.quantity ||
         (['waiting','ready'].indexOf(c.status) >= 0 && c.claimedQuantity !== 0) || (c.status === 'partial' && !(c.claimedQuantity > 0 && c.claimedQuantity < c.quantity)) || (c.status === 'claimed' && c.quantity !== c.claimedQuantity)) throw new Error('備貨資料的狀態或數量不一致，請管理員核對。');
     var id = 'raffle_group_' + raffleHash_(JSON.stringify([campaign.id,c.prizeId,c.venue]));
-    if (!groups[id]) groups[id] = {id:id,prizeName:c.prizeName,venue:c.venue,claimCount:0,waiting:0,ready:0,claimed:0,claims:[]};
+    if (!groups[id]) groups[id] = {id:id,prizeName:c.prizeName,venue:c.venue,claimCount:0,waiting:0,ready:0,claimed:0,claims:[],packingWaiting:false,waitStart:null,waitDays:null};
     var group = groups[id];
     if (group.prizeName !== c.prizeName) throw new Error('同一獎品的名稱資料不一致，請管理員核對。');
     var waiting = c.status === 'waiting' ? c.quantity : 0;
     var ready = ['ready','partial'].indexOf(c.status) >= 0 ? c.quantity - c.claimedQuantity : 0;
+    if (waiting) {
+      group.packingWaiting = true;
+      if (c.waitStart != null && (group.waitStart == null || c.waitStart < group.waitStart)) {
+        group.waitStart = c.waitStart; group.waitDays = c.waitDays;
+      }
+    }
     group.claimCount++; group.waiting += waiting; group.ready += ready; group.claimed += c.claimedQuantity; group.claims.push(c);
     totals.waiting += waiting; totals.ready += ready; totals.claimed += c.claimedQuantity;
     if (![totals.waiting,totals.ready,totals.claimed].every(Number.isSafeInteger)) throw new Error('備貨數量超出安全範圍。');
   });
   var sorted = Object.keys(groups).map(function(id) { return groups[id]; }).sort(function(a,b) {
     var x = a.venue + '\n' + a.prizeName + '\n' + a.id, y = b.venue + '\n' + b.prizeName + '\n' + b.id;
-    return x < y ? -1 : x > y ? 1 : 0;
+    return rafflePackingOrder_(a,b) || (x < y ? -1 : x > y ? 1 : 0);
   });
-  var publicGroup = function(g) { return {id:g.id,prizeName:g.prizeName,venue:g.venue,claimCount:g.claimCount,waiting:g.waiting,ready:g.ready,claimed:g.claimed}; };
+  var publicGroup = function(g) { return {id:g.id,prizeName:g.prizeName,venue:g.venue,claimCount:g.claimCount,waiting:g.waiting,ready:g.ready,claimed:g.claimed,waitDays:g.waitDays}; };
   var deadline = campaign.pickupDeadline || '';
   var result = {campaignId:campaign.id,campaignName:campaign.name,readOnly:PropertiesService.getScriptProperties().getProperty('RAFFLE_WRITES_ENABLED') !== 'true',
     canPrepare:true,canCorrect:getSessionManagementCapabilities_(session).indexOf('raffle_admin') >= 0,
@@ -24538,11 +24568,11 @@ function getRaffleFulfillment_(session, query) {
   if (query.groupId) {
     var selected = groups[query.groupId];
     if (!selected) throw new Error('找不到備貨群組，請重新查看清單。');
-    selected.claims.sort(function(a,b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+    selected.claims.sort(function(a,b) { return rafflePackingOrder_(a,b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
     result.group = publicGroup(selected); result.totalClaims = selected.claims.length;
     var pages = raffleClaimGroups_(selected.claims);
     result.hasMore = offset+50 < pages.length;
-    result.claims = pages.slice(offset,offset+50).flat().map(function(c) { return Object.assign(rafflePublicClaim_(c),rafflePickupInfo_(campaign,new Date().toISOString()),result.canCorrect?{email:c.email}:{}); });
+    result.claims = pages.slice(offset,offset+50).flat().map(function(c) { return Object.assign(rafflePublicClaim_(c),{waitDays:c.waitDays},rafflePickupInfo_(campaign,new Date().toISOString()),result.canCorrect?{email:c.email}:{}); });
   } else result.groups = sorted.slice(offset,offset+50).map(publicGroup);
   return result;
 }

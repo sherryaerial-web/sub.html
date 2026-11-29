@@ -1,3 +1,4 @@
+import io
 import unittest
 from unittest.mock import patch
 
@@ -119,3 +120,21 @@ class PublishTests(unittest.TestCase):
     def test_public_tree_excludes_private_script_and_config(self):
         for name in ('Code.gs', 'appsscript.json', '.github/workflows/test.yml', '.env', 'tests/file.js'):
             self.assertFalse(release.WEB.fullmatch(name))
+
+
+class GoogleDenialTests(unittest.TestCase):
+    def test_scoped_diagnostics_never_print_raw_responses(self):
+        client = object.__new__(release.Targets)
+        client.google = 'test'
+        for marker, expected in (
+            ('ACCESS_TOKEN_SCOPE_INSUFFICIENT', '必要範圍'),
+            ('SERVICE_DISABLED', '未啟用'),
+            ('unknown private response', '未提供'),
+        ):
+            with self.subTest(marker=marker):
+                response = io.BytesIO((marker + ' private-id').encode())
+                failure = release.error.HTTPError('https://example.invalid', 403, 'Forbidden', {}, response)
+                with patch.object(release, 'api', side_effect=failure), self.assertRaises(RuntimeError) as caught:
+                    client.gas('/content', 'PUT', {'files': []})
+                self.assertIn(expected, str(caught.exception))
+                self.assertNotIn('private-id', str(caught.exception))

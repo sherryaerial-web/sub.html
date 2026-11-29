@@ -156,7 +156,24 @@ class Targets:
         self.google=answer['access_token']
         self.github=os.environ.pop('GH_TOKEN')
     def gas(self,path,method='GET',body=None):
-        return api(GAS+path,self.google,method,body)
+        try:
+            return api(GAS+path,self.google,method,body)
+        except error.HTTPError as failure:
+            if failure.code != 403:
+                raise
+            # The workflow log is public. Never include Google's raw response or identifiers.
+            detail = failure.read(65536).decode('utf-8', errors='replace').lower()
+            if 'access_token_scope_insufficient' in detail or 'insufficient authentication scopes' in detail:
+                reason = 'Google 回報發布授權缺少必要範圍'
+            elif 'service_disabled' in detail or 'accessnotconfigured' in detail:
+                reason = 'Google 回報此應用程式的 API 未啟用'
+            elif 'script.google.com/home/usersettings' in detail or 'user has not enabled' in detail:
+                reason = 'Google 回報帳號尚未啟用 Apps Script API 存取'
+            elif 'caller does not have permission' in detail or 'forbidden for the caller' in detail:
+                reason = 'Google 回報呼叫帳號沒有執行此操作的權限'
+            else:
+                reason = 'Google 未提供可公開辨識的拒絕原因'
+            raise RuntimeError('GAS HTTP 403：' + reason) from None
     def github_api(self,path,method='GET',body=None):
         return api(GITHUB+path,self.github,method,body)
     def head(self):

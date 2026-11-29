@@ -2128,7 +2128,7 @@
       </div>
       <form id="login-form" class="login-form-body">
         <h2 class="login-title">老師登入</h2>
-        <p class="login-copy">使用您的姓名與身分證末四碼</p>
+        <p class="login-copy">請選擇姓名，並輸入身分證末四碼。</p>
         <div class="field">
           <label for="login-teacher"><i data-lucide="user-round"></i>姓名</label>
           <div class="input-wrap">
@@ -5265,7 +5265,7 @@
       event.preventDefault();
       const teacherName = byId("login-teacher").value.trim();
       const pin = byId("login-pin").value.trim();
-      if (!teacherName || !pin) return setNotice("請輸入姓名與身分證末碼。", "error");
+      if (!teacherName || !pin) return setNotice("請選擇姓名，並輸入身分證末四碼。", "error");
       if (!/^\d{4}$/.test(pin)) return setNotice("身分證末碼請輸入 4 位數字。", "error");
 
       const button = byId("login-submit");

@@ -9,7 +9,7 @@ function fixture(prizeId='D賞-028') {
   s.props.set('RAFFLE_FIXED_GIFT_STOCK_JSON',JSON.stringify({ownerScriptId:'fixture-script',items:[{campaignId:config.id,prizeId:'GIFT-BALL-2026',total:297}]}));
   c.ScriptApp={getScriptId:()=> 'fixture-script'};
   c.readRaffleBallCatalog_=()=>({sheetId:config.sourceSpreadsheetId,enabled:true,prizeId:'GIFT-BALL-2026',total:297});
-  const floor={id:'floor-fixture',campaignId:config.id,email:'a@example.test',studentName:'示範',prizeId,prizeName:prizeId==='C賞-027'?'免費空中課任選一堂':'免費地板課任選一堂',venue:'',quantity:1,claimedQuantity:0,status:'waiting',sourceFingerprint:'floor-source'};
+  const floor={id:'floor-fixture',campaignId:config.id,email:'a@example.test',studentName:'示範',prizeId,prizeName:{'S賞-002':'免費私人課一堂','C賞-027':'免費空中課任選一堂','D賞-028':'免費地板課任選一堂'}[prizeId],venue:'',quantity:1,claimedQuantity:0,status:'waiting',sourceFingerprint:'floor-source'};
   const ball=(id,qty,email='a@example.test')=>c.raffleFixedGiftClaim_(config,{id,passId:qty===2?'51':'50',price:999,purchasedAt:'2026-11-20T12:00:00+08:00',email,name:'示範'},{prizeId:'GIFT-BALL-2026',prizeName:'購卡贈送球',venue:'教室現貨',quantity:qty});
   const balls=[ball('9001',2),ball('9002',2),ball('9003',1,'other@example.test')];
   // Existing production awards reach the journal as versioned imports.
@@ -41,7 +41,7 @@ test('group pickup rejects mismatched students, stale or incomplete groups and e
  assert.throws(()=>c.mutateRaffleClaim_(admin,op),/期限|截止/);
  assert.equal(s.writes(),0);
 });
-for(const id of ['D賞-028','C賞-027']) test(id+' course redemption needs no venue and keeps a reversible audit',()=>{
+for(const id of ['S賞-002','C賞-027','D賞-028']) test(id+' course redemption needs no venue and keeps a reversible audit',()=>{
  const s=fixture(id),{c,floor}=s,op={action:'redeem-floor',venue:'',claimId:floor.id,version:1,requestId:'floor-redeem-00001'};
  assert.throws(()=>c.mutateRaffleClaim_({teacherName:'老師'},op));
  assert.throws(()=>c.mutateRaffleClaim_(admin,{...op,action:'prepare',venue:'晴光'}));

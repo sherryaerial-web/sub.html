@@ -170,9 +170,9 @@ test('floor prize shows issue confirmation for managers with no physical prepara
  assert.match(api.renderClaims([{...floor,status:'claimed',claimedQuantity:1}],[],{readOnly:false,canCorrect:true}),/更正發卡紀錄/);
 });
 
-test('both production single-class cards bypass physical arrival on older claim payloads',()=>{
+test('all production single-class cards bypass physical arrival on older claim payloads',()=>{
  const api=load();
- for(const prizeId of ['C賞-027','D賞-028']){
+ for(const prizeId of ['S賞-002','C賞-027','D賞-028']){
   const row={id:'legacy',studentKey:'s',campaignId:'christmas-2026',prizeId,status:'waiting',venue:'',quantity:1,claimedQuantity:0};
   const html=api.renderClaims([row],[],{readOnly:false,canCorrect:true,canPrepare:true});
   assert.match(html,/確認已發課卡/);

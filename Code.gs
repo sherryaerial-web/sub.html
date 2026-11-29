@@ -24477,7 +24477,7 @@ function raffleClaimGroups_(claims) {
 }
 
 function raffleIsCourseCardClaim_(claim) {
-  return claim.campaignId === 'christmas-2026' && ['D賞-028','C賞-027'].indexOf(claim.prizeId) >= 0;
+  return claim.campaignId === 'christmas-2026' && ['S賞-002','C賞-027','D賞-028'].indexOf(claim.prizeId) >= 0;
 }
 
 function raffleIsDirectBallClaim_(claim) {

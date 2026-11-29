@@ -15,7 +15,7 @@
   const canCollectBall = item => item.directBall === true && !item.pickupBlocked && ['ready','partial'].includes(item.status);
   const ballBalance = item => Number(item.quantity) - Number(item.claimedQuantity);
   const isCourseCard = item => item.courseCard === true || item.floorCourse === true ||
-    (item.campaignId === 'christmas-2026' && ['C賞-027','D賞-028'].includes(item.prizeId));
+    (item.campaignId === 'christmas-2026' && ['S賞-002','C賞-027','D賞-028'].includes(item.prizeId));
   function renderCourseClaim(item, permissions) {
     const awaiting = ['waiting','ready'].includes(item.status);
     const redeemable = awaiting && !item.pickupBlocked && !permissions.pickupBlocked;
@@ -58,7 +58,7 @@
         const onHold=(item.pickupBlocked||permissions.pickupBlocked)&&['ready','waiting','partial'].includes(item.status);
         return `<div class="raffle-prize">
         <div><strong>${escape(item.prizeName)}</strong><span class="status-pill">${escape(onHold?'暫停領取':status(item.status))}</span></div>
-        <p class="item-meta">${escape((campaigns.find(c => c.id === item.campaignId) || {}).name || '')}｜${escape(item.venue || '非實體領取／待確認館別')}｜${escape(item.claimedQuantity || 0)}／${escape(item.quantity || 1)} 件已領</p>
+        <p class="item-meta">${escape((campaigns.find(c => c.id === item.campaignId) || {}).name || '')}｜${escape(item.status === 'digital' ? '電子折價券・無須選館' : (item.venue || '待確認館別'))}｜${escape(item.claimedQuantity || 0)}／${escape(item.quantity || 1)} 件已領</p>
         <p><strong>${onHold?'領取期限需核對，請暫停交付':['ready','partial'].includes(item.status) ? `尚可領取 ${escape(Number(item.quantity) - Number(item.claimedQuantity || 0))} 件` : item.status === 'waiting' ? '尚未備妥，請先等到館確認' : escape(status(item.status))}</strong> · 已領取 ${escape(item.claimedQuantity || 0)} 件</p>
         ${Number.isInteger(item.waitDays)?`<p class="item-meta">已等 ${escape(item.waitDays)} 天</p>`:''}
         ${item.claimedAt ? `<p class="item-meta">領取：${escape(item.claimedAt)}｜經手：${escape(item.claimedBy)}</p>` : ''}

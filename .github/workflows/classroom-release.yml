@@ -62,14 +62,19 @@ jobs:
           src="$RUNNER_TEMP/classroom-tests"
           mkdir -m 755 "$src"
           git -C stage archive "$CANDIDATE" | tar -x -C "$src"
+          # The credential scan enumerates tracked files. Supply only the index, without remotes or history.
+          git init -q "$src"
+          git -C stage ls-tree -rz "$CANDIDATE" | git -C "$src" update-index -z --index-info
           chmod -R a+rX "$src"
           log="$RUNNER_TEMP/results.tap"
           docker pull node:24-bookworm
           status=0
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node \
-            --mount "type=bind,src=$src,dst=/workspace,readonly" -e TZ=Asia/Taipei -w /workspace \
+            --mount "type=bind,src=$src,dst=/workspace,readonly" -e TZ=Asia/Taipei \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace -w /workspace \
             node:24-bookworm sh -c 'node --test --test-reporter=tap tests/*.test.js' > "$log" 2>&1 || status=$?
           grep -E '^# (tests|pass|fail|skipped) [0-9]+$' "$log" | tail -4 | tee -a "$GITHUB_STEP_SUMMARY"
+          awk '/^not ok [0-9]+ / {print "Failed test number", $3}' "$log"
           test "$status" -eq 0
           grep -qE '^# pass [1-9][0-9]*$' "$log"
 

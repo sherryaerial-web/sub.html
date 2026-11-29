@@ -1,0 +1,107 @@
+name: 教室網頁與 GAS 正式發布
+run-name: 教室發布 · ${{ inputs.mode || 'release' }} · ${{ inputs.candidate || github.event.issue.title || 'main' }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 演練只核對線上版本，正式發布會更新網頁及 GAS
+        type: choice
+        options: [rehearse, release]
+        default: rehearse
+        required: true
+      candidate:
+        description: 私人測試庫版本（完整 SHA），留白使用 main
+        type: string
+  issues:
+    types: [opened]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.issue.user.id == 258599864 && startsWith(github.event.issue.title, 'classroom-release '))) && 'classroom-production-publish' || format('ignored-{0}', github.run_id) }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.actor_id == '258599864') || (github.event.issue.user.id == 258599864 && startsWith(github.event.issue.title, 'classroom-release ')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    environment: classroom-release-source
+    outputs:
+      candidate: ${{ steps.plan.outputs.candidate }}
+      head: ${{ steps.plan.outputs.head }}
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: sherryaerial-web/classroom-cloud-staging
+          ref: main
+          path: stage
+          ssh-key: ${{ secrets.STAGING_READ_KEY }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 驗證發布與復原邏輯
+        run: python3 -m unittest discover -s control/.github/classroom-release
+      - name: 鎖定要核准的版本
+        id: plan
+        env:
+          MODE: ${{ inputs.mode }}
+          CANDIDATE: ${{ inputs.candidate }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: python3 control/.github/classroom-release/release.py plan
+      - name: 執行教室完整測試
+        env:
+          CANDIDATE: ${{ steps.plan.outputs.candidate }}
+        run: |
+          src="$RUNNER_TEMP/classroom-tests"
+          mkdir -m 755 "$src"
+          git -C stage archive "$CANDIDATE" | tar -x -C "$src"
+          chmod -R a+rX "$src"
+          log="$RUNNER_TEMP/results.tap"
+          docker pull node:24-bookworm
+          status=0
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user node \
+            --mount "type=bind,src=$src,dst=/workspace,readonly" -e TZ=Asia/Taipei -w /workspace \
+            node:24-bookworm sh -c 'node --test --test-reporter=tap tests/*.test.js' > "$log" 2>&1 || status=$?
+          grep -E '^# (tests|pass|fail|skipped) [0-9]+$' "$log" | tail -4 | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$status" -eq 0
+          grep -qE '^# pass [1-9][0-9]*$' "$log"
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: classroom-production
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: sherryaerial-web/classroom-cloud-staging
+          ref: main
+          path: stage
+          fetch-depth: 0
+          ssh-key: ${{ secrets.STAGING_READ_KEY }}
+          persist-credentials: false
+      - name: 核准後執行並核對正式版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAS_OAUTH: ${{ secrets.CLASSROOM_GAS_OAUTH }}
+          CLASSROOM_GAS_PROJECT: ${{ secrets.CLASSROOM_GAS_PROJECT }}
+          CLASSROOM_GAS_DEPLOY: ${{ secrets.CLASSROOM_GAS_DEPLOY }}
+          REVIEWED_HEAD: ${{ needs.prepare.outputs.head }}
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          MODE: ${{ needs.prepare.outputs.mode }}
+        run: python3 control/.github/classroom-release/release.py apply | tee -a "$GITHUB_STEP_SUMMARY"

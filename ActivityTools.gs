@@ -9,11 +9,11 @@ function activityToolWrite_(session,op) {
   if(PropertiesService.getScriptProperties().getProperty('RAFFLE_WRITES_ENABLED')!=='true')throw Error('目前為唯讀模式。');
   if(!op||!/^[A-Za-z0-9_-]{12,100}$/.test(op.requestId||''))throw Error('操作編號無效。');
 }
-function activityPackingRow_(c){return {id:c.id,version:c.version,studentName:c.studentName,email:c.email,prizeId:c.prizeId,prizeName:c.prizeName,venue:c.venue,quantity:c.quantity-c.claimedQuantity,total:c.quantity,claimed:c.claimedQuantity,status:c.status,floorCourse:raffleIsFloorCourseClaim_(c),waitDays:c.waitDays == null ? null : c.waitDays};}
+function activityPackingRow_(c){return {id:c.id,version:c.version,studentName:c.studentName,email:c.email,prizeId:c.prizeId,prizeName:c.prizeName,venue:c.venue,quantity:c.quantity-c.claimedQuantity,total:c.quantity,claimed:c.claimedQuantity,status:c.status,courseCard:raffleIsCourseCardClaim_(c),floorCourse:raffleIsCourseCardClaim_(c)&&c.prizeId==='D賞-028',waitDays:c.waitDays == null ? null : c.waitDays};}
 function getActivityPacking_(session,q) {
   q=q||{};activityToolCampaign_(session,q.campaignId);
   var offset=Number(q.offset||0);if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error('頁碼不正確。');
-  var all=readRafflePackingClaims_(q.campaignId).filter(function(c){return ['waiting','ready','partial'].indexOf(c.status)>=0&&c.quantity>c.claimedQuantity&&c.venue&&c.prizeId!=='test-notice-only';});
+  var all=readRafflePackingClaims_(q.campaignId).filter(function(c){return ['waiting','ready','partial'].indexOf(c.status)>=0&&c.quantity>c.claimedQuantity&&c.venue&&!raffleIsCourseCardClaim_(c)&&c.prizeId!=='test-notice-only';});
   var venues=Array.from(new Set(all.map(function(c){return c.venue;}))).sort(),prizes=Array.from(new Set(all.map(function(c){return c.prizeName;}))).sort();
   var matches=all.filter(function(c){return(!q.venue||c.venue===q.venue)&&(!q.prizeName||c.prizeName===q.prizeName)&&(!q.state||c.status===q.state);}).sort(function(a,b){return rafflePackingOrder_(a,b)||(a.venue+a.prizeName+a.studentName+a.id).localeCompare(b.venue+b.prizeName+b.studentName+b.id);});
   return{rows:matches.slice(offset,offset+50).map(activityPackingRow_),offset,nextOffset:offset+50<matches.length?offset+50:null,total:matches.length,venues,prizes};

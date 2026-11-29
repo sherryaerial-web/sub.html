@@ -2,14 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {setup,admin,campaign} = require('./helpers/raffle-mail-fixture');
 
-function fixture() {
+function fixture(prizeId='D賞-028') {
   const s=setup(), c=s.c;
   const config={...campaign,id:'christmas-2026',sourceSpreadsheetId:'1Sdi96hIru-Vag8hFl6bEo6xMhpjgVkro75dH1PNvpRM'};
   s.props.set('RAFFLE_CAMPAIGNS_JSON',JSON.stringify([config]));
   s.props.set('RAFFLE_FIXED_GIFT_STOCK_JSON',JSON.stringify({ownerScriptId:'fixture-script',items:[{campaignId:config.id,prizeId:'GIFT-BALL-2026',total:297}]}));
   c.ScriptApp={getScriptId:()=> 'fixture-script'};
   c.readRaffleBallCatalog_=()=>({sheetId:config.sourceSpreadsheetId,enabled:true,prizeId:'GIFT-BALL-2026',total:297});
-  const floor={id:'floor-fixture',campaignId:config.id,email:'a@example.test',studentName:'示範',prizeId:'D賞-028',prizeName:'免費地板課任選一堂',venue:'',quantity:1,claimedQuantity:0,status:'waiting',sourceFingerprint:'floor-source'};
+  const floor={id:'floor-fixture',campaignId:config.id,email:'a@example.test',studentName:'示範',prizeId,prizeName:prizeId==='C賞-027'?'免費空中課任選一堂':'免費地板課任選一堂',venue:'',quantity:1,claimedQuantity:0,status:'waiting',sourceFingerprint:'floor-source'};
   const ball=(id,qty,email='a@example.test')=>c.raffleFixedGiftClaim_(config,{id,passId:qty===2?'51':'50',price:999,purchasedAt:'2026-11-20T12:00:00+08:00',email,name:'示範'},{prizeId:'GIFT-BALL-2026',prizeName:'購卡贈送球',venue:'教室現貨',quantity:qty});
   const balls=[ball('9001',2),ball('9002',2),ball('9003',1,'other@example.test')];
   // Existing production awards reach the journal as versioned imports.
@@ -41,12 +41,13 @@ test('group pickup rejects mismatched students, stale or incomplete groups and e
  assert.throws(()=>c.mutateRaffleClaim_(admin,op),/期限|截止/);
  assert.equal(s.writes(),0);
 });
-test('floor course records an already issued card without a venue and keeps a reversible audit',()=>{
- const s=fixture(),{c,floor}=s,op={action:'redeem-floor',venue:'',claimId:floor.id,version:1,requestId:'floor-redeem-00001'};
+for(const id of ['D賞-028','C賞-027']) test(id+' course redemption needs no venue and keeps a reversible audit',()=>{
+ const s=fixture(id),{c,floor}=s,op={action:'redeem-floor',venue:'',claimId:floor.id,version:1,requestId:'floor-redeem-00001'};
  assert.throws(()=>c.mutateRaffleClaim_({teacherName:'老師'},op));
  assert.throws(()=>c.mutateRaffleClaim_(admin,{...op,action:'prepare',venue:'晴光'}));
  assert.throws(()=>c.mutateRaffleClaim_(admin,{...op,venue:'晴光'}));
- assert.equal(c.rafflePublicClaim_(floor).floorCourse,true);
+ assert.equal(c.rafflePublicClaim_(floor).courseCard,true);
+ assert.equal(c.getRaffleFulfillment_(admin,{campaignId:floor.campaignId}).groups.some(g=>g.prizeName===floor.prizeName),false);
  const r=c.mutateRaffleClaim_(admin,op);
  assert.equal(r.status,'claimed');assert.equal(r.claimedQuantity,1);
  assert.equal(c.readRaffleClaims_().find(x=>x.id===floor.id).venue,'');

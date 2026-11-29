@@ -24476,8 +24476,8 @@ function raffleClaimGroups_(claims) {
   return groups;
 }
 
-function raffleIsFloorCourseClaim_(claim) {
-  return claim.campaignId === 'christmas-2026' && claim.prizeId === 'D賞-028';
+function raffleIsCourseCardClaim_(claim) {
+  return claim.campaignId === 'christmas-2026' && ['D賞-028','C賞-027'].indexOf(claim.prizeId) >= 0;
 }
 
 function raffleIsDirectBallClaim_(claim) {
@@ -24488,7 +24488,7 @@ function rafflePublicClaim_(c) {
     var email = cleanText_(c.email).toLowerCase(), at = email.indexOf('@');
     return { id: c.id, campaignId: c.campaignId, studentKey: raffleHash_(email), studentName: c.studentName,
       maskedEmail: email.slice(0, 1) + '•••' + (at >= 0 ? email.slice(at) : ''), prizeName: c.prizeName,
-      prizeId: c.prizeId, directBall: raffleIsDirectBallClaim_(c), floorCourse: raffleIsFloorCourseClaim_(c),
+      prizeId: c.prizeId, directBall: raffleIsDirectBallClaim_(c), floorCourse: raffleIsCourseCardClaim_(c) && c.prizeId === 'D賞-028', courseCard: raffleIsCourseCardClaim_(c),
       venue: c.venue, quantity: c.quantity, claimedQuantity: c.claimedQuantity, status: c.status,
       claimedAt: c.claimedAt || '', claimedBy: c.claimedBy || '', version: Number(c.version) || 0 };
 }
@@ -24510,7 +24510,7 @@ function readRafflePackingClaims_(campaignId) {
     });
   });
   return state.claims.filter(function(c) { return c.campaignId === campaignId; }).map(function(c) {
-    var waiting = c.status === 'waiting' && !raffleIsFloorCourseClaim_(c);
+    var waiting = c.status === 'waiting' && !raffleIsCourseCardClaim_(c);
     var start = waiting && since.has(c.id) ? since.get(c.id) : null;
     return Object.assign({},c,{packingWaiting:waiting,waitStart:start,waitDays:start == null ? null : Math.max(0,Math.floor((now-start)/86400000))});
   });
@@ -24534,7 +24534,7 @@ function getRaffleFulfillment_(session, query) {
   var claims = readRafflePackingClaims_(campaign.id);
   var groups = Object.create(null), totals = {waiting:0,ready:0,claimed:0}, excluded = {digital:0,cancelled:0};
   claims.forEach(function(c) {
-    if (raffleIsFloorCourseClaim_(c)) return;
+    if (raffleIsCourseCardClaim_(c)) return;
     if (c.status === 'digital') { excluded.digital++; return; }
     if (c.status === 'cancelled') { excluded.cancelled++; if (!c.claimedQuantity) return; }
     if (!c.prizeId || !c.prizeName || !Number.isSafeInteger(c.quantity) || !Number.isSafeInteger(c.claimedQuantity) || c.quantity < 1 || c.claimedQuantity < 0 || c.claimedQuantity > c.quantity ||
@@ -24968,11 +24968,11 @@ function buildRaffleOverview_(campaign, claims, jobs, now) {
   claims.filter(function(c) { return c.campaignId === campaign.id; }).forEach(function(c) {
     if (['waiting','ready','partial','claimed','digital','cancelled'].indexOf(c.status) < 0 || !Number.isSafeInteger(c.quantity) || c.quantity < 1 || !Number.isSafeInteger(c.claimedQuantity) || c.claimedQuantity < 0 || c.claimedQuantity > c.quantity ||
         (['waiting','ready','digital'].indexOf(c.status) >= 0 && c.claimedQuantity !== 0) || (c.status === 'partial' && !(c.claimedQuantity > 0 && c.claimedQuantity < c.quantity)) || (c.status === 'claimed' && c.claimedQuantity !== c.quantity)) throw new Error('領獎狀態或數量不一致，無法產生活動總覽。');
-    if (raffleIsFloorCourseClaim_(c)) {
+    if (raffleIsCourseCardClaim_(c)) {
       if (c.status === 'claimed') floorCourses.issued++;
       else if (c.status === 'cancelled') floorCourses.cancelled++;
       else if (['waiting','ready'].indexOf(c.status) >= 0) floorCourses.pending++;
-      else throw new Error('地板課兌換狀態需核對。');
+      else throw new Error('課卡兌換狀態需核對。');
       return;
     }
     counts.total++; counts[c.status]++; counts.deliveredUnits += c.claimedQuantity;
@@ -25314,8 +25314,8 @@ function readRaffleState_() {
             ballIds[c.id] = true;
             ballCount += c.claimedQuantity - prior.claimedQuantity;
           }
-          if (event.action === 'redeem-floor' && (!raffleIsFloorCourseClaim_(c) || ['waiting','ready'].indexOf(prior.status) < 0 || c.quantity !== 1 || c.status !== 'claimed' || c.claimedBy !== event.actor || !Number.isFinite(Date.parse(c.claimedAt)))) throw new Error('地板課兌換紀錄不符。');
-          if (event.action === 'correct-floor' && (!raffleIsFloorCourseClaim_(c) || prior.status !== 'claimed' || c.quantity !== 1 || c.status !== 'waiting' || c.claimedAt || c.claimedBy || !event.reason.trim() || event.reason.length > 300)) throw new Error('地板課兌換更正紀錄不符。');
+          if (event.action === 'redeem-floor' && (!raffleIsCourseCardClaim_(c) || ['waiting','ready'].indexOf(prior.status) < 0 || c.quantity !== 1 || c.status !== 'claimed' || c.claimedBy !== event.actor || !Number.isFinite(Date.parse(c.claimedAt)))) throw new Error('課卡兌換紀錄不符。');
+          if (event.action === 'correct-floor' && (!raffleIsCourseCardClaim_(c) || prior.status !== 'claimed' || c.quantity !== 1 || c.status !== 'waiting' || c.claimedAt || c.claimedBy || !event.reason.trim() || event.reason.length > 300)) throw new Error('課卡兌換更正紀錄不符。');
           if (event.action === 'prepare' && (prior.status !== 'waiting' || c.status !== 'ready' || !c.venue)) throw new Error('領獎日誌到館狀態不符。');
           if (['collect','collect-balls'].indexOf(event.action) >= 0 && (['ready','partial'].indexOf(prior.status) < 0 || ['partial','claimed'].indexOf(c.status) < 0 || c.claimedQuantity <= prior.claimedQuantity || !c.venue || c.claimedBy !== event.actor || !Number.isFinite(Date.parse(c.claimedAt)))) throw new Error('領獎日誌領取異動不符。');
           if (event.action === 'correct' && (!event.reason.trim() || ['ready','partial','claimed'].indexOf(prior.status) < 0 || ['ready','partial'].indexOf(c.status) < 0 || c.claimedQuantity >= prior.claimedQuantity)) throw new Error('領獎日誌更正異動不符。');
@@ -25447,7 +25447,7 @@ function applyRaffleClaimMutation_(claim, session, operation, campaign, now) {
   if (['prepare','collect','restore','redeem-floor'].indexOf(action) >= 0 && rafflePickupInfo_(campaign,now).pickupBlocked) throw new Error('已超過領取截止時間或期限設定有誤，請聯絡管理員。');
   if (action === 'redeem-floor' || action === 'correct-floor') {
     assertCapabilitySession_(session, 'raffle_admin');
-    if (!raffleIsFloorCourseClaim_(c) || c.quantity !== 1 || cleanText_(operation.venue)) throw new Error('地板課獎項資料不符。');
+    if (!raffleIsCourseCardClaim_(c) || c.quantity !== 1 || cleanText_(operation.venue)) throw new Error('單堂課卡獎項資料不符。');
     if (action === 'redeem-floor') {
       if (['waiting','ready'].indexOf(c.status) < 0 || c.claimedQuantity !== 0) throw new Error('此課卡已登記兌換或資格已關閉，請重新核對。');
       c.status = 'claimed'; c.claimedQuantity = 1; c.claimedAt = now; c.claimedBy = getSessionTeacherName_(session);
@@ -25456,8 +25456,8 @@ function applyRaffleClaimMutation_(claim, session, operation, campaign, now) {
       if (c.status !== 'claimed' || !reason || reason.length > 300) throw new Error('只能更正已發卡紀錄，請填寫 1 至 300 字的理由。');
       c.status = 'waiting'; c.claimedQuantity = 0; c.claimedAt = ''; c.claimedBy = '';
     }
-  } else if (raffleIsFloorCourseClaim_(c) && action !== 'revoke') {
-    throw new Error('地板課請使用課卡兌換功能，無須選館。');
+  } else if (raffleIsCourseCardClaim_(c) && action !== 'revoke') {
+    throw new Error('單堂課請使用課卡兌換功能，無須選館。');
   } else if (action === 'prepare') {
     assertRafflePreparer_(session);
     if (c.status !== 'waiting') throw new Error('此筆不是待備貨，請重新核對。');

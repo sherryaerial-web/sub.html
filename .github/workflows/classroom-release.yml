@@ -78,6 +78,23 @@ jobs:
           test "$status" -eq 0
           grep -qE '^# pass [1-9][0-9]*$' "$log"
 
+  approval_link:
+    if: github.event_name == 'issues'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: 將這個版本的核准連結放回發布單
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none \
+            --body "雲端測試已通過。[用手機開啟本次發布，核對並核准]($url)"
+
   publish:
     needs: prepare
     runs-on: ubuntu-latest

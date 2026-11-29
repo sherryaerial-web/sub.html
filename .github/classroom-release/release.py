@@ -169,7 +169,7 @@ class Targets:
         config=self.gas(DEP)['deploymentConfig']
         return self.gas(DEP,'PUT',{'deploymentConfig':{**config,'description':description,'versionNumber':version}})
     def gas_health(self):
-        body=http('https://script.google.com/macros/s/'+DEPLOYMENT+'/exec?healthcheck='+str(time.time_ns()))
+        body=http('https://script.google.com/macros/s/'+DEPLOYMENT+'/exec')
         require('系統連線正常' in body.decode(),'GAS 健康回應有誤')
     def set_ref(self,sha):
         self.github_api('/git/refs/heads/main','PATCH',{'sha':sha,'force':False})

@@ -1,0 +1,38 @@
+name: 手機教室版本確認
+on: workflow_call
+permissions: {}
+jobs:
+  signal:
+    if: >-
+      github.repository_id == '1476625713' && github.event_name == 'push' &&
+      github.event.sender.id == 258599864 && github.event.created == true &&
+      github.event.deleted == false && github.event.forced == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha && github.run_attempt == '1' &&
+      startsWith(github.ref, 'refs/heads/mobile-publish/')
+    permissions:
+      id-token: write
+    timeout-minutes: 2
+    runs-on: ubuntu-latest
+    steps:
+      - name: 送出對應版本的 GitHub 身分證明
+        shell: python
+        run: |
+          import json, os, urllib.error, urllib.request
+          import urllib.parse
+          audience = urllib.parse.quote('urn:sherryaerial:classroom-mobile-review:v1', safe='')
+          endpoint = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'] + '&audience=' + audience
+          credentials = {'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']}
+          with urllib.request.urlopen(urllib.request.Request(endpoint, headers=credentials), timeout=20) as reply:
+              token = json.load(reply)['value']
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          client = urllib.request.build_opener(NoRedirect())
+          relay = 'https://classroom-mobile-review.sherry-line-ai.workers.dev/github'
+          request = urllib.request.Request(relay, method='POST', headers={'Authorization':'Bearer '+token})
+          try:
+              with client.open(request, timeout=30) as reply:
+                  print(reply.read(180).decode())
+          except urllib.error.HTTPError as err:
+              raise SystemExit('核准服務回應 HTTP ' + str(err.code))

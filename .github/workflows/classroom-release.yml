@@ -1,5 +1,5 @@
 name: 教室網頁與 GAS 正式發布
-run-name: 教室發布 · ${{ inputs.mode || 'release' }} · ${{ inputs.candidate || github.event.issue.title || 'main' }}
+run-name: ${{ inputs.mobile_request && format('mobile {0} {1} {2}', inputs.mode, inputs.candidate, inputs.mobile_request) || format('教室發布 · {0} · {1}', inputs.mode || 'release', inputs.candidate || github.event.issue.title || 'main') }}
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +12,10 @@ on:
       candidate:
         description: 私人測試庫版本（完整 SHA），留白使用 main
         type: string
+      mobile_request:
+        description: 手機版本識別碼（一般發布留白）
+        type: string
+        required: false
   issues:
     types: [opened]
 permissions: {}
@@ -96,6 +100,8 @@ jobs:
             --body "雲端測試已通過。[用手機開啟本次發布，核對並核准]($url)"
 
   publish:
+    # A new run requires a new mobile confirmation. The review API has no attempt selector.
+    if: ${{ !inputs.mobile_request || github.run_attempt == '1' }}
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -40,4 +40,4 @@ jobs:
               with client.open(request, timeout=30) as reply:
                   print(reply.read(180).decode())
           except urllib.error.HTTPError as err:
-              raise SystemExit('核准服務回應 HTTP ' + str(err.code))
+              raise SystemExit('核准服務回應 HTTP ' + str(err.code) + ' ' + err.headers.get('X-Review-Status', ''))

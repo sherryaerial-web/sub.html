@@ -30,7 +30,7 @@ jobs:
                   return None
           client = urllib.request.build_opener(NoRedirect())
           relay = 'https://classroom-mobile-review.sherry-line-ai.workers.dev/github'
-          request = urllib.request.Request(relay, method='POST', headers={'Authorization':'Bearer '+token})
+          request = urllib.request.Request(relay, method='POST', headers={'Authorization':'Bearer '+token,'User-Agent':'sherry-classroom-release/1.0','Accept':'application/json'})
           try:
               with client.open(request, timeout=30) as reply:
                   print(reply.read(180).decode())

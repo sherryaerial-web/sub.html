@@ -120,7 +120,10 @@ def http(url, method='GET', data=None, headers=None):
 
 def api(url, token, method='GET', body=None):
     data=json.dumps(body,ensure_ascii=False).encode() if body is not None else None
-    result=http(url,method,data,{'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'classroom-release'})
+    headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'classroom-release'}
+    if method == 'GET':
+        headers['Cache-Control'] = 'no-cache'
+    result=http(url,method,data,headers)
     return json.loads(result) if result else {}
 
 
@@ -180,6 +183,11 @@ class Targets:
         return self.github_api('/git/ref/heads/main')['object']['sha']
     def version(self):
         return self.gas(DEP)['deploymentConfig']['versionNumber']
+    def release_version_matches(self, version, label):
+        config = self.gas(DEP)['deploymentConfig']
+        snapshot = self.gas('/versions/'+str(version))
+        return (config.get('versionNumber') == snapshot.get('versionNumber') == version
+                and config.get('description') == snapshot.get('description') == label)
     def contents(self,version=None):
         return self.gas('/content'+('?versionNumber='+str(version) if version else ''))['files']
     def set_version(self,version,description):
@@ -223,8 +231,15 @@ class Targets:
                 time.sleep(8)
 
 
-def verify_live(t,version,items):
-    require(t.version()==version and signatures(t.contents(version))==signatures(items),'GAS 正式版本或模組不符')
+def verify_live(t,version,items,previous=None):
+    # A successful update can still be followed by a read of the previous deployment.
+    for attempt in range(12):
+        seen = t.version()
+        if seen == version:
+            break
+        require(seen == previous and attempt < 11, 'GAS 正式版本不符')
+        time.sleep(3)
+    require(signatures(t.contents(version))==signatures(items),'GAS 正式模組不符')
     t.gas_health()
 
 
@@ -233,51 +248,70 @@ def execute(t,head,candidate,mode):
     oldver=state['gasVersion']
     oldfiles,newfiles=gas_files(old),gas_files(new)
     require(t.head()==head,'核准期間正式 main 已更新，請重建發布單')
-    verify_live(t,oldver,oldfiles)
-    require(signatures(t.contents())==signatures(oldfiles),'GAS 編輯器有其他變更')
+    entry_version=t.version()
+    resuming=entry_version!=oldver
+    label='教室發布 '+candidate[:12]
+    if resuming:
+        require(mode=='release' and gas and entry_version>oldver
+                and t.release_version_matches(entry_version,label),'GAS 正式部署與本次發布不符')
+        require(signatures(t.contents(oldver))==signatures(oldfiles),'GAS 原版本模組不符')
+    entry_files=newfiles if resuming else oldfiles
+    verify_live(t,entry_version,entry_files)
+    editor_before=t.contents()
+    editor_sig=signatures(editor_before)
+    new_sig=signatures(newfiles)
+    require(editor_sig==signatures(oldfiles) or (resuming and editor_sig==new_sig),'GAS 編輯器有其他變更')
     t.pages([p for p in old if WEB.fullmatch(p)],old)
     if mode=='rehearse':
         print('演練通過：核准版本、正式 GAS 全部模組、健康回應及公開網頁內容均已核對。')
         return
     require(mode=='release' and (web or gas),'沒有可發布的程式變更')
-    version=oldver
+    version=entry_version
     commit=oldtree=None
-    touched=False
+    editor_written=deployment_requested=False
     try:
-        if gas:
-            touched=True
+        if gas and editor_sig!=new_sig:
+            require(t.head()==head and t.version()==entry_version and signatures(t.contents())==editor_sig,
+                    '寫入前正式版本或編輯器已更新')
+            editor_written=True
             t.gas('/content','PUT',{'files':newfiles})
-            require(signatures(t.contents())==signatures(newfiles),'GAS 草稿寫入核對失敗')
-            version=t.gas('/versions','POST',{'description':'教室發布 '+candidate[:12]})['versionNumber']
-            require(signatures(t.contents(version))==signatures(newfiles),'GAS 快照核對失敗')
+            require(signatures(t.contents())==new_sig,'GAS 草稿寫入核對失敗')
+        if gas and not resuming:
+            version=t.gas('/versions','POST',{'description':label})['versionNumber']
+            require(signatures(t.contents(version))==new_sig,'GAS 快照核對失敗')
         commit,oldtree=t.candidate_commit(head,candidate,new,web,version)
-        require(t.head()==head and t.version()==oldver,'有其他發布先完成，已停止')
-        if gas:
-            t.set_version(version,'教室發布 '+candidate[:12])
-            verify_live(t,version,newfiles)
+        require(t.head()==head and t.version()==entry_version and signatures(t.contents())==new_sig,
+                '有其他發布或編輯先完成，已停止')
+        if gas and not resuming:
+            deployment_requested=True
+            t.set_version(version,label)
+            verify_live(t,version,newfiles,previous=entry_version)
         t.set_ref(commit)
         require(t.head()==commit,'無法確認正式 main 更新')
         t.pages(web,new,build=bool(web))
         verify_live(t,version,newfiles)
+        require(signatures(t.contents())==new_sig,'GAS 編輯器與正式版本不符')
         print('正式發布已核對：',commit,'GAS',version)
     except Exception:
         # Recover only states produced by this exact run. Re-read after uncertain writes.
         remote=t.head()
         require(remote in {head,commit},'正式 main 已有其他提交；請核對後恢復')
         live=t.version()
-        require(live in {oldver,version},'GAS 已有其他部署；請核對後恢復')
-        if touched:
+        require(live in {entry_version,version},'GAS 已有其他部署；請核對後恢復')
+        if editor_written or deployment_requested:
             sig=signatures(t.contents())
-            require(sig in (signatures(oldfiles),signatures(newfiles)),'GAS 編輯器已有其他異動')
-            if live!=oldver:t.set_version(oldver,'恢復原教室版本')
-            if sig!=signatures(oldfiles):t.gas('/content','PUT',{'files':oldfiles})
-            require(signatures(t.contents())==signatures(oldfiles),'GAS 編輯器恢復待核對')
+            require(sig in (editor_sig,new_sig),'GAS 編輯器已有其他異動')
+            if deployment_requested:
+                t.set_version(entry_version,'恢復原教室版本')
+            if editor_written and sig!=editor_sig:
+                t.gas('/content','PUT',{'files':editor_before})
+            require(signatures(t.contents())==editor_sig,'GAS 編輯器恢復待核對')
         if commit and remote==commit:
             undo=t.tree_commit(commit,oldtree,'恢復發布前的教室版本')
             t.set_ref(undo)
             require(t.head()==undo,'恢復 main 待核對')
             t.pages(web,old,build=bool(web))
-        verify_live(t,oldver,oldfiles)
+        verify_live(t,entry_version,entry_files,previous=version)
         print('已核對原版本；本次發布未完成。')
         raise
 

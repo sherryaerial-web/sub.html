@@ -90,6 +90,80 @@ class PublishTests(unittest.TestCase):
         self.run_mode('release')
         self.assertEqual((self.t.main, self.t.live, self.t.editor), ('candidate-commit', 12, script('after')))
 
+    def partial_release(self):
+        self.t.live = 12
+        self.t.versions[12] = script('after')
+        self.t.release_version_matches = lambda version, label: version == 12 and label == '教室發布 candidate'
+
+    def test_finish_same_verified_partial_release(self):
+        for draft in ('before', 'after'):
+            with self.subTest(draft=draft):
+                self.t = Classroom()
+                self.partial_release()
+                self.t.editor = script(draft)
+                self.run_mode('release')
+                self.assertEqual((self.t.main, self.t.live, self.t.editor), ('candidate-commit', 12, script('after')))
+                self.assertNotIn(('/versions', 'POST'), self.t.writes)
+                self.assertFalse(any(kind == 'deploy' for kind, _ in self.t.writes))
+
+    def test_unknown_partial_release_is_never_written(self):
+        for variant in ('foreign label', 'foreign live content', 'foreign editor', 'foreign baseline', 'older version', 'rehearse'):
+            with self.subTest(variant=variant):
+                self.t = Classroom()
+                self.partial_release()
+                if variant == 'foreign label':
+                    self.t.release_version_matches = lambda *args: False
+                if variant == 'foreign live content':
+                    self.t.versions[12] = script('foreign')
+                if variant == 'foreign editor':
+                    self.t.editor = script('foreign')
+                if variant == 'foreign baseline':
+                    self.t.versions[11] = script('foreign')
+                if variant == 'older version':
+                    self.t.live = 10
+                with self.assertRaises(RuntimeError):
+                    self.run_mode('rehearse' if variant == 'rehearse' else 'release')
+                self.assertEqual(self.t.writes, [])
+
+    def test_failed_resume_preserves_deployment_and_prior_draft(self):
+        self.partial_release()
+        self.t.fail = 'pages'
+        with self.assertRaisesRegex(RuntimeError, 'site unavailable'):
+            self.run_mode('release')
+        self.assertEqual((self.t.main, self.t.live, self.t.editor), ('undo', 12, script('before')))
+        self.assertFalse(any(kind == 'deploy' for kind, _ in self.t.writes))
+
+    @patch('release.time.sleep')
+    def test_delayed_deployment_read_does_not_undo_release(self, sleep):
+        remaining = [11, 11]
+        read_version = self.t.version
+        self.t.version = lambda: remaining.pop() if self.t.live == 12 and remaining else read_version()
+        self.run_mode('release')
+        self.assertTrue(sleep.called)
+        self.assertEqual((self.t.main, self.t.live, self.t.editor), ('candidate-commit', 12, script('after')))
+
+    @patch('release.time.sleep')
+    def test_foreign_deployment_is_not_restored_or_published(self, sleep):
+        self.t.set_version = lambda *args: setattr(self.t, 'live', 99)
+        with self.assertRaisesRegex(RuntimeError, '其他部署'):
+            self.run_mode('release')
+        sleep.assert_not_called()
+        self.assertEqual((self.t.main, self.t.live), ('reviewed', 99))
+
+    @patch('release.time.sleep')
+    def test_ambiguous_deployment_write_is_explicitly_restored(self, sleep):
+        set_version = self.t.set_version
+        def update(version, label):
+            set_version(version, label)
+            if version == 12:
+                self.t.version = lambda: 11
+                raise OSError('response lost after update')
+        self.t.set_version = update
+        with self.assertRaisesRegex(OSError, 'response lost'):
+            self.run_mode('release')
+        self.assertEqual((self.t.main, self.t.live, self.t.editor), ('reviewed', 11, script('before')))
+        self.assertIn(('deploy', 11), self.t.writes)
+
     def test_stale_approval(self):
         self.t.main = 'other'
         with self.assertRaises(RuntimeError):
@@ -123,6 +197,19 @@ class PublishTests(unittest.TestCase):
 
 
 class GoogleDenialTests(unittest.TestCase):
+    def test_resuming_requires_both_immutable_version_and_deployment_labels(self):
+        client = object.__new__(release.Targets)
+        label = '教室發布 tested'
+        for current, snapshot, expected in (
+            (label, label, True), ('another', label, False), (label, 'another', False),
+        ):
+            responses = [
+                {'deploymentConfig': {'versionNumber': 12, 'description': current}},
+                {'versionNumber': 12, 'description': snapshot},
+            ]
+            with self.subTest(current=current, snapshot=snapshot), patch.object(client, 'gas', side_effect=responses):
+                self.assertEqual(client.release_version_matches(12, label), expected)
+
     def test_scoped_diagnostics_never_print_raw_responses(self):
         client = object.__new__(release.Targets)
         client.google = 'test'

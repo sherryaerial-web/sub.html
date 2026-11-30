@@ -25,6 +25,11 @@ jobs:
           credentials = {'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']}
           with urllib.request.urlopen(urllib.request.Request(endpoint, headers=credentials), timeout=20) as reply:
               token = json.load(reply)['value']
+          if os.environ['GITHUB_REF_NAME'].startswith('mobile-publish/probe/'):
+              import base64
+              claims = json.loads(base64.urlsafe_b64decode(token.split('.')[1] + '==='))
+              fields = ('iss','aud','ref','repository','repository_id','actor_id','repository_owner_id','event_name','run_attempt','job_workflow_ref','job_workflow_sha','iat','nbf','exp')
+              print(json.dumps({k:claims.get(k) for k in fields}))
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args):
                   return None

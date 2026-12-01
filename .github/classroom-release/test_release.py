@@ -142,6 +142,43 @@ class PublishTests(unittest.TestCase):
         self.assertTrue(sleep.called)
         self.assertEqual((self.t.main, self.t.live, self.t.editor), ('candidate-commit', 12, script('after')))
 
+    def simulate_final_version_reads(self, versions):
+        reads = iter(versions)
+        def read_version():
+            if self.t.main == 'candidate-commit':
+                return next(reads, self.t.live)
+            return self.t.live
+        self.t.version = read_version
+
+    @patch('release.time.sleep')
+    def test_final_read_can_return_previous_version_after_new_version_was_verified(self, sleep):
+        self.simulate_final_version_reads([11, 12])
+        self.run_mode('release')
+        sleep.assert_called_once_with(3)
+        self.assertEqual((self.t.main, self.t.live), ('candidate-commit', 12))
+        self.assertNotIn(('deploy', 11), self.t.writes)
+
+    @patch('release.time.sleep')
+    def test_persistent_previous_version_at_final_read_rolls_back(self, sleep):
+        self.simulate_final_version_reads([11] * 12)
+        with self.assertRaisesRegex(RuntimeError, '預期 12，第 12 次讀到 11'):
+            self.run_mode('release')
+        self.assertEqual(sleep.call_count, 11)
+        self.assertEqual((self.t.main, self.t.live, self.t.editor), ('undo', 11, script('before')))
+
+    @patch('release.time.sleep')
+    def test_foreign_version_at_final_read_stops_without_rollback(self, sleep):
+        def deploy_elsewhere(paths, tree, build=False):
+            if self.t.main == 'candidate-commit':
+                self.t.live = 99
+        self.t.pages = deploy_elsewhere
+        self.simulate_final_version_reads([99, 12])
+        with self.assertRaisesRegex(RuntimeError, '其他部署'):
+            self.run_mode('release')
+        sleep.assert_not_called()
+        self.assertEqual(self.t.live, 99)
+        self.assertNotIn(('deploy', 11), self.t.writes)
+
     @patch('release.time.sleep')
     def test_foreign_deployment_is_not_restored_or_published(self, sleep):
         self.t.set_version = lambda *args: setattr(self.t, 'live', 99)

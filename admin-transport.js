@@ -65,7 +65,7 @@
       if (!needsHealth || !token) return;
       if (!healthPromise) healthPromise = post('getSession', {sessionToken:token}, 15000)
         .then(payload => { unwrap(payload); needsHealth = false; })
-        .catch(() => { throw Error('連線或登入狀態尚未恢復，本次尚未送出；已填內容保留，請確認網路與登入狀態後再試。'); })
+        .catch(cause => { throw Object.assign(Error('連線或登入狀態尚未恢復，本次尚未送出；已填內容保留，請確認網路與登入狀態後再試。'), {cause}); })
         .finally(() => { healthPromise = null; });
       return healthPromise;
     }
@@ -123,11 +123,36 @@
       }
       throw Error(statusMessage('uncertain'));
     }
-    async function recover(record, token) {
+    async function resolvePending(record, params, result, askToAcknowledge=false) {
+      const state = result?.state;
+      const missingReply = state === 'uncertain' || state === 'expired' || (state === 'completed' && !result.payload);
+      if (record.action === 'savePersonalAppearance' && missingReply && options.reconcileAppearance) {
+        const owner = account();
+        const sameSession = () => owner && account() === owner && options.getSessionToken?.() === params.sessionToken;
+        if (!sameSession()) throw Error('帳號已變更，請切回原帳號確認配色。');
+        let stored;
+        try {
+          stored = unwrap(await post('getPersonalAppearance', {sessionToken:params.sessionToken}, 45000));
+        } catch (cause) {
+          throw Object.assign(Error('暫時讀不到帳號配色，請稍後核對原操作。'), {cause, operationState:state, operationId:record.id});
+        }
+        if (!sameSession()) throw Error('帳號已變更，請切回原帳號確認配色。');
+        // GAS caches a handler error only after the handler has finished.
+        const finished = state === 'completed' || (state === 'uncertain' && result.payload?.status === 'error');
+        const verified = options.reconcileAppearance(params.preference, stored, finished);
+        if (verified) { removeRecord(record.id); return verified; }
+      }
+      return askToAcknowledge ? acknowledge(record) : consume(record, result);
+    }
+    async function recover(record, params, responseError) {
       let result;
-      try { result = await status(record, token); }
-      catch (_) { return consume(record, {state:'uncertain'}); }
-      return consume(record, result);
+      try { result = await status(record, params.sessionToken); }
+      catch (_) {
+        if (responseError) throw responseError;
+        result = {state:'uncertain'};
+      }
+      if (responseError && result.state === 'not_received') throw responseError;
+      return resolvePending(record, params, result);
     }
     function call(action, params) {
       const key = JSON.stringify([action, Object.keys(params || {}).sort().map(k => [k,params[k]])]);
@@ -174,12 +199,13 @@
       slot.promise = (async () => {
         let record = readRecords().find(r => r.owner === owner && r.signature === signature);
         if (record) {
-          if (Date.now() - parseInt(record.id.split('_')[0], 36) > 86400000) return acknowledge(record);
+          if (Date.now() - parseInt(record.id.split('_')[0], 36) > 86400000) return resolvePending(record, params, {state:'expired'}, true);
           let prior;
-          try { prior = await status(record, token); } catch (_) { return consume(record, {state:'uncertain'}); }
-          if (prior.state === 'completed' && !prior.payload) return acknowledge(record);
-          if (prior.state === 'uncertain') return acknowledge(record);
-          if (prior.state !== 'not_received') return consume(record, prior);
+          try { prior = await status(record, token); } catch (_) { return resolvePending(record, params, {state:'uncertain'}); }
+          if (prior.state !== 'not_received') {
+            const askToAcknowledge = prior.state === 'uncertain' || (prior.state === 'completed' && !prior.payload);
+            return resolvePending(record, params, prior, askToAcknowledge);
+          }
           // Explicit user retry only, SAME operation ID: a late first request cannot execute twice.
         } else {
           const records = readRecords();
@@ -190,11 +216,15 @@
         let payload;
         try {
           payload = await Promise.race([post(action, {...params,clientOperationId:record.id}, timeout), recovered]);
-        } catch (_) { return recover(record, token); }
+        } catch (_) { return recover(record, params); }
         if (payload && payload.status === 'success') { removeRecord(record.id); return payload.data; }
-        if (payload && payload.status === 'pending') return consume(record, payload.data);
+        if (payload && payload.status === 'pending') return resolvePending(record, params, payload.data);
         // A handler error may follow partial writes. Preserve the ID instead of allowing blind replay.
-        throw Error((payload && payload.message || '操作結果待確認') + '；已保留確認編號，請先核對結果。');
+        const failure = Error((payload && payload.message || '操作結果待確認') + '；已保留確認編號，請先核對結果。');
+        if (record.action === 'savePersonalAppearance' && payload?.status === 'error' && options.reconcileAppearance) {
+          return recover(record, params, failure);
+        }
+        throw failure;
       })().finally(() => active.delete(signature));
       return slot.promise;
     }

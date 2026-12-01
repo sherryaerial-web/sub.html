@@ -68,6 +68,18 @@
     return pref;
   }
   const sameContent = (a,b) => !!a && !!b && ['mode','presetId','primary','secondary'].every(k => a[k] === b[k]);
+  function reconcileSavedPreference(serialized, result, finished) {
+    let draft;
+    try { draft = validate(JSON.parse(serialized)); } catch (_) { return null; }
+    const current = result?.available === true && storedPreference(result.preference);
+    if (!draft || !current || current.revision < draft.revision) return null;
+    if (sameContent(current, draft)) {
+      if (current.revision > draft.revision || finished) return {saved:true, preference:current};
+    } else if (finished) {
+      return {saved:false, reason:'readback_mismatch', current};
+    }
+    return null;
+  }
   const rgb = color => color.slice(1).match(/../g).map(v => parseInt(v,16));
   function mix(a,b,amount) {
     const other=rgb(b);
@@ -294,9 +306,10 @@
           if (epoch!==generation) return snapshot();
           if (result && result.saved===false) {
             uncertain=null;
-            if (result.reason==='conflict') {
+            if (result.reason==='conflict' || result.reason==='readback_mismatch') {
               const current=storedPreference(result.current);if (current) preference=current;
-              knownRevision=false;reloadRequired=true;status='conflict';message='其他裝置已更新配色，請重新讀取後再修改。';
+              knownRevision=false;reloadRequired=true;status='conflict';
+              message=result.reason==='conflict'?'其他裝置已更新配色，請重新讀取後再修改。':'上次操作已結束，帳號目前是另一個配色。請重新讀取後再選擇。';
             } else {status='error';message='配色未儲存，請重新讀取後再試。';}
           } else {
             const confirmed=result && result.saved===true && validate(result.preference);
@@ -326,7 +339,7 @@
       setColorScheme:value=>setDeviceChoice('colorScheme',value),setStamp:value=>setDeviceChoice('stamp',value),setRoomSymbol,
       reset:()=>setPreset(defaultPalette.id),cancel,save,snapshot};
   }
-  const api={palettes,defaultPreference,themeTokens,createController,roomSymbolOptions,roomSymbol};
+  const api={palettes,defaultPreference,themeTokens,createController,roomSymbolOptions,roomSymbol,reconcileSavedPreference};
   if (typeof module!=='undefined' && module.exports) module.exports=api;
   else root.SherryPersonalAppearance=api;
 })(typeof window!=='undefined'?window:globalThis);

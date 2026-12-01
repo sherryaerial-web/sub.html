@@ -2868,9 +2868,9 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=payroll-notice-20261130-classroom-20261201"></script>
+  <script src="admin-transport.js?v=appearance-save-recovery-20261201"></script>
   <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
-  <script src="personal-appearance.js?v=20261201-winter-pine"></script>
+  <script src="personal-appearance.js?v=appearance-save-recovery-20261201"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
     const LEAVE_BATCH_SIZE = 25;
@@ -2885,7 +2885,7 @@
     let renderedRoomSymbols = "";
     const personalAppearance = window.SherryPersonalAppearance
       ? window.SherryPersonalAppearance.createController({
-        request: (action, params) => callPostApi(action, params),
+        request: requestPersonalAppearance,
         storage: { getItem: key => window.localStorage.getItem(key), setItem: (key, value) => window.localStorage.setItem(key, value) },
         onChange: renderPersonalAppearance
       }) : null;
@@ -3207,9 +3207,10 @@
       if (!window.SherryAdminTransport) throw new Error("連線元件未載入，本次尚未送出，請重新開啟系統。");
       if (!adminTransport) adminTransport = window.SherryAdminTransport.createAdminTransport({
         url: APP_URL,
-          getSessionToken: () => authState.sessionToken,
-          getSessionOwner: () => authState.teacherName,
-          confirmReconciled: message => window.confirm(message),
+        getSessionToken: () => authState.sessionToken,
+        getSessionOwner: () => authState.teacherName,
+        confirmReconciled: message => window.confirm(message),
+        reconcileAppearance: window.SherryPersonalAppearance?.reconcileSavedPreference,
         onStatus: (message, state) => setNotice(message, state === "completed" ? "success" : "error")
       });
       return adminTransport;
@@ -5043,6 +5044,18 @@
     function isInvalidSessionError(error) {
       const message = String(error && error.message || "");
       return /請先登入|登入狀態(?:無效|已逾期)|登入帳號不存在|帳號目前未啟用/.test(message);
+    }
+
+    async function requestPersonalAppearance(action, params) {
+      try {
+        return await callPostApi(action, params);
+      } catch (error) {
+        if (params.sessionToken === authState.sessionToken && (isInvalidSessionError(error) || isInvalidSessionError(error?.cause))) {
+          clearSession();
+          setNotice("請重新登入，再到「我的 → 個人化」確認帳號配色。", "error");
+        }
+        throw error;
+      }
     }
 
     function applySession(session, sessionToken = "", verified = true) {

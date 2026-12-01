@@ -1,0 +1,19 @@
+.classroom-tools-list,.classroom-field{display:grid;gap:.45rem;margin:.65rem 0}
+.classroom-tools-list .compact-button{justify-content:flex-start}
+#classroom-tool-dialog{width:min(38rem,94vw);border:1px solid var(--line,#c9bfc6);border-radius:16px;color:var(--ink,#302c30);background:var(--surface,#fff);padding:1.2rem;max-height:88dvh;overflow:auto}
+#classroom-tool-dialog::backdrop{background:rgba(24,19,28,.48)}
+#classroom-tool-dialog header{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
+#classroom-tool-dialog h2{font-size:1.3rem;margin:0}
+#classroom-tool-dialog .compact-button{margin:.22rem .28rem .22rem 0;white-space:normal}
+#classroom-tool-dialog textarea,#classroom-tool-dialog input:not([type=checkbox]),#classroom-tool-dialog select{width:100%;max-width:100%;padding:.62rem;border:1px solid var(--line,#bdb2bd);border-radius:.55rem;font:inherit;color:inherit;background:var(--surface,#fff)}
+.classroom-check{display:flex;align-items:flex-start;gap:.6rem;padding:.55rem 0}
+.classroom-check input{flex:0 0 auto;margin-top:.25rem}
+.classroom-row{padding:.65rem 0;border-bottom:1px solid var(--line,#d8cfd5);overflow-wrap:anywhere}
+.classroom-card-preview{display:block;max-width:100%;width:auto;max-height:46vh;margin:1rem auto;border-radius:8px}
+#classroom-egg{padding:0;border:0;background:transparent;position:relative;flex:0 0 auto;cursor:pointer}
+.classroom-logo-surprise{position:absolute;pointer-events:none;inset:-.6rem auto auto 80%;font-size:2rem;color:var(--accent,#c39174);animation:classroom-logo-pop 1.35s ease both}
+@keyframes classroom-logo-pop{0%{transform:translateY(.2rem) rotate(-15deg);opacity:0}30%{opacity:1}100%{transform:translateY(-1.25rem) rotate(20deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.classroom-logo-surprise{animation:none}}
+
+.classroom-logo-surprise svg{width:1.9rem;height:2.1rem;stroke:currentColor;stroke-width:2.5;fill:none}
+.classroom-anniversary-ball{display:grid;place-items:center;width:1.7rem;height:1.7rem;border:2px solid #825846;border-radius:50%;background:linear-gradient(150deg,#fff1c1,#e5ac83);color:#775248;font-size:1rem}

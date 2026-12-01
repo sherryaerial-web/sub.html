@@ -2249,7 +2249,7 @@
   <div id="app-shell" class="app-shell" hidden>
     <header class="topbar">
       <div class="brand">
-        <img class="app-icon-mark" src="./assets/app-icon-180.png" alt="">
+        <button type="button" id="classroom-egg" aria-label="Sherry Aerial Studio"><img class="app-icon-mark" src="./assets/app-icon-180.png" alt=""></button>
         <div class="brand-copy">
           <h1 class="brand-name">Sherry Aerial Studio</h1>
           <div class="brand-subtitle">教室管理</div>
@@ -2262,6 +2262,7 @@
           <button id="workspace-admin" type="button" aria-pressed="false">管理端</button>
         </div>
         <span id="current-user" class="current-user"></span>
+        <button type="button" data-classroom-open="report" class="icon-button" aria-label="回報這個畫面" title="回報這個畫面"><i data-lucide="message-square-warning"></i></button>
         <button id="inbox-button" class="icon-button inbox-button" type="button" data-view="view-inbox" aria-label="訊息收件匣" title="訊息收件匣"><i data-lucide="bell"></i><span id="inbox-unread-badge" class="inbox-unread-badge" hidden>0</span></button>
         <button id="back-button" class="icon-button" type="button" aria-label="返回首頁" title="返回首頁"><i data-lucide="arrow-left"></i></button>
         <button id="logout-button" class="icon-button" type="button" aria-label="登出" title="登出"><i data-lucide="log-out"></i></button>
@@ -2398,6 +2399,7 @@
           </div>
           <section id="special-claim-panel" class="special-claim-panel" hidden>
             <div class="claim-editor-title"><i data-lucide="sparkles"></i>特別課安排</div>
+            <div id="classroom-special-planner"></div>
             <div id="special-claim-summary" class="special-claim-summary" role="status">請先勾選要使用的時段。</div>
             <div class="handling-options" role="group" aria-label="特別課使用時段">
               <label class="handling-option"><input type="radio" name="special-claim-mode" value="vacancy" checked>單堂延長</label>
@@ -2499,6 +2501,15 @@
             <button type="button" data-view="view-raffle"><span class="account-menu-icon"><i data-lucide="gift"></i></span><span><strong>學生領獎</strong><small>查詢學生獎品、確認領取</small></span><i data-lucide="chevron-right"></i></button>
             <button type="button" data-view="view-raffle" data-capability="raffle_fulfillment" hidden><span class="account-menu-icon"><i data-lucide="package-check"></i></span><span><strong>獎品備貨／到館</strong><small>依獎品館別查看、逐筆確認到館</small></span><i data-lucide="chevron-right"></i></button>
           </div>
+          <details class="admin-home-card classroom-tools-list">
+            <summary>報到與個人課表工具</summary>
+            <div class="classroom-tools-list">
+              <button type="button" class="compact-button" data-classroom-open="checklist">我的報到清單</button>
+              <button type="button" class="compact-button" data-classroom-open="calendar">訂閱我的手機課表</button>
+              <button type="button" class="compact-button" data-classroom-open="wallpaper">週課表鎖屏桌布</button>
+              <button type="button" class="compact-button" data-classroom-open="recap">2026 年度回顧卡</button>
+            </div>
+          </details>
           <button id="account-logout" class="account-logout" type="button"><i data-lucide="log-out"></i>登出這個帳號</button>
         </section>
 
@@ -2566,6 +2577,7 @@
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="payroll" data-capability="payroll_admin"><i data-lucide="landmark"></i>薪資<span class="admin-tab-count" data-admin-count="payroll">—</span></button>
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="vvip" data-capability="vvip_admin"><i data-lucide="crown"></i>VVIP 選課<span class="admin-tab-count" data-admin-count="vvip">—</span></button>
                 </div>
+                <div id="classroom-admin-tools" hidden></div>
                 <div id="admin-tab-content" class="admin-tab-content"><div class="state">載入中...</div></div>
               </div>
             </div>
@@ -2838,6 +2850,14 @@
     </form>
   </dialog>
 
+  <dialog id="classroom-tool-dialog" aria-labelledby="classroom-tool-title">
+    <header><h2 id="classroom-tool-title"></h2><button type="button" class="compact-button" data-tool-close>關閉</button></header>
+    <p role="status" aria-live="polite"></p><div data-tool-body></div>
+  </dialog>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261201">
+  <script src="classroom-course-tools.js?v=20261201"></script>
+  <script src="classroom-finance-tools.js?v=20261201"></script>
+  <script src="classroom-personal-tools.js?v=20261201"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="assets/xlsx.full.min.js"></script>
@@ -2846,7 +2866,7 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=payroll-notice-20261130"></script>
+  <script src="admin-transport.js?v=payroll-notice-20261130-classroom-20261201"></script>
   <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
   <script src="personal-appearance.js?v=20261130-studio-appearance"></script>
   <script>
@@ -3150,7 +3170,7 @@
 
     const PUBLIC_GET_ACTIONS = new Set(["getTeachers"]);
     const TEACHER_ACTING_ACTIONS = new Set([
-      "getAvailableSubstitutes", "getClaimPageData", "getClaimOptions", "getMySubs",
+      "getAvailableSubstitutes", "getClaimPageData", "getClassroomSpecialPlans", "getClaimOptions", "getMySubs",
       "getMyCourses", "getMyLeaves", "submitLeave", "claimSubstitute",
       "claimSpecialCourse", "cancelLeave", "requestLeaveCancellation", "requestClaimWithdrawal",
       "getPracticeDay", "getMyPracticeBookings", "createPracticeBooking", "createPracticeWaitlist",
@@ -5248,6 +5268,8 @@
     }
 
     function startActingAsTeacher(teacherName) {
+      window.classroomPersonalUi?.close();
+      window.ClassroomCourseTools?.resetTeacher();
       const target = String(teacherName || "").trim();
       if (!authState.managementCapabilities.includes("course_admin")) {
         throw new Error("需要課程管理權限。");
@@ -5644,6 +5666,8 @@
     }
 
     function clearSession() {
+      window.classroomPersonalUi?.close();
+      window.ClassroomCourseTools?.resetTeacher();
       clearRaffleWorkspace();
       payrollRevealedFor = "";
       payrollBookmarkVisit = false;
@@ -7088,6 +7112,7 @@
     }
 
     async function fetchAvailableSubstitutes() {
+      window.ClassroomCourseTools?.resetTeacher();
       const list = byId("pending-leaves-list");
       if (hasClaimSnapshot) renderAvailableSubstitutes();
       beginReadRefresh(list, hasClaimSnapshot, '<div class="state">載入中...</div>');
@@ -10094,6 +10119,26 @@
       raffleCleanup = window.SherryRaffle.mount(root.firstElementChild, { api: callApi, mode });
     }
 
+    function renderClassroomAdminTools() {
+      const host = byId("classroom-admin-tools");
+      if (!host) return;
+      const caps = authState.managementCapabilities || [];
+      const visible = (cap) => caps.includes(cap) && !authState.actingTeacherName;
+      const entries = [];
+      const courseTools = window.ClassroomCourseTools;
+      let panels = "";
+      if (activeAdminSection === "tools" && visible("course_admin")) entries.push("roster","reports");
+      if (activeAdminSection === "notifications" && visible("course_admin")) entries.push("bell");
+      if (activeAdminSection === "finance" && activeAdminTab === "payroll" && visible("payroll_admin")) entries.push("deadline","drift","comparison");
+      if (activeAdminSection === "students" && activeAdminTab === "raffle" && visible("raffle_admin")) entries.push("draw");
+      if (activeAdminSection === "courses" && visible("course_admin") && courseTools) {
+        if (activeAdminTab === "closureManagement") panels = courseTools.adminPanel("closure",adminDashboard || {}) + courseTools.adminPanel("maintenance",adminDashboard || {});
+        if (activeAdminTab === "pendingInvitations") panels = courseTools.adminPanel("eligibility",adminDashboard || {});
+      }
+      const titles = window.ClassroomPersonalTools?.titles || {};
+      host.innerHTML = panels + entries.map(key => '<button type="button" class="compact-button" data-classroom-open="' + key + '">' + escapeHtml(titles[key] || key) + '</button>').join(" ");
+      host.hidden = !panels && !entries.length;
+    }
     function renderAdminTab(fromDashboard = false) {
       if (activeAdminTab !== "raffle" && raffleMountedRoot === byId("admin-tab-content")) clearRaffleWorkspace();
       // Older deep links and internal refresh paths set only activeAdminTab.
@@ -10104,6 +10149,7 @@
       }
       const data = adminDashboard || {};
       const content = byId("admin-tab-content");
+      renderClassroomAdminTools();
       if (activeAdminSection === "dashboard") {
         renderAdminHome();
       } else if (activeAdminSection === "tools") {
@@ -10906,7 +10952,9 @@
 
     function renderAdminObSections(items, options) {
       return getChronologicalAdminGroups(items).map((group) =>
-        renderAdminGroup(group, (item) => renderAdminObItem(item, options || []))
+        renderAdminGroup(group, (item) => window.ClassroomCourseTools
+          ? '<div data-classroom-ob-record>' + renderAdminObItem(item, options || []) + window.ClassroomCourseTools.obPanel(item, options || []) + '</div>'
+          : renderAdminObItem(item, options || []))
       ).join("");
     }
 
@@ -12438,6 +12486,22 @@ https://sherryaerial-web.github.io/sub.html/
       button.addEventListener("click", () => switchView(button.dataset.view));
     });
 
+    window.ClassroomCourseTools?.bind({callApi, callPostApi});
+    window.classroomPersonalUi = window.ClassroomPersonalTools?.install({
+      api: callApi, appUrl: APP_URL, notice: msg => setNotice(msg, "error"),
+      today: () => getTaipeiToday().replace(/\//g,"-"),
+      accent: () => getComputedStyle(document.documentElement).getPropertyValue("--sea-800").trim() || "#77586d",
+      context: () => {
+        const page = activeViewId || "view-home";
+        const heading = byId(page)?.querySelector(".section-heading")?.textContent || "課表";
+        const checked = page === "view-claim" ? document.querySelector(".claim-checkbox:checked")?.closest(".claim-card") : null;
+        const course = checked?.querySelector(".item-course, .claim-course-name, strong")?.textContent?.trim() || "";
+        return {teacher:authState.teacherName, acting:authState.actingTeacherName,
+          page:page === "view-admin" ? "admin-"+activeAdminTab : page, pageLabel:heading,
+          version:"2026.12.01",course:course, classTime:page === "view-home" ? teacherHomeSelectedDate : [checked?.closest("[data-claim-date]")?.dataset.claimDate, checked?.querySelector(".item-date")?.textContent?.trim()].filter(Boolean).join(" "),
+          month:byId("payroll-admin-month")?.value || getTaipeiToday().slice(0,7).replace("/","-")};
+      }
+    });
     initialize();
   </script>
 </body>

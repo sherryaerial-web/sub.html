@@ -2,6 +2,8 @@
   'use strict';
 
   var STORAGE_KEY = 'sherry_student_practice_token_v2';
+  var INVITATION_STORAGE_KEY = 'sherry_student_practice_invitations_v1';
+  var invitePattern = /^c01ab1e0-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
   var PUBLIC_ROUTES = {
     status: { method: 'POST', path: '/api/student-practice/status', protected: false },
     availability: { method: 'GET', path: '/api/student-practice/availability', protected: false },
@@ -47,7 +49,11 @@
     var config = getPublicConfig(options);
     if (!config.gatewayUrl || typeof config.fetchImpl !== 'function') throw new Error('服務尚未完成設定。');
     var token = String(turnstileToken || '').trim();
-    if (route.protected && !token) throw new Error('請先完成人機驗證。');
+    if (route.protected && !token) {
+      var missingVerification = new Error('請先完成人機驗證。');
+      missingVerification.code = 'turnstile_required';
+      throw missingVerification;
+    }
 
     var url = new URL(config.gatewayUrl + route.path);
     var request = { method: route.method, cache: 'no-store', redirect: 'error', credentials: 'omit' };
@@ -126,6 +132,11 @@
       payload.appName = String(identity && identity.appName || '').trim();
       payload.email = String(identity && identity.email || '').trim();
     }
+    if (slot.inviteId) {
+      payload.inviteId = slot.inviteId;
+      payload.inviteRole = 'guest';
+      return payload;
+    }
     if (slot.type === 'shared') {
       payload.groupId = String(slot.groupId || '');
       return payload;
@@ -135,6 +146,68 @@
     payload.startTime = String(slot.selectedStartTime || slot.startTime || '');
     payload.durationMinutes = Number(durationValue);
     return payload;
+  }
+
+  function newPracticeInviteId() {
+    return 'c01ab1e0' + global.crypto.randomUUID().slice(8);
+  }
+
+  function buildPracticeInviteUrl(href, id) {
+    if (!invitePattern.test(id)) throw new Error('同行邀請編號不正確。');
+    var url = new URL(href);
+    url.search = '';
+    url.hash = 'invite=' + id;
+    return url.toString();
+  }
+
+  function practiceDayOffset(date, days) {
+    var dateMs = Date.parse(date.replace(/\//g, '-') + 'T00:00:00Z');
+    return new Date(dateMs + days * 86400000).toISOString().slice(0, 10).replace(/-/g, '/');
+  }
+
+  function practiceVenue(room) {
+    return room === 'A' || room === 'B' ? '晴光' : '劍潭';
+  }
+
+  function eligiblePracticeCards(data, nowMs) {
+    var dayStart = Date.parse(String(data.date).replace(/\//g, '-') + 'T00:00:00+08:00');
+    if (!Number.isFinite(dayStart)) return [];
+    var firstMinute = Math.ceil((nowMs + 7200000 - dayStart) / 300000) * 5;
+    return buildSlotCards(data).filter(function(card) {
+      var start = Number(card.startTime.slice(0, 2)) * 60 + Number(card.startTime.slice(3));
+      var end = Number(card.endTime.slice(0, 2)) * 60 + Number(card.endTime.slice(3));
+      if (card.type === 'shared') return !!card.groupId && start >= firstMinute && end > start;
+      start = Math.max(start, firstMinute);
+      card.durations = card.durations.filter(function(duration) { return duration > 0 && start + duration <= end; });
+      if (!card.durations.length) return false;
+      card.startTime = String(Math.floor(start / 60)).padStart(2, '0') + ':' + String(start % 60).padStart(2, '0');
+      card.time = card.startTime + '–' + card.endTime;
+      return true;
+    });
+  }
+
+  async function findPracticeAlternatives(options) {
+    var cards = [];
+    var incomplete = false;
+    var from = options.from || 0;
+    var through = from + options.days;
+    var limit = options.limit || 3;
+    for (var offset = from; offset <= through && cards.length < limit; offset++) {
+      if (options.active && !options.active()) break;
+      var date = practiceDayOffset(options.day.date, offset);
+      var current;
+      try { current = offset === 0 ? options.day : await options.load(date); }
+      catch (error) { incomplete = true; continue; }
+      if (!current || current.courseSource !== 'live' || current.date !== date) {
+        incomplete = true;
+        continue;
+      }
+      var available = eligiblePracticeCards(current, options.nowMs == null ? Date.now() : options.nowMs)
+        .filter(function(card) { return practiceVenue(card.room) === practiceVenue(options.room); })
+        .sort(function(a, b) { return a.startTime.localeCompare(b.startTime) || a.room.localeCompare(b.room); });
+      cards = cards.concat(available.slice(0, limit - cards.length));
+    }
+    return { cards: cards, incomplete: incomplete, nextOffset: offset };
   }
 
   function buildBookingFormState(card) {
@@ -153,13 +226,20 @@
     buildSlotCards: buildSlotCards,
     buildSubmissionPayload: buildSubmissionPayload,
     buildBookingFormState: buildBookingFormState,
+    findPracticeAlternatives: findPracticeAlternatives,
+    newPracticeInviteId: newPracticeInviteId,
+    buildPracticeInviteUrl: buildPracticeInviteUrl,
     callPublicApi: callPublicApi
   };
 
   if (!global.document) return;
   var document = global.document;
-  var state = { date: '', room: 'A', data: null, cards: [], selected: null };
+  var state = {
+    date: '', room: 'A', data: null, cards: [], selected: null,
+    loadId: 0, searchId: 0, alternatives: [], invitations: [], inviteId: '', inviteReadId: 0
+  };
   var studentTurnstileWidgetId = null;
+  var revokeWidgetId = null;
   var byId = function(id) { return document.getElementById(id); };
 
   function escapeHtml(value) {
@@ -170,6 +250,11 @@
 
   function normalizeDateInput(date) {
     return String(date || '').replace(/\//g, '-');
+  }
+
+  function storedStudentToken() {
+    try { return localStorage.getItem(STORAGE_KEY) || ''; }
+    catch (_error) { return ''; }
   }
 
   function showNotice(message, type) {
@@ -214,7 +299,8 @@
     var slots = state.cards.filter(function(card) { return card.room === state.room; });
     var container = byId('slots');
     if (!slots.length) {
-      container.innerHTML = '<div class="empty-state"><b>這天目前沒有可登記時段</b><span>請換一天或其他教室看看。</span></div>';
+      container.innerHTML = state.data
+        ? '<div class="empty-state"><b>這間教室當天沒有可登記時段</b></div>' : '';
       return;
     }
     container.innerHTML = slots.map(function(card) {
@@ -234,19 +320,97 @@
     renderSlots();
   }
 
+  function updateAlternatives(more) {
+    var id = ++state.searchId;
+    var panel = byId('alternative-panel');
+    var message = byId('alternative-message');
+    var moreButton = byId('more-alternatives');
+    if (!more) {
+      state.alternatives = [];
+      state.nextOffset = 0;
+      state.partialSearch = false;
+      byId('alternative-slots').innerHTML = '';
+    }
+    panel.hidden = !state.data || state.cards.some(function(card) { return card.room === state.room; });
+    if (panel.hidden) return;
+    byId('alternative-heading').textContent = practiceVenue(state.room) + '館最近可登記時段';
+    message.textContent = '正在從所選日期往後查詢…';
+    moreButton.hidden = true;
+    findPracticeAlternatives({
+      day: state.data, room: state.room, from: state.nextOffset, days: 7, limit: 3 - state.alternatives.length,
+      active: function() { return id === state.searchId; },
+      load: function(date) { return callPublicApi('availability', { date: date }); }
+    }).then(function(result) {
+      if (id !== state.searchId) return;
+      state.nextOffset = result.nextOffset;
+      state.partialSearch = state.partialSearch || result.incomplete;
+      state.alternatives = state.alternatives.concat(result.cards);
+      byId('alternative-slots').innerHTML = state.alternatives.map(function(card, index) {
+        return '<button type="button" class="slot-card ' + card.type + '" data-alternative="' + index + '">' +
+          '<strong>' + escapeHtml(card.date + ' · ' + card.room + ' 教室') + '</strong>' +
+          '<span class="slot-time">' + escapeHtml(card.time) + '</span>' +
+          '<span class="slot-meta">' + escapeHtml(card.title) + '</span><span class="slot-action">選擇 <i>›</i></span></button>';
+      }).join('');
+      var checkedThrough = practiceDayOffset(state.date, state.nextOffset - 1);
+      message.textContent = (state.alternatives.length < 3 ? '已查到 ' + checkedThrough + '。' : '') +
+        (state.partialSearch ? '部分日期暫時無法確認課表。' : '');
+      // Continue in weekly batches across the regular three-month schedule. Stop
+      // on an unread date so a service outage does not cause unbounded requests.
+      if (state.alternatives.length < 3 && !result.incomplete && state.nextOffset < 90) {
+        updateAlternatives(true);
+        return;
+      }
+      moreButton.hidden = state.alternatives.length >= 3;
+    }).catch(function() {
+      if (id !== state.searchId) return;
+      message.textContent = '暫時無法查詢同館時段。';
+      moreButton.hidden = false;
+    });
+  }
+
   async function loadAvailability() {
+    var id = ++state.loadId;
+    state.searchId++;
+    state.data = null;
+    state.cards = [];
+    byId('alternative-panel').hidden = true;
     showNotice('正在更新可登記時段…', 'loading');
     byId('slots').innerHTML = '<div class="loading-card"></div><div class="loading-card"></div>';
     try {
-      state.data = await callPublicApi('availability', { date: state.date });
-      state.cards = buildSlotCards(state.data);
+      var data = await callPublicApi('availability', { date: state.date });
+      if (id !== state.loadId) return false;
+      state.data = data;
+      state.cards = eligiblePracticeCards(data, Date.now());
       showNotice('', '');
       render();
+      updateAlternatives(false);
+      return true;
     } catch (error) {
-      state.cards = [];
+      if (id !== state.loadId) return false;
+      state.data = null;
       render();
       showNotice(error.message || '暫時無法讀取空檔，請稍後再試。', 'error');
+      return false;
     }
+  }
+
+  async function selectAlternative(card) {
+    state.room = card.room;
+    state.date = card.date;
+    byId('practice-date').value = normalizeDateInput(card.date);
+    if (!await loadAvailability() || state.room !== card.room || state.date !== card.date) return;
+    var fresh = state.cards.find(function(item) {
+      if (item.room !== card.room || item.type !== card.type) return false;
+      return item.type === 'shared'
+        ? item.groupId === card.groupId && item.startTime === card.startTime && item.endTime === card.endTime
+        : item.startTime <= card.startTime && buildStartOptions(item, card.durations[0]).includes(card.startTime);
+    });
+    if (!fresh || state.data.courseSource !== 'live') {
+      showNotice('這個時段目前無法確認，請重新選擇。', 'error');
+      return;
+    }
+    openBooking(fresh);
+    if (fresh.type === 'empty') byId('start-time').value = card.startTime;
   }
 
   function buildStartOptions(card, duration) {
@@ -271,8 +435,15 @@
 
   function openBooking(card) {
     state.selected = card;
+    state.draftInviteId = '';
+    byId('booking-notice').textContent = '';
+    byId('host-invite-field').hidden = !!card.inviteId;
+    byId('host-invite').checked = false;
+    byId('student-note').value = '';
+    byId('app-name').value = '';
+    byId('app-email').value = '';
     var formState = buildBookingFormState(card);
-    byId('dialog-title').textContent = formState.title;
+    byId('dialog-title').textContent = card.inviteId ? '填寫我的同行登記' : formState.title;
     byId('dialog-summary').textContent = normalizeDateInput(card.date).replace(/-/g, '/') + ' · ' + card.room + ' 教室 · ' + card.time;
     byId('duration-field').hidden = formState.durationFieldHidden;
     byId('start-field').hidden = formState.startFieldHidden;
@@ -289,7 +460,9 @@
     } else {
       syncStartOptions();
     }
-    var hasToken = !!localStorage.getItem(STORAGE_KEY);
+    state.usingOtherIdentity = false;
+    var hasToken = !!storedStudentToken();
+    byId('device-identity').hidden = !hasToken;
     byId('identity-fields').hidden = hasToken;
     byId('app-name').required = !hasToken;
     byId('app-email').required = !hasToken;
@@ -297,7 +470,142 @@
     try {
       ensureStudentTurnstile();
     } catch (error) {
-      showNotice(error.message, 'error');
+      byId('booking-notice').textContent = error.message;
+    }
+  }
+
+  function localInvitation() {
+    return state.invitations.find(function(item) { return item.id === state.inviteId; });
+  }
+
+  function rememberInvitation(id, role, requestId, slot) {
+    state.invitations = state.invitations.filter(function(item) { return item.id !== id; });
+    state.invitations.unshift({
+      id: id, role: role, requestId: requestId, date: slot.date, room: slot.room,
+      startTime: slot.startTime, endTime: slot.endTime
+    });
+    try { localStorage.setItem(INVITATION_STORAGE_KEY, JSON.stringify(state.invitations)); } catch (_error) {}
+    state.inviteId = id;
+  }
+
+  function readSavedInvitations() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(INVITATION_STORAGE_KEY) || '[]');
+      if (Array.isArray(saved)) state.invitations = saved.filter(function(item) {
+        return item && invitePattern.test(item.id) && item.date >= state.date;
+      });
+    } catch (_error) {}
+    var hash = new URLSearchParams(global.location.hash.slice(1));
+    var id = hash.get('invite');
+    state.inviteId = id || (state.invitations[0] && state.invitations[0].id) || '';
+    if (state.inviteId) refreshInvitation();
+  }
+
+  function updateInvitationList() {
+    var options = state.invitations.map(function(item) {
+      return { id: item.id, label: item.date + ' · ' + item.room + ' 教室 · ' + item.startTime + (item.role === 'host' ? '（我發起）' : '（我同行）') };
+    });
+    if (!localInvitation()) options.unshift({ id: state.inviteId, label: '目前開啟的邀請' });
+    byId('invitation-list-field').hidden = options.length < 2;
+    byId('invitation-list').innerHTML = options.map(function(option) {
+      return '<option value="' + escapeHtml(option.id) + '">' + escapeHtml(option.label) + '</option>';
+    }).join('');
+    byId('invitation-list').value = state.inviteId;
+  }
+
+  async function refreshInvitation() {
+    var id = state.inviteId;
+    var readId = ++state.inviteReadId;
+    if (!id) return;
+    state.invitation = null;
+    byId('invitation-panel').hidden = false;
+    updateInvitationList();
+    ['invitation-progress', 'join-invitation', 'copy-invitation', 'open-revoke', 'invitation-link-field'].forEach(function(key) {
+      byId(key).hidden = true;
+    });
+    byId('invitation-slot').textContent = '';
+    byId('invitation-message').textContent = '正在確認同行登記…';
+    try {
+      if (!invitePattern.test(id)) throw new Error('這個同行邀請連結無效。');
+      var result = await callPublicApi('status', { requestId: id });
+      if (readId !== state.inviteReadId) return;
+      if (!result || result.kind !== 'practiceInvitation' || !result.invitation) throw new Error('找不到這個同行邀請。');
+      var invitation = result.invitation;
+      var mine = localInvitation();
+      state.invitation = invitation;
+      byId('invitation-slot').textContent = practiceVenue(invitation.room) + '館 ' + invitation.room + ' 教室 · ' +
+        invitation.date + ' · ' + invitation.startTime + '–' + invitation.endTime;
+      byId('host-complete').textContent = invitation.hostCompleted ? '已送出' : '無有效登記';
+      byId('guest-complete').textContent = invitation.guestCompleted ? '已送出' : '尚無有效登記';
+      byId('invitation-progress').hidden = false;
+      byId('copy-invitation').hidden = !mine || mine.role !== 'host' || invitation.state !== 'open';
+      byId('open-revoke').hidden = byId('copy-invitation').hidden;
+      byId('join-invitation').hidden = !!mine || invitation.state !== 'open';
+      var messages = {
+        open: mine && mine.role === 'host' ? '請只將連結傳給同行同學，由對方填寫自己的登記。' : '請以自己的 APP 身分填寫登記。',
+        complete: '兩人均已送出，各自的資格依原登記流程確認。',
+        changed: '原登記或時段已異動，這個邀請已停止接受登記。',
+        expired: '已超過開始前兩小時的登記期限。',
+        revoked: '發起人已撤回這個邀請。'
+      };
+      byId('invitation-message').textContent = messages[invitation.state] || '這個邀請目前無法使用。';
+    } catch (error) {
+      if (readId === state.inviteReadId) byId('invitation-message').textContent = error.message || '暫時無法更新同行登記。';
+    }
+  }
+
+  async function copyInvitation() {
+    var url = buildPracticeInviteUrl(global.location.href, state.inviteId);
+    try {
+      await global.navigator.clipboard.writeText(url);
+      byId('invitation-message').textContent = '已複製邀請連結，可傳給同行同學。';
+    } catch (_error) {
+      byId('invitation-link-field').hidden = false;
+      byId('invitation-link').value = url;
+      byId('invitation-link').select();
+    }
+  }
+
+  function openInvitedBooking() {
+    var invitation = state.invitation;
+    if (!invitation || invitation.state !== 'open') return;
+    var duration = (Date.parse('2000-01-01T' + invitation.endTime + ':00Z') -
+      Date.parse('2000-01-01T' + invitation.startTime + ':00Z')) / 60000;
+    openBooking({
+      type: 'shared', inviteId: state.inviteId, date: invitation.date, room: invitation.room,
+      startTime: invitation.startTime, endTime: invitation.endTime, durations: [duration],
+      time: invitation.startTime + '–' + invitation.endTime
+    });
+  }
+
+  function openRevoke() {
+    byId('revoke-message').textContent = '';
+    byId('revoke-dialog').showModal();
+    try {
+      var siteKey = String(global.SHERRY_TURNSTILE_SITE_KEY || readMetaContent('sherry-turnstile-site-key') || '');
+      if (!siteKey || !global.turnstile) throw new Error('人機驗證尚未載入，請稍後再試。');
+      if (revokeWidgetId === null) {
+        revokeWidgetId = global.turnstile.render('#revoke-turnstile', { sitekey: siteKey, action: 'student_practice_submit', theme: 'auto' });
+      } else global.turnstile.reset(revokeWidgetId);
+    } catch (error) { byId('revoke-message').textContent = error.message; }
+  }
+
+  async function revokeInvitation() {
+    var owner = localInvitation();
+    if (!owner || owner.role !== 'host') return;
+    var button = byId('confirm-revoke');
+    button.disabled = true;
+    try {
+      var token = revokeWidgetId === null ? '' : global.turnstile.getResponse(revokeWidgetId);
+      await callPublicApi('submit', { practice: { invitationAction: 'revoke', inviteId: owner.id, ownerRequestId: owner.requestId } }, token);
+      byId('revoke-dialog').close();
+    } catch (error) {
+      byId('revoke-message').textContent = error.message;
+    } finally {
+      button.disabled = false;
+      if (revokeWidgetId !== null) global.turnstile.reset(revokeWidgetId);
+      await refreshInvitation();
+      if (state.invitation && state.invitation.state === 'revoked' && byId('revoke-dialog').open) byId('revoke-dialog').close();
     }
   }
 
@@ -310,14 +618,21 @@
     try {
       var card = Object.assign({}, state.selected, { selectedStartTime: byId('start-time').value });
       var payload = buildSubmissionPayload(card, byId('duration').value, {
-        studentToken: localStorage.getItem(STORAGE_KEY) || '',
+        studentToken: state.usingOtherIdentity ? '' : storedStudentToken(),
         appName: byId('app-name').value,
         email: byId('app-email').value
       }, byId('student-note').value);
       var turnstileToken = getStudentTurnstileToken();
+      if (!card.inviteId && byId('host-invite').checked) {
+        if (!state.draftInviteId) state.draftInviteId = newPracticeInviteId();
+        payload.inviteRole = 'host';
+        payload.inviteId = state.draftInviteId;
+      }
       var submissionKey = JSON.stringify(payload);
       if (!state.lastSubmission || state.lastSubmission.key !== submissionKey) {
-        state.lastSubmission = { key: submissionKey, requestId: global.crypto.randomUUID() };
+        var requestId = global.crypto.randomUUID();
+        while (invitePattern.test(requestId)) requestId = global.crypto.randomUUID();
+        state.lastSubmission = { key: submissionKey, requestId: requestId };
       }
       payload.requestId = state.lastSubmission.requestId;
       var result = await submitWithReceipt(payload, turnstileToken, {
@@ -329,8 +644,12 @@
       if (!result || !result.participantId || !['已成立', '待確認資格'].includes(result.status)) {
         throw new Error('登記結果尚未確認，請聯繫官方 LINE 查詢，請勿重複送出。');
       }
-      if (result.studentToken) {
+      if (result.studentToken && !state.usingOtherIdentity) {
         try { localStorage.setItem(STORAGE_KEY, result.studentToken); } catch (_storageError) { /* Registration is already saved. */ }
+      }
+      if (payload.inviteId) {
+        rememberInvitation(payload.inviteId, payload.inviteRole, payload.requestId, result);
+        refreshInvitation();
       }
       showNotice('', '');
       byId('booking-dialog').close();
@@ -338,10 +657,12 @@
       byId('success-copy').textContent = result.status === '已成立'
         ? '已完成登記。如需取消或換時間，請在開始前聯繫官方 LINE。'
         : '目前待老師確認資格，尚未成立，請勿重複送出。';
+      byId('close-success').textContent = payload.inviteId ? '查看同行登記' : '我知道了';
       byId('success-dialog').showModal();
       await loadAvailability();
     } catch (error) {
-      showNotice(error.message || '送出失敗，請稍後再試。', 'error');
+      byId('booking-notice').textContent = error.message || '送出失敗，請稍後再試。';
+      if (state.selected && state.selected.inviteId) refreshInvitation();
     } finally {
       resetStudentTurnstile();
       button.disabled = false;
@@ -365,6 +686,7 @@
       if (!button) return;
       state.room = button.dataset.room;
       render();
+      updateAlternatives(false);
     });
     byId('slots').addEventListener('click', function(event) {
       var button = event.target.closest('[data-slot-key]');
@@ -373,9 +695,36 @@
       if (card) openBooking(card);
     });
     byId('duration').addEventListener('change', syncStartOptions);
+    byId('change-identity').addEventListener('click', function() {
+      state.usingOtherIdentity = true;
+      byId('device-identity').hidden = true;
+      byId('identity-fields').hidden = false;
+      byId('app-name').required = true;
+      byId('app-email').required = true;
+      byId('app-name').focus();
+    });
+    byId('alternative-slots').addEventListener('click', function(event) {
+      var button = event.target.closest('[data-alternative]');
+      if (button && state.alternatives[button.dataset.alternative]) selectAlternative(state.alternatives[button.dataset.alternative]);
+    });
+    byId('more-alternatives').addEventListener('click', function() { updateAlternatives(true); });
+    byId('join-invitation').addEventListener('click', openInvitedBooking);
+    byId('copy-invitation').addEventListener('click', copyInvitation);
+    byId('refresh-invitation').addEventListener('click', refreshInvitation);
+    byId('invitation-list').addEventListener('change', function(event) {
+      state.inviteId = event.target.value;
+      refreshInvitation();
+    });
+    byId('open-revoke').addEventListener('click', openRevoke);
+    byId('confirm-revoke').addEventListener('click', revokeInvitation);
+    byId('close-revoke').addEventListener('click', function() { byId('revoke-dialog').close(); });
     byId('booking-form').addEventListener('submit', submitBooking);
     byId('close-booking').addEventListener('click', function() { byId('booking-dialog').close(); });
-    byId('close-success').addEventListener('click', function() { byId('success-dialog').close(); });
+    byId('close-success').addEventListener('click', function() {
+      byId('success-dialog').close();
+      if (byId('close-success').textContent === '查看同行登記') byId('invitation-panel').scrollIntoView({ block: 'start' });
+    });
+    readSavedInvitations();
     loadAvailability();
   }
 

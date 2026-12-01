@@ -7,7 +7,7 @@
     const notice = options.onStatus || function() {};
     const account = () => options.getSessionOwner && options.getSessionOwner();
     const confirmReconciled = options.confirmReconciled || (() => false);
-    const longRequests = new Set(['getPayrollAdminDashboard', 'syncPayrollMonth', 'publishPayroll', 'retryPayrollNotification', 'issueInvoiceBatch',
+    const longRequests = new Set(['getPayrollAdminDashboard', 'getClassroomPayrollSourceDrift', 'getClassroomSpecialPlans', 'getClassroomCourseTool', 'getClassroomRecapMonth', 'syncPayrollMonth', 'publishPayroll', 'retryPayrollNotification', 'issueInvoiceBatch',
       'syncInvoicePurchases', 'executeNextDayClosures', 'closeMissingObCancellations', 'closeUnclaimedSubstituteCourses']);
     const storageKey = 'sherry-admin-pending-v1';
     const active = new Map(), pendingCalls = new Map();

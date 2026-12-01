@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" data-palette="christmas">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f3f0eb">
+  <meta name="theme-color" content="#f4f2ea">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="教室管理">
   <title>Sherry Aerial | 教室管理</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./assets/app-icon-180.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="./assets/app-icon-512.png">
+  <link rel="apple-touch-icon" href="./assets/holiday/app-icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/holiday/app-icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./assets/holiday/app-icon-512.png">
   <link rel="stylesheet" href="./main-assurance-ui.css?v=20261109">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1742,13 +1742,15 @@
       --shadow-md: 0 18px 48px rgba(64, 57, 54, .12);
     }
     body { background: var(--page); font-family: "DM Sans", "Noto Sans TC", "PingFang TC", -apple-system, BlinkMacSystemFont, sans-serif; }
-    .auth-shell { background: #ebe5dd; }
-    .login-panel { border-color: #d3c8bd; box-shadow: 0 24px 70px rgba(64,57,54,.15); }
-    .login-brand { position: relative; padding: 32px 30px 27px; border-bottom-color: #ad8175; background: #786c64; color: #fffdf9; }
-    .login-brand::after { position: absolute; right: 30px; bottom: -1px; width: 72px; height: 2px; background: #c79e92; content: ""; }
+    .auth-shell { background: var(--page); }
+    .login-panel { border-color: var(--line); box-shadow: 0 24px 70px rgba(64,57,54,.15); }
+    .login-brand { position: relative; padding: 32px 30px 27px; border-bottom-color: var(--appearance-edge); background: var(--appearance-primary); color: var(--appearance-on-primary); }
+    .login-brand::after { position: absolute; right: 30px; bottom: -1px; width: 72px; height: 2px; background: var(--appearance-secondary); content: ""; }
     .login-brand h1, .brand-name, .section-heading, .login-title { font-family: "DM Sans", "Noto Sans TC", "PingFang TC", sans-serif; font-weight: 700; }
     .login-brand h1 { font-size: 25px; }
-    .login-brand p { color: #eee7e1; box-shadow: none; }
+    .login-brand p { color: var(--appearance-on-primary); box-shadow: none; }
+    .auth-shell .primary-button { background: var(--appearance-primary); color: var(--appearance-on-primary); }
+    .auth-shell .primary-button:hover:not(:disabled) { background: var(--sea-800); }
     .login-form-body { padding: 28px 30px 32px; }
     .topbar { border-bottom-color: #ad8175; background: #786c64; color: #fffdf9; }
     .brand-name { color: #fffdf9; font-size: 17px; }
@@ -2193,7 +2195,7 @@
     .raffle-prize { border-top: 1px solid var(--line, #ddd4ca); padding: 14px 0 4px; margin-top: 10px; overflow-wrap: anywhere; }
     .raffle-prize .status-pill { margin-left: 10px; }
   </style>
-  <link rel="stylesheet" href="./workspace-navigation.css?v=20261130-studio-appearance">
+  <link rel="stylesheet" href="./workspace-navigation.css?v=20261201-winter-pine">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -2201,7 +2203,7 @@
   <section id="auth-shell" class="auth-shell">
     <div class="login-panel">
       <div class="login-brand">
-        <img class="app-icon-mark" src="./assets/app-icon-180.png" alt="">
+        <img class="app-icon-mark" src="./assets/holiday/app-icon-180.png" alt="">
         <div>
           <h1>Sherry Aerial Studio</h1>
           <p>教室管理系統</p>
@@ -2671,10 +2673,10 @@
         <h4 class="appearance-palette-title">帳號配色</h4>
         <p class="appearance-palette-hint">配色會同步到使用同一帳號的其他裝置。</p>
         <div id="appearance-presets" class="appearance-presets" role="group" aria-label="預設配色"></div>
-        <div class="appearance-custom-heading"><h4>自訂配色</h4><button id="appearance-reset" class="icon-button" type="button" aria-label="恢復原本配色" title="恢復原本配色"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button></div>
+        <div class="appearance-custom-heading"><h4>自訂配色</h4><button id="appearance-reset" class="icon-button" type="button" aria-label="恢復預設配色" title="恢復預設配色"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button></div>
         <div class="appearance-colors">
-          <label for="appearance-primary">主色<span><input id="appearance-primary" type="color" value="#786c64"><output id="appearance-primary-value" for="appearance-primary">#786c64</output></span></label>
-          <label for="appearance-secondary">輔色<span><input id="appearance-secondary" type="color" value="#eee0dc"><output id="appearance-secondary-value" for="appearance-secondary">#eee0dc</output></span></label>
+          <label for="appearance-primary">主色<span><input id="appearance-primary" type="color" value="#567365"><output id="appearance-primary-value" for="appearance-primary">#567365</output></span></label>
+          <label for="appearance-secondary">輔色<span><input id="appearance-secondary" type="color" value="#e5cfcb"><output id="appearance-secondary-value" for="appearance-secondary">#e5cfcb</output></span></label>
         </div>
       </div>
       <div class="appearance-footer">
@@ -2868,7 +2870,7 @@
   <script src="raffle.js?v=prize-venues-20261129"></script>
   <script src="admin-transport.js?v=payroll-notice-20261130-classroom-20261201"></script>
   <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
-  <script src="personal-appearance.js?v=20261130-studio-appearance"></script>
+  <script src="personal-appearance.js?v=20261201-winter-pine"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
     const LEAVE_BATCH_SIZE = 25;
@@ -5075,6 +5077,7 @@
       const device = snapshot.device;
       const scheme = device.colorScheme === "system" ? (appearanceDarkMedia?.matches ? "dark" : "light") : device.colorScheme;
       const tokens = window.SherryPersonalAppearance.themeTokens(preference, scheme);
+      document.documentElement.dataset.palette = preference.mode === "preset" ? preference.presetId : "custom";
       document.documentElement.dataset.colorScheme = scheme;
       document.querySelector('meta[name="theme-color"]').content = tokens["--page"];
       document.body.dataset.readingSize = snapshot.readingSize;
@@ -11556,8 +11559,9 @@ https://sherryaerial-web.github.io/sub.html/
       };
       if (appearanceDarkMedia?.addEventListener) appearanceDarkMedia.addEventListener("change", followSystemScheme);
       else appearanceDarkMedia?.addListener?.(followSystemScheme);
+      const initialPreference = personalAppearance.snapshot().preference;
       byId("appearance-presets").innerHTML = window.SherryPersonalAppearance.palettes.map(palette =>
-        `<button class="appearance-preset" type="button" data-appearance-preset="${escapeHtml(palette.id)}" aria-pressed="${palette.id === "original"}"><span class="appearance-swatch" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${escapeHtml(palette.label)}</span><i data-lucide="check" aria-hidden="true"></i></button>`
+        `<button class="appearance-preset" type="button" data-appearance-preset="${escapeHtml(palette.id)}" aria-pressed="${initialPreference.mode === "preset" && palette.id === initialPreference.presetId}"><span class="appearance-swatch" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${escapeHtml(palette.label)}</span><i data-lucide="check" aria-hidden="true"></i></button>`
       ).join("");
       byId("account-appearance-entry").addEventListener("click", () => personalAppearance.open());
       byId("appearance-form").addEventListener("change", event => {

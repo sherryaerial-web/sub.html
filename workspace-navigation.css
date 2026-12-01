@@ -1,30 +1,33 @@
+:root {
+  --ink: #344137;
+  --muted: #4d5c52;
+  --subtle: #535e56;
+  --line: #d0d9cc;
+  --line-strong: #a2b2aa;
+  --surface: #fdfbf6;
+  --page: #f4f2ea;
+  --soft: #faf6f6;
+  --sea-800: #3d5d4d;
+  --sea-700: #435a4f;
+  --sea-600: #435a4f;
+  --aqua-100: #e5cfcb;
+  --aqua-50: #fefdfc;
+  --appearance-primary: #567365;
+  --appearance-on-primary: #fffdf9;
+  --appearance-secondary: #e5cfcb;
+  --appearance-on-secondary: #3d5d4d;
+  --appearance-nav: #e3ebe2;
+  --appearance-edge: #ac797c;
+}
+
 .app-shell,
 body > dialog {
-  --ink: #403936;
-  --muted: #776f68;
-  --subtle: #776f68;
-  --line: #d8d0c7;
-  --line-strong: #ad8175;
-  --surface: #fffdf9;
-  --page: #f3f0eb;
-  --soft: #f3f0eb;
-  --sea-800: #665851;
-  --sea-700: #786c64;
-  --sea-600: #786c64;
-  --aqua-100: #eee0dc;
-  --aqua-50: #f5eeea;
   --coral-600: #895b64;
   --coral-100: #f4e6e8;
   --amber-700: #855f45;
   --amber-100: #f6e8dc;
   --green-700: #426f8b;
   --green-100: #edf3f8;
-  --appearance-primary: #786c64;
-  --appearance-on-primary: #fffdf9;
-  --appearance-secondary: #eee0dc;
-  --appearance-on-secondary: #665851;
-  --appearance-nav: #ebe5dd;
-  --appearance-edge: #ad8175;
   --shadow-sm: 0 1px 3px #40393610;
   --radius: 12px;
   --panel-radius: 16px;
@@ -51,6 +54,7 @@ body > dialog {
 .app-shell[data-shell-mode] .brand-name { color: var(--appearance-on-primary); font-size: 16px; }
 .app-shell[data-shell-mode] .brand-subtitle { color: var(--appearance-on-primary); }
 .app-shell[data-shell-mode] .app-icon-mark { width: 36px; height: 36px; border-radius: 8px; box-shadow: none; }
+:root[data-palette="christmas"] #classroom-egg img { content: url("./assets/holiday/app-icon-180.png"); }
 .app-shell[data-shell-mode] .topbar-actions { gap: 12px; }
 .app-shell[data-shell-mode] .topbar .icon-button { color: var(--appearance-on-primary); border-color: transparent; background: transparent; }
 .app-shell[data-shell-mode] .current-user { color: var(--appearance-on-primary); background: none; }

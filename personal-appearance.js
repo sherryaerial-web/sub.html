@@ -1,6 +1,7 @@
 (function(root) {
   'use strict';
   const palettes = Object.freeze([
+    {id:'christmas',label:'冬日松綠',primary:'#567365',secondary:'#e5cfcb',surface:'#fdfbf6',page:'#f4f2ea',nav:'#e3ebe2',ink:'#344137',muted:'#5b6d61',line:'#d0d9cc',edge:'#ac797c',strong:'#3d5d4d'},
     {id:'original',label:'原本配色',primary:'#786c64',secondary:'#eee0dc',surface:'#fffdf9',page:'#f3f0eb',nav:'#ebe5dd',ink:'#403936',muted:'#776f68',line:'#d8d0c7',edge:'#ad8175',strong:'#665851'},
     {id:'rose',label:'藕粉 × 暖灰',primary:'#857377',secondary:'#e9dcdf',surface:'#fdfaf9',page:'#f3efee',nav:'#eae3e2',ink:'#443d3f',muted:'#756b6d',line:'#d9ced0',edge:'#b59b9f',strong:'#6e5b61'},
     {id:'sage',label:'鼠尾草 × 米白',primary:'#717a70',secondary:'#dfe5dd',surface:'#fcfcf8',page:'#f0f1eb',nav:'#e5e8df',ink:'#3c433c',muted:'#6b7369',line:'#cfd5cb',edge:'#a1ad9c',strong:'#596753'},
@@ -8,6 +9,7 @@
     {id:'lilac',label:'灰紫 × 淡藕',primary:'#7b7482',secondary:'#e5dfe9',surface:'#fcfafc',page:'#f1eef3',nav:'#e8e2ea',ink:'#423e46',muted:'#726b77',line:'#d5ceda',edge:'#ac9eb6',strong:'#65586e'},
     {id:'stone',label:'石灰 × 霧白',primary:'#737675',secondary:'#e2e5e3',surface:'#fbfbf9',page:'#f0f1ee',nav:'#e6e7e3',ink:'#3e4140',muted:'#6e736f',line:'#d1d5d1',edge:'#a3aca6',strong:'#59635c'}
   ].map(Object.freeze));
+  const defaultPalette = palettes[0];
   const fields = ['schemaVersion','mode','presetId','primary','secondary','revision','updatedAt'];
   const roomDefaults = Object.freeze({A:'circle', B:'diamond', C:'triangle', D:'star'});
   const roomSymbolOptions = Object.freeze([
@@ -44,7 +46,7 @@
   const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
   const clone = value => value ? {...value} : null;
   function defaultPreference() {
-    return {schemaVersion:1,mode:'preset',presetId:'original',primary:'#786c64',secondary:'#eee0dc',revision:0,updatedAt:''};
+    return {schemaVersion:1,mode:'preset',presetId:defaultPalette.id,primary:defaultPalette.primary,secondary:defaultPalette.secondary,revision:0,updatedAt:''};
   }
   function validate(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -58,6 +60,12 @@
     if (value.revision === 0 ? value.updatedAt !== '' :
         !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.updatedAt) || !Number.isFinite(Date.parse(value.updatedAt))) return null;
     return {...value,primary:value.primary.toLowerCase(),secondary:value.secondary.toLowerCase()};
+  }
+  function storedPreference(value) {
+    const pref=validate(value);
+    // Earlier versions returned revision-zero classic for accounts with no saved choice.
+    if (pref && pref.revision===0 && pref.mode==='preset' && pref.presetId==='original') return defaultPreference();
+    return pref;
   }
   const sameContent = (a,b) => !!a && !!b && ['mode','presetId','primary','secondary'].every(k => a[k] === b[k]);
   const rgb = color => color.slice(1).match(/../g).map(v => parseInt(v,16));
@@ -146,10 +154,18 @@
       deviceResult=null;
     }
     function readCache() {
-      try { return validate(JSON.parse(storage && storage.getItem(cacheKey()) || 'null')); } catch (_) { return null; }
+      try { return storedPreference(JSON.parse(storage && storage.getItem(cacheKey()) || 'null')); } catch (_) { return null; }
     }
     function writeCache() {
-      try { if (storage) storage.setItem(cacheKey(),JSON.stringify(preference)); } catch (_) { /* A confirmed cloud save still succeeded. */ }
+      if (!storage || preference.revision===0) return;
+      try {
+        const key=cacheKey(), raw=storage.getItem(key);
+        if (raw!=null) {
+          const cached=validate(JSON.parse(raw));
+          if (!cached || cached.revision>=preference.revision) return;
+        }
+        storage.setItem(key,JSON.stringify(preference));
+      } catch (_) { /* The confirmed cloud preference remains available for this session. */ }
     }
     function snapshot() {
       const deviceChanges=isOpen ? deviceChangeLabel(deviceDraft,device) : '';
@@ -197,9 +213,9 @@
       try {
         const result=await request('getPersonalAppearance',{sessionToken:token});
         if (epoch!==generation || id!==readId) return snapshot();
-        const next=result && result.available===true && validate(result.preference);
+        const next=result && result.available===true && storedPreference(result.preference);
         if (!next) throw Error('配色目前無法同步，請重新讀取或聯繫管理員。');
-        preference=next;knownRevision=true;reloadRequired=false;
+        preference=next;knownRevision=true;reloadRequired=false;writeCache();
         if (isOpen && (!edited || (reload && draft===draftAtStart))) {draft=clone(preference);edited=false;}
         status=edited?'dirty':'ready';message=edited?'尚未儲存。':'';
       } catch (error) {
@@ -279,7 +295,7 @@
           if (result && result.saved===false) {
             uncertain=null;
             if (result.reason==='conflict') {
-              const current=validate(result.current);if (current) preference=current;
+              const current=storedPreference(result.current);if (current) preference=current;
               knownRevision=false;reloadRequired=true;status='conflict';message='其他裝置已更新配色，請重新讀取後再修改。';
             } else {status='error';message='配色未儲存，請重新讀取後再試。';}
           } else {
@@ -308,7 +324,7 @@
     }
     return {setSession,load,open,setPreset,setColor,setReadingSize:value=>setDeviceChoice('readingSize',value),
       setColorScheme:value=>setDeviceChoice('colorScheme',value),setStamp:value=>setDeviceChoice('stamp',value),setRoomSymbol,
-      reset:()=>setPreset('original'),cancel,save,snapshot};
+      reset:()=>setPreset(defaultPalette.id),cancel,save,snapshot};
   }
   const api={palettes,defaultPreference,themeTokens,createController,roomSymbolOptions,roomSymbol};
   if (typeof module!=='undefined' && module.exports) module.exports=api;

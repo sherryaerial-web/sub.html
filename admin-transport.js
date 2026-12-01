@@ -7,6 +7,8 @@
     const notice = options.onStatus || function() {};
     const account = () => options.getSessionOwner && options.getSessionOwner();
     const confirmReconciled = options.confirmReconciled || (() => false);
+    const longRequests = new Set(['getPayrollAdminDashboard', 'syncPayrollMonth', 'publishPayroll', 'retryPayrollNotification', 'issueInvoiceBatch',
+      'syncInvoicePurchases', 'executeNextDayClosures', 'closeMissingObCancellations', 'closeUnclaimedSubstituteCourses']);
     const storageKey = 'sherry-admin-pending-v1';
     const active = new Map(), pendingCalls = new Map();
     const expiryNoticeFallback = new Map();
@@ -24,6 +26,23 @@
       if (storage.getItem(storageKey) !== value) throw Error('無法保存操作確認編號，本次尚未送出。');
     };
     const removeRecord = id => saveRecords(readRecords().filter(r => r.id !== id));
+    function operationSignature(owner, action, params) {
+      const canonical = Object.keys(params).filter(key => key !== 'sessionToken').sort().map(key => [key, params[key]]);
+      return digest(JSON.stringify([owner, action, canonical]));
+    }
+    function pendingPayrollId(month) {
+      const name = account();
+      if (!name) return null;
+      let records;
+      try { records = readRecords().filter(record => record.action === 'syncPayrollMonth'); }
+      catch (_) { return null; } // A storage fault must not prevent a dashboard read.
+      if (!records.length) return null;
+      return digest(name).then(async owner => {
+        const signature = await operationSignature(owner, 'syncPayrollMonth', {month});
+        const match = records.find(record => record.owner === owner && record.signature === signature);
+        return match ? match.id : null;
+      });
+    }
     function unwrap(payload) {
       if (!payload || payload.status !== 'success') throw Error(payload && payload.message || '操作結果待確認，請勿重複送出。');
       return payload.data;
@@ -53,7 +72,7 @@
     async function status(record, token) {
       return unwrap(await post('getAdminOperationStatus', {sessionToken:token,clientOperationId:record.id}, 15000));
     }
-    const actionNames = {savePersonalAppearance:'個人化配色儲存',prepareActivityArrival:'勾選獎品到館',saveActivityInventory:'庫存提醒設定',saveActivityTemplate:'保存活動草稿',createPracticeBooking:'自主練習登記',confirmStudentPracticeQualification:'自主練習資格確認',issueInvoiceBatch:'發票開立',syncInvoicePurchases:'發票購課同步',confirmRaffleImport:'同步領獎資料',mutateRaffleClaim:'獎品到館／領取',sendRaffleMailBatch:'抽獎邀請通知',sendRaffleReadyMailBatch:'領獎通知',executeNextDayClosures:'關課作業'};
+    const actionNames = {syncPayrollMonth:'薪資同步與試算',savePersonalAppearance:'個人化配色儲存',prepareActivityArrival:'勾選獎品到館',saveActivityInventory:'庫存提醒設定',saveActivityTemplate:'保存活動草稿',createPracticeBooking:'自主練習登記',confirmStudentPracticeQualification:'自主練習資格確認',issueInvoiceBatch:'發票開立',syncInvoicePurchases:'發票購課同步',confirmRaffleImport:'同步領獎資料',mutateRaffleClaim:'獎品到館／領取',sendRaffleMailBatch:'抽獎邀請通知',sendRaffleReadyMailBatch:'領獎通知',executeNextDayClosures:'關課作業'};
     function recordLabel(record){
       const action=actionNames[record.action]||'先前系統操作';
       const at=parseInt(String(record.id).split('_')[0],36);
@@ -95,7 +114,7 @@
       const message = result && result.payload && result.payload.message
         ? result.payload.message + '（操作結果待確認，請先查閱清單，勿直接重送。）'
         : statusMessage(result && result.state);
-      throw Error(message);
+      throw Object.assign(Error(message), { operationState: result && result.state, operationId: record.id });
     }
     function acknowledge(record) {
       if (confirmReconciled('上次操作的完整回覆已無法取得。請先取消此視窗，查閱清單核對實際結果。\n\n只有已核對完成，且確定之後的新操作不會重複登記或開立，才按確定解除此確認紀錄。這次不會重新送出。')) {
@@ -107,7 +126,7 @@
     async function recover(record, token) {
       let result;
       try { result = await status(record, token); }
-      catch (_) { throw Error(statusMessage('uncertain')); }
+      catch (_) { return consume(record, {state:'uncertain'}); }
       return consume(record, result);
     }
     function call(action, params) {
@@ -130,11 +149,22 @@
       }
       const write = !!token && !/^(get|preview|export)/.test(action) && action !== 'logout';
       if (needsHealth) await ensureHealth(token);
-      if (!write) return unwrap(await post(action, params, 45000));
+      const monthlyPayroll = action === 'executeMonthlyOperation' && params.operation === 'publish_payroll_review';
+      const timeout = longRequests.has(action) || monthlyPayroll ? 180000 : 45000;
+      if (!write) {
+        const result = unwrap(await post(action, params, timeout));
+        if (action === 'getAdminOperationStatus' && result?.state === 'completed' && result.payload?.status === 'success' && account()) {
+          const owner = await digest(account());
+          try {
+            const record = readRecords().find(item => item.id === params.clientOperationId && item.owner === owner && item.action === 'syncPayrollMonth');
+            if (record) removeRecord(record.id);
+          } catch (_) { /* The confirmed result is still readable if storage is unavailable. */ }
+        }
+        return result;
+      }
       if (!account()) throw Error('無法確認操作帳號，本次尚未送出，請重新登入。');
       const owner = await digest(account());
-      const canonical = Object.keys(params).filter(key => key !== 'sessionToken').sort().map(key => [key, params[key]]);
-      const signature = await digest(JSON.stringify([owner, action, canonical]));
+      const signature = await operationSignature(owner, action, params);
       if (active.has(signature)) return active.get(signature).promise;
       // Reserve the in-page slot before any await; rapid double clicks share one write.
       let resolveRecovered;
@@ -146,7 +176,7 @@
         if (record) {
           if (Date.now() - parseInt(record.id.split('_')[0], 36) > 86400000) return acknowledge(record);
           let prior;
-          try { prior = await status(record, token); } catch (_) { throw Error(statusMessage('uncertain')); }
+          try { prior = await status(record, token); } catch (_) { return consume(record, {state:'uncertain'}); }
           if (prior.state === 'completed' && !prior.payload) return acknowledge(record);
           if (prior.state === 'uncertain') return acknowledge(record);
           if (prior.state !== 'not_received') return consume(record, prior);
@@ -159,8 +189,7 @@
         }
         let payload;
         try {
-          payload = await Promise.race([post(action, {...params,clientOperationId:record.id},
-            ['issueInvoiceBatch','syncInvoicePurchases','executeNextDayClosures','closeMissingObCancellations','closeUnclaimedSubstituteCourses'].includes(action) ? 180000 : 45000), recovered]);
+          payload = await Promise.race([post(action, {...params,clientOperationId:record.id}, timeout), recovered]);
         } catch (_) { return recover(record, token); }
         if (payload && payload.status === 'success') { removeRecord(record.id); return payload.data; }
         if (payload && payload.status === 'pending') return consume(record, payload.data);
@@ -192,7 +221,7 @@
       })().finally(() => { resumePromise = null; });
       return resumePromise;
     }
-    return {call,resume};
+    return {call,resume,pendingPayrollId};
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = {createAdminTransport};
   else root.SherryAdminTransport = {createAdminTransport};

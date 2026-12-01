@@ -838,6 +838,13 @@
     .admin-home-action:hover { border-color: #c9b7b1; background: var(--aqua-50); }
     .admin-home-action strong { font-size: 13px; }
     .admin-home-action span { color: var(--muted); font-size: 11px; }
+    #admin-shortcuts-form { display: flex; flex-direction: column; max-height: 84vh; max-height: 84dvh; }
+    #admin-shortcuts-options { display: grid; gap: 12px; min-height: 0; overflow-y: auto; }
+    #admin-shortcuts-options fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    #admin-shortcuts-options legend { margin-bottom: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .admin-shortcuts-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    #admin-shortcuts-options label, #admin-shortcuts-form button, #admin-edit-shortcuts { min-height: 44px; }
+    #admin-shortcuts-form .dialog-actions { flex-wrap: wrap; }
     .admin-tools-shell { display: grid; gap: 12px; }
     .admin-tools-shell .admin-command-bar { margin: 0; }
     .admin-control { margin-bottom: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
@@ -1786,6 +1793,14 @@
     .payroll-export-button { margin-left: auto; }
     .payroll-admin-list { display: grid; gap: 10px; }
     .payroll-admin-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 17px 18px; }
+    .payroll-admin-card[hidden] { display: none; }
+    .payroll-roster-heading { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
+    .payroll-roster-heading > strong { margin-inline-end: auto; align-self: center; }
+    .payroll-roster-field { display: grid; gap: 4px; min-width: 0; }
+    .payroll-roster-field .text-input { width: 100%; min-width: 0; }
+    @media (max-width: 480px) {
+      .payroll-roster-field { width: 100%; }
+    }
     .payroll-admin-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
     .payroll-admin-breakdown { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 5px; color: var(--muted); font-size: 12px; }
     .payroll-admin-note { padding: 9px 11px; border-left: 3px solid #ad8175; background: #f7eeeb; color: #6f514b; font-size: 12px; }
@@ -1794,6 +1809,14 @@
     .payroll-detail-list { display: grid; gap: 8px; margin-top: 10px; }
     .payroll-detail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; color: var(--muted); font-size: 12px; }
     .payroll-final-meta { color: var(--muted); font-size: 12px; }
+    /* Monthly workbench and payroll desk */
+    .payroll-masked { color: var(--muted); letter-spacing: .12em; }
+    .payroll-admin-card[data-payroll-bookmarked="true"] { border-inline-start: 4px solid var(--accent); }
+    .payroll-bookmark-nav, .monthly-close { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; }
+    .payroll-bookmark-nav strong, .monthly-close-stamp { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+    .payroll-bookmark-nav strong i, .payroll-bookmark-nav strong svg { width: 17px; }
+    .monthly-close-stamp { padding: 6px 12px; border: 3px double currentColor; border-radius: 5px; color: var(--accent); font-weight: 800; letter-spacing: .08em; }
+    .monthly-close-stamp i, .monthly-close-stamp svg { width: 19px; }
     .dialog-field { display: grid; gap: 7px; margin-top: 14px; }
     .dialog-field label { color: var(--ink); font-size: 13px; font-weight: 700; }
     .month-input { width: 170px; }
@@ -2104,6 +2127,64 @@
       [data-shell-mode="teacher"] .teacher-schedule-row { grid-template-columns: 50px minmax(0, 1fr); }
       [data-shell-mode="teacher"] .teacher-status-pill { grid-column: 2; justify-self: start; }
     }
+    /* Teacher timetable. Density changes spacing independently of the account's reading size. */
+    .teacher-timetable-toolbar, .teacher-timetable-density, .teacher-timetable-switch {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .teacher-timetable-toolbar { justify-content: space-between; margin-bottom: 14px; }
+    .teacher-timetable-density > span { color: var(--muted); font-size: .8rem; }
+    .teacher-week-count { white-space: nowrap; font-weight: inherit; }
+    .teacher-timetable-switch { gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+    .teacher-timetable-switch button, .teacher-week-step {
+      min-height: 44px; padding: 6px 10px; border: 1px solid transparent; border-radius: 9px;
+      background: transparent; color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer;
+    }
+    .teacher-timetable-switch button[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); font-weight: 700; }
+    .teacher-timetable-switch button:disabled, .teacher-week-step:disabled { opacity: .52; cursor: default; }
+    #view-home :is(.teacher-week-day, .teacher-week-step, .teacher-timetable-switch button, .teacher-date-card):focus-visible {
+      outline: 2px solid var(--sea-700); outline-offset: -3px;
+    }
+    .teacher-week { --week-label: 70px; --week-pad: 16px; --week-gap: 12px; overflow: hidden; min-width: 0; margin-bottom: 18px; border: 1px solid var(--line); border-radius: var(--panel-radius, 16px); background: var(--surface); }
+    #view-home [hidden] { display: none !important; }
+    .teacher-week-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+    .teacher-week-heading > strong { flex: 1 1 9rem; min-width: 0; color: var(--ink); font-size: .88rem; text-align: center; }
+    .teacher-week-step { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+    .teacher-week-chevron { font-size: 1.25em; line-height: 1; }
+    .teacher-week-axis { display: flex; justify-content: space-between; margin: 8px var(--week-pad) 2px calc(var(--week-pad) + var(--week-label) + var(--week-gap)); font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .teacher-week-axis:empty { display: none; }
+    .teacher-week-day { display: grid; width: 100%; min-height: 44px; grid-template-columns: var(--week-label) minmax(0, 1fr); gap: var(--week-gap); align-items: start;
+      padding: 12px var(--week-pad); border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+    .teacher-week-day:last-child { border-bottom: 0; }
+    .teacher-week-day[aria-pressed="true"] { background: var(--aqua-50); box-shadow: inset 3px 0 var(--sea-700); }
+    .teacher-week-date, .teacher-week-entries, .teacher-week-entry { display: grid; min-width: 0; gap: 4px; }
+    .teacher-week-date { color: var(--sea-700); }
+    .teacher-week-date strong { font-size: .9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .teacher-week-date small, .teacher-week-entry small, .teacher-week-day-note { color: var(--muted); font-size: .77rem; }
+    .teacher-week-entries { gap: 10px; }
+    .teacher-week-entry strong { font-size: .88rem; overflow-wrap: anywhere; }
+    .teacher-week-track { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--line); }
+    .teacher-week-mark { position: absolute; top: 0; bottom: 0; left: var(--offset); width: var(--length); border-radius: 3px; background: var(--sea-700); }
+    .teacher-week-mark.waitlist { border: 1px dashed var(--amber-700); background: var(--amber-100); }
+    .teacher-week-mark.unknown { top: -1px; bottom: -1px; width: 3px; transform: translateX(-50%); }
+    .teacher-room-symbol { margin-inline-end: .25em; color: var(--sea-700); }
+    .teacher-transfer, .teacher-timetable-feedback { margin: 0; padding: 8px 0; color: var(--sea-700); font-size: .82rem; overflow-wrap: anywhere; }
+    .teacher-transfer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; border-bottom: 1px solid var(--line); }
+    .teacher-transfer strong { font-variant-numeric: tabular-nums; }
+    #view-home .teacher-rest-art { width: 98px; height: auto; color: var(--sea-700); }
+    #view-home .teacher-schedule-copy strong { white-space: normal; overflow-wrap: anywhere; }
+    #view-home[data-schedule-density="compact"] .teacher-schedule-row { min-height: 48px; padding-block: 5px; row-gap: 3px; }
+    #view-home[data-schedule-density="compact"] .teacher-schedule-copy,
+    #view-home[data-schedule-density="compact"] .teacher-week-entry { gap: 1px; }
+    #view-home[data-schedule-density="compact"] .teacher-week-day { padding-block: 6px; }
+    #view-home[data-schedule-density="compact"] .teacher-week-entries { gap: 5px; }
+    #view-home[data-schedule-density="compact"] .teacher-transfer { padding-block: 3px; }
+    body[data-reading-size="large"] #view-home :is(.teacher-week-date strong, .teacher-week-entry strong) { font-size: 1.1875rem; }
+    body[data-reading-size="large"] #view-home :is(.teacher-week-axis, .teacher-timetable-density > span, .teacher-week-day-note) { font-size: 1rem; }
+    @media (max-width: 480px) {
+      .teacher-week { --week-label: 3.6em; --week-gap: 9px; --week-pad: 12px; }
+      .teacher-week-step { min-width: 44px; }
+      .teacher-week-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    }
     .raffle-search { display: grid; gap: 14px; }
     .raffle-search label { display: grid; gap: 6px; font-size: 14px; }
     [data-raffle-dialog-body] { display: grid; gap: 12px; overflow-wrap: anywhere; }
@@ -2112,7 +2193,7 @@
     .raffle-prize { border-top: 1px solid var(--line, #ddd4ca); padding: 14px 0 4px; margin-top: 10px; overflow-wrap: anywhere; }
     .raffle-prize .status-pill { margin-left: 10px; }
   </style>
-  <link rel="stylesheet" href="./workspace-navigation.css?v=workbench-bundle-20261110-2">
+  <link rel="stylesheet" href="./workspace-navigation.css?v=20261130-studio-appearance">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -2236,10 +2317,32 @@
             <span id="teacher-home-month" class="teacher-month-chip"></span>
           </div>
           <p id="home-greeting" class="sr-only"></p>
+          <div class="teacher-timetable-toolbar">
+            <div class="teacher-timetable-switch" role="group" aria-label="課表檢視">
+              <button id="teacher-home-day-toggle" type="button" aria-pressed="true">日課表</button>
+              <button id="teacher-home-week-toggle" type="button" aria-pressed="false">週時間軸</button>
+            </div>
+            <div class="teacher-timetable-density"><span>課表密度</span>
+              <div class="teacher-timetable-switch" role="group" aria-label="課表密度">
+                <button id="teacher-home-density-full" type="button" aria-pressed="true">完整</button>
+                <button id="teacher-home-density-compact" type="button" aria-pressed="false">精簡</button>
+              </div>
+            </div>
+          </div>
           <div id="teacher-home-dates" class="teacher-date-strip" aria-label="選擇日期"></div>
+          <section id="teacher-home-week" class="teacher-week" aria-label="一週課表時間軸" hidden>
+            <div class="teacher-week-heading">
+              <button id="teacher-home-week-prev" class="teacher-week-step" type="button" aria-label="上一週" disabled><span class="teacher-week-chevron" aria-hidden="true">‹</span><span class="teacher-week-step-label">上一週</span></button>
+              <strong id="teacher-home-week-range" aria-live="polite"></strong>
+              <button id="teacher-home-week-next" class="teacher-week-step" type="button" aria-label="下一週" disabled><span class="teacher-week-step-label">下一週</span><span class="teacher-week-chevron" aria-hidden="true">›</span></button>
+            </div>
+            <div id="teacher-home-week-axis" class="teacher-week-axis" aria-hidden="true"></div>
+            <div id="teacher-home-week-days"></div>
+          </section>
+          <p id="teacher-home-feedback" class="teacher-timetable-feedback" role="status" hidden></p>
           <div class="teacher-home-grid">
             <section class="teacher-home-panel">
-              <div class="teacher-panel-heading"><strong id="teacher-home-selected-label">今天</strong><button id="teacher-home-full-schedule" class="teacher-text-button" type="button">完整課表 <i data-lucide="arrow-right"></i></button></div>
+              <div class="teacher-panel-heading"><strong id="teacher-home-selected-label" tabindex="-1">今天</strong><button id="teacher-home-full-schedule" class="teacher-text-button" type="button" aria-expanded="false" aria-controls="teacher-home-dates">全部日期 <i data-lucide="calendar-days"></i></button></div>
               <div id="teacher-home-schedule" class="teacher-schedule-list"><div class="state">載入課表中…</div></div>
             </section>
             <section class="teacher-home-panel">
@@ -2288,7 +2391,7 @@
 
         <section id="view-claim" class="view">
           <div class="teacher-flow-switcher" data-teacher-flow="substitute" role="tablist" aria-label="代課功能"><button class="active" type="button" data-view="view-claim">領取代課</button><button type="button" data-view="view-mysubs">代課紀錄</button></div>
-          <div class="view-header"><div><span class="eyebrow">Substitute</span><h2 class="section-heading">領取代課</h2><p class="section-copy">目前開放的代課課程</p></div></div>
+          <div class="view-header"><div><span class="eyebrow">Substitute</span><h2 class="section-heading">領取代課</h2><p class="section-copy">同館授課至少間隔 15 分鐘，晴光與劍潭跨館授課至少間隔 25 分鐘。</p></div></div>
           <div class="claim-mode-switch" role="group" aria-label="代課安排方式">
             <label class="handling-option claim-mode-option"><input type="radio" name="claim-mode" value="ordinary" checked>普通代課</label>
             <label class="handling-option claim-mode-option"><input type="radio" name="claim-mode" value="special">安排特別課</label>
@@ -2383,7 +2486,10 @@
         </section>
 
         <section id="view-account" class="view">
-          <div class="view-header account-view-header"><div><span class="eyebrow">Account</span><h2 class="section-heading">我的</h2><p id="account-teacher-name" class="section-copy"></p></div></div>
+          <div class="view-header account-view-header">
+            <div><span class="eyebrow">Account</span><h2 class="section-heading">我的</h2><p id="account-teacher-name" class="section-copy"></p></div>
+            <span id="account-apparatus-stamp" class="account-apparatus-stamp" role="img" hidden><svg aria-hidden="true" viewBox="0 0 40 44"><use></use></svg></span>
+          </div>
           <div class="account-menu">
             <button type="button" data-view="view-payroll"><span class="account-menu-icon"><i data-lucide="receipt-text"></i></span><span><strong>我的薪資</strong><small>核對明細與確認薪資</small></span><i data-lucide="chevron-right"></i></button>
             <button id="account-appearance-entry" type="button" disabled><span class="account-menu-icon"><i data-lucide="palette"></i></span><span><strong>個人化</strong></span><i data-lucide="chevron-right"></i></button>
@@ -2483,6 +2589,22 @@
     </nav>
   </div>
 
+  <dialog id="admin-shortcuts-dialog" aria-labelledby="admin-shortcuts-title" aria-describedby="admin-shortcuts-description">
+    <form id="admin-shortcuts-form" class="dialog-body">
+      <div class="admin-panel-heading">
+        <h3 id="admin-shortcuts-title" tabindex="-1" autofocus>編輯常用捷徑</h3>
+        <button id="admin-shortcuts-reset" class="compact-button" type="button">恢復預設</button>
+      </div>
+      <p id="admin-shortcuts-description" class="section-copy">選擇要在工作台顯示的入口，設定會儲存在這台裝置。</p>
+      <div id="admin-shortcuts-options"></div>
+      <p id="admin-shortcuts-error" class="section-copy" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="admin-shortcuts-cancel" class="compact-button" type="button">取消</button>
+        <button class="primary-button" type="submit">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="admin-more-dialog" class="admin-more-dialog" aria-labelledby="admin-more-title">
     <div class="dialog-body">
       <div class="admin-panel-heading"><h3 id="admin-more-title">更多</h3><button id="admin-more-close" class="icon-button" type="button" aria-label="關閉"><i data-lucide="x"></i></button></div>
@@ -2494,20 +2616,62 @@
     </div>
   </dialog>
 
+  <svg class="appearance-stamp-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="apparatus-hoop" viewBox="0 0 40 44"><path d="M20 2v7m-2 3 2-3 2 3"/><circle cx="20" cy="25" r="13.5"/></symbol>
+      <symbol id="apparatus-hammock" viewBox="0 0 40 44"><path d="M9 3 7 16c-2 12 2 20 13 24 11-4 15-12 13-24L31 3M9 5c0 14 4 23 11 28 7-5 11-14 11-28M8 18c1 8 5 14 12 18"/></symbol>
+      <symbol id="apparatus-silks" viewBox="0 0 40 44"><path d="M20 2v6m-3 2 3-3 3 3M18 11c1 7-7 11-7 18 0 4 2 7 1 12l6-4c1-4-2-7 0-11 2-5 6-9 4-15m1 2c0 5 6 10 5 16-1 4-1 8 2 11l-7-2c-3-4-3-8-2-12"/></symbol>
+    </defs>
+  </svg>
   <dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title">
     <form id="appearance-form" class="dialog-body">
       <div class="appearance-heading"><h3 id="appearance-title">個人化</h3><button id="appearance-close" class="icon-button" type="button" aria-label="關閉" title="關閉"><i data-lucide="x" aria-hidden="true"></i></button></div>
-      <div id="appearance-presets" class="appearance-presets" role="group" aria-label="預設配色"></div>
-      <div class="appearance-custom-heading"><h4>自訂配色</h4><button id="appearance-reset" class="icon-button" type="button" aria-label="恢復原本配色" title="恢復原本配色"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button></div>
-      <div class="appearance-colors">
-        <label for="appearance-primary">主色<span><input id="appearance-primary" type="color" value="#786c64"><output id="appearance-primary-value" for="appearance-primary">#786c64</output></span></label>
-        <label for="appearance-secondary">輔色<span><input id="appearance-secondary" type="color" value="#eee0dc"><output id="appearance-secondary-value" for="appearance-secondary">#eee0dc</output></span></label>
+      <div class="appearance-settings">
+        <fieldset class="appearance-reading" aria-describedby="appearance-reading-hint">
+          <legend>閱讀字級</legend>
+          <div class="appearance-reading-options">
+            <label><input type="radio" name="appearance-reading-size" value="standard" checked>標準</label>
+            <label><input type="radio" name="appearance-reading-size" value="large">大字</label>
+          </div>
+          <p id="appearance-reading-hint">字級、顯示模式、教室符號與印章只儲存在這台裝置的瀏覽器，依登入帳號分開保存。</p>
+        </fieldset>
+        <fieldset class="appearance-reading">
+          <legend>顯示模式</legend>
+          <div class="appearance-reading-options">
+            <label><input type="radio" name="appearance-color-scheme" value="light" checked>淺色</label>
+            <label><input type="radio" name="appearance-color-scheme" value="dark">深色</label>
+            <label><input type="radio" name="appearance-color-scheme" value="system">跟隨系統</label>
+          </div>
+        </fieldset>
+        <fieldset class="appearance-reading">
+          <legend>課表教室符號</legend>
+          <div id="appearance-rooms" class="appearance-rooms"></div>
+        </fieldset>
+        <fieldset class="appearance-reading">
+          <legend>「我的」器械印章</legend>
+          <div class="appearance-reading-options appearance-stamp-options">
+            <label><input type="radio" name="appearance-stamp" value="none" checked>不顯示</label>
+            <label><input type="radio" name="appearance-stamp" value="hoop"><svg aria-hidden="true" viewBox="0 0 40 44"><use href="#apparatus-hoop"></use></svg>空中環</label>
+            <label><input type="radio" name="appearance-stamp" value="hammock"><svg aria-hidden="true" viewBox="0 0 40 44"><use href="#apparatus-hammock"></use></svg>空中吊床</label>
+            <label><input type="radio" name="appearance-stamp" value="silks"><svg aria-hidden="true" viewBox="0 0 40 44"><use href="#apparatus-silks"></use></svg>空中綢緞</label>
+          </div>
+        </fieldset>
+        <h4 class="appearance-palette-title">帳號配色</h4>
+        <p class="appearance-palette-hint">配色會同步到使用同一帳號的其他裝置。</p>
+        <div id="appearance-presets" class="appearance-presets" role="group" aria-label="預設配色"></div>
+        <div class="appearance-custom-heading"><h4>自訂配色</h4><button id="appearance-reset" class="icon-button" type="button" aria-label="恢復原本配色" title="恢復原本配色"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button></div>
+        <div class="appearance-colors">
+          <label for="appearance-primary">主色<span><input id="appearance-primary" type="color" value="#786c64"><output id="appearance-primary-value" for="appearance-primary">#786c64</output></span></label>
+          <label for="appearance-secondary">輔色<span><input id="appearance-secondary" type="color" value="#eee0dc"><output id="appearance-secondary-value" for="appearance-secondary">#eee0dc</output></span></label>
+        </div>
       </div>
-      <p id="appearance-status" class="appearance-status" role="status" aria-live="polite"></p>
-      <div class="dialog-actions">
-        <button id="appearance-reload" class="compact-button" type="button" hidden><i data-lucide="refresh-cw" aria-hidden="true"></i>重新讀取</button>
-        <button id="appearance-cancel" class="compact-button" type="button">取消</button>
-        <button id="appearance-save" class="primary-button" type="submit"><i data-lucide="save" aria-hidden="true"></i><span>儲存</span></button>
+      <div class="appearance-footer">
+        <p id="appearance-status" class="appearance-status" role="status" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button id="appearance-reload" class="compact-button" type="button" hidden><i data-lucide="refresh-cw" aria-hidden="true"></i>重新讀取</button>
+          <button id="appearance-cancel" class="compact-button" type="button">取消</button>
+          <button id="appearance-save" class="primary-button" type="submit"><i data-lucide="save" aria-hidden="true"></i><span>儲存</span></button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -2682,9 +2846,9 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=workspace-fixes-20261110-3"></script>
+  <script src="admin-transport.js?v=payroll-notice-20261130"></script>
   <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
-  <script src="personal-appearance.js?v=20261110"></script>
+  <script src="personal-appearance.js?v=20261130-studio-appearance"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
     const LEAVE_BATCH_SIZE = 25;
@@ -2695,6 +2859,8 @@
 
     const authState = { sessionToken: "", teacherName: "", actingTeacherName: "", role: "", managementCapabilities: [] };
     let personalAppearanceVerified = false;
+    const appearanceDarkMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
+    let renderedRoomSymbols = "";
     const personalAppearance = window.SherryPersonalAppearance
       ? window.SherryPersonalAppearance.createController({
         request: (action, params) => callPostApi(action, params),
@@ -2705,6 +2871,8 @@
     let teacherHomeDashboard = null;
     let teacherHomeSelectedDate = "";
     let teacherHomeExpanded = false;
+    let teacherHomeWeekVisible = false;
+    let teacherHomeLoadSerial = 0;
     let pendingLeaves = [];
     let claimOptions = { capabilities: [], classes: [] };
     let claimSimilarityConfirmation = "";
@@ -2721,6 +2889,14 @@
     let vvipDashboard = null;
     let vvipAdminFilter = "pending";
     let payrollDashboard = null;
+    let payrollReadIssue = null;
+    let payrollTeacherQuery = "";
+    let payrollRosterFilter = "all";
+    let payrollRevealedFor = "";
+    let payrollBookmarkVisit = false;
+    let monthlyCloseRead = null;
+    const monthDeskFallback = new Map();
+    const payrollSyncReceipts = new Map();
     let payrollNoShowPreview = null;
     let payrollNoShowPending = null;
     let payrollNoShowRevision = 0;
@@ -2794,6 +2970,22 @@
       obWork: "待處理 OB", missingObCancellations: "OB 已取消", exceptions: "核對異常",
       completed: "已完成", mainOperations: "履歷・追蹤"
     };
+    const ADMIN_HOME_SHORTCUTS = [
+      { id: "pendingInvitations", title: "代課邀請", icon: "send", detail: "開放與追蹤領課", default: true },
+      { id: "obWork", title: "處理 OB", icon: "database", detail: "核對課程差異", default: true },
+      { id: "practice", title: "自主練習", icon: "sparkles", detail: "查看登記與異常", default: true },
+      { id: "tools", title: "系統工具", icon: "wrench", detail: "同步、核對與匯出", default: true },
+      { id: "payroll", title: "薪資", icon: "landmark" },
+      { id: "invoices", title: "發票管理", icon: "receipt-text" },
+      { id: "vvip", title: "VVIP 選課", icon: "crown" },
+      { id: "raffle", title: "抽獎結果核對", icon: "gift" },
+      { id: "monthlyDiscount", title: "優惠課推薦", icon: "badge-percent" },
+      { id: "notifications", title: "通知中心", icon: "bell-ring" },
+      { id: "operations", title: "每月作業", icon: "calendar-days" },
+      ...Object.entries(ADMIN_TAB_LABELS)
+        .filter(([id]) => !["pendingInvitations", "obWork"].includes(id))
+        .map(([id, title]) => ({ id, title, icon: "calendar-range" }))
+    ];
     let activeAdminSection = "dashboard";
     let activeAdminTab = "pendingInvitations";
     let activeWorkspaceMode = "teacher";
@@ -2872,6 +3064,7 @@
     }
 
     function syncWorkspaceNavigation(viewId) {
+      syncAdminShortcutAccess(viewId);
       const canManage = authState.managementCapabilities.length > 0 && !authState.actingTeacherName;
       if (viewId === "view-admin" && canManage) activeWorkspaceMode = "admin";
       else if (viewId !== "view-inbox" || !canManage) activeWorkspaceMode = "teacher";
@@ -3085,6 +3278,10 @@
           practiceAdminDashboard = null;
           studentPracticeAdminDashboard = null;
           payrollDashboard = null;
+          payrollReadIssue = null;
+          payrollTeacherQuery = "";
+          payrollRosterFilter = "all";
+          payrollSyncReceipts.clear();
         }
       }
       return mainAssuranceState.preferences;
@@ -3168,7 +3365,12 @@
 
     function requestMainWorkspaceRestore(tab) {
       getMainQueryPreferences();
+      if (tab === "payroll") {
+        payrollRevealedFor = "";
+        payrollBookmarkVisit = true;
+      }
       mainAssuranceState.restoreTab = Object.prototype.hasOwnProperty.call(mainAssuranceState.positions, tab) ? tab : "";
+      if (tab === "payroll" && payrollBookmarks().length) mainAssuranceState.restoreTab = "";
     }
 
     function restoreMainWorkspacePosition() {
@@ -3386,6 +3588,7 @@
       const match = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(String(dateValue || ""));
       if (!match) return { short: "", weekday: "", full: "" };
       const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      if (date.getUTCMonth() + 1 !== Number(match[2]) || date.getUTCDate() !== Number(match[3])) return { short: "", weekday: "", full: "" };
       const weekday = ["日", "一", "二", "三", "四", "五", "六"][date.getUTCDay()];
       return { short: `${match[2]}/${match[3]}`, weekday, full: `${match[2]}/${match[3]}（${weekday}）` };
     }
@@ -3403,52 +3606,209 @@
       })[targetView] || "view-home";
     }
 
-    function renderTeacherHomeDateStrip() {
-      const data = teacherHomeDashboard || { dates: [], scheduleByDate: {} };
-      const initialDates = Array.isArray(data.dates) ? data.dates : [];
-      const visibleDates = teacherHomeExpanded
-        ? [...new Set(initialDates.map((item) => item.date).concat(Object.keys(data.scheduleByDate || {})))]
-            .sort().map((date) => ({ date, hasSchedule: !!(data.scheduleByDate || {})[date] }))
-        : initialDates;
-      byId("teacher-home-dates").innerHTML = visibleDates.map((item) => {
-        const parts = getTeacherHomeDateParts(item.date);
-        const selected = item.date === teacherHomeSelectedDate;
-        return `<button class="teacher-date-card${selected ? " active" : ""}" type="button" data-teacher-home-date="${escapeHtml(item.date)}" aria-pressed="${selected}"><strong>${escapeHtml(parts.short)}</strong><span>${escapeHtml(parts.weekday)}</span>${item.hasSchedule ? '<i aria-hidden="true"></i>' : ""}</button>`;
+    function syncTeacherScheduleDensity() {
+      const verified = personalAppearanceVerified && authState.teacherName && authState.sessionToken;
+      let density = "full";
+      if (verified) {
+        try {
+          const key = "sherry-teacher-schedule-density-v1:" + encodeURIComponent(authState.teacherName);
+          if (window.localStorage.getItem(key) === "compact") density = "compact";
+        } catch (_) { density = "full"; }
+      }
+      byId("view-home").dataset.scheduleDensity = density;
+      ["full", "compact"].forEach(value => {
+        const button = byId(`teacher-home-density-${value}`);
+        button.setAttribute("aria-pressed", String(value === density));
+        button.disabled = !verified || Boolean(authState.actingTeacherName);
+      });
+    }
+
+    function setTeacherScheduleDensity(value) {
+      if (!["full", "compact"].includes(value) || !personalAppearanceVerified ||
+          !authState.teacherName || !authState.sessionToken || authState.actingTeacherName) return;
+      try {
+        window.localStorage.setItem("sherry-teacher-schedule-density-v1:" + encodeURIComponent(authState.teacherName), value);
+        syncTeacherScheduleDensity();
+      } catch (_) { setNotice("這台裝置無法儲存課表密度，請檢查瀏覽器的儲存權限。", "error"); }
+    }
+
+    function getTeacherHomeDates() {
+      const data = teacherHomeDashboard;
+      if (!data || !Array.isArray(data.dates) || !data.scheduleByDate || Array.isArray(data.scheduleByDate)) return [];
+      return [...new Set(data.dates.map(item => item.date).concat(Object.keys(data.scheduleByDate)))]
+        .filter(date => getTeacherHomeDateParts(date).full).sort();
+    }
+
+    function getTeacherHomeWeekDates(dates, selected = teacherHomeSelectedDate) {
+      if (!dates.length || !selected) return [];
+      const day = value => Date.parse(value.replaceAll("/", "-") + "T00:00:00Z") / 86400000;
+      const start = day(dates[0]) + Math.floor((day(selected) - day(dates[0])) / 7) * 7;
+      return dates.filter(date => day(date) >= start && day(date) < start + 7);
+    }
+
+    function getTeacherDayItems(date) {
+      const rows = teacherHomeDashboard?.scheduleByDate?.[date];
+      if (!Array.isArray(rows)) return [];
+      return rows.filter(item => item && (!item.date || item.date === date)).map(item => {
+        const start = parseClaimTimeMinutes(item.startTime);
+        const end = parseClaimTimeMinutes(item.endTime);
+        return { item, start, end: end > start ? end : NaN };
+      }).sort((a, b) => (Number.isFinite(a.start) ? a.start : Infinity) - (Number.isFinite(b.start) ? b.start : Infinity));
+    }
+
+    function teacherScheduleLocation(item) {
+      const room = String(item.room || "").trim();
+      const roomCode = room.replace(/\s*教室$/, "").toUpperCase();
+      const studio = String(item.studio || getClaimRoomVenue(roomCode)).trim();
+      const symbol = room && window.SherryPersonalAppearance?.roomSymbol?.(room, personalAppearance?.snapshot());
+      const label = /^[a-d]$/i.test(room) ? `${room.toUpperCase()} 教室` : room;
+      return [escapeHtml(studio), room ? (symbol ? `<span class="teacher-room-symbol" aria-hidden="true">${escapeHtml(symbol)}</span>` : "") + escapeHtml(label) : ""].filter(Boolean).join(" ");
+    }
+
+    function teacherScheduleTime(entry) {
+      const { item, start, end } = entry;
+      if (!Number.isFinite(start)) return "時間待確認";
+      if (Number.isFinite(end)) return `${item.startTime}–${item.endTime} · ${end - start} 分鐘`;
+      const standardCourse = ["regular", "substitute"].includes(item.kind) && getCourseCategory(item.title) !== "其他" &&
+        !/特別|場租|租借|自主練習/.test(`${item.title} ${item.status}`);
+      const estimate = standardCourse && formatClaimTimeMinutes(start + getOrdinaryCourseDurationMinutes(item.title));
+      return `${item.startTime} · 結束待確認${estimate ? `（依標準課長推估約 ${estimate}）` : ""}`;
+    }
+
+    function getTeacherTransfer(entries, index) {
+      if (!index) return "";
+      const prev = entries[index - 1], next = entries[index];
+      if (![prev, next].every(({item, start}) => ["regular", "substitute"].includes(item.kind) &&
+          Number.isFinite(start)) || !Number.isFinite(prev.end) || next.start < prev.end) return "";
+      const room = item => String(item.room || "").replace(/\s*教室$/, "").trim().toUpperCase();
+      const differentRoom = room(prev.item) && room(next.item) && room(prev.item) !== room(next.item);
+      const differentStudio = prev.item.studio && next.item.studio && prev.item.studio !== next.item.studio;
+      if (!differentRoom && !differentStudio) return "";
+      const uncertain = entries.some(({start, end}, i) => i !== index - 1 && i !== index &&
+        (!Number.isFinite(start) || (start <= next.start && (!Number.isFinite(end) || end > prev.start))));
+      if (uncertain) return "";
+      return `<div class="teacher-transfer"><span>${teacherScheduleLocation(prev.item)}</span><span aria-label="前往">→</span><span>${teacherScheduleLocation(next.item)}</span><strong>中間 ${next.start - prev.end} 分鐘</strong></div>`;
+    }
+
+    function renderTeacherWeek(dates, weekDates) {
+      const week = byId("teacher-home-week");
+      week.hidden = !teacherHomeWeekVisible || !weekDates.length;
+      if (week.hidden) return;
+      const first = weekDates[0], last = weekDates[weekDates.length - 1];
+      byId("teacher-home-week-range").textContent = `${first} – ${first.slice(0, 4) === last.slice(0, 4) ? last.slice(5) : last}`;
+      byId("teacher-home-week-prev").disabled = first === dates[0];
+      byId("teacher-home-week-next").disabled = last === dates[dates.length - 1];
+      const days = weekDates.map(date => ({ date, entries: getTeacherDayItems(date) }));
+      const times = days.flatMap(day => day.entries.flatMap(({start, end}) => [start, end].filter(Number.isFinite)));
+      const min = Math.floor(Math.min(...times) / 60) * 60;
+      const max = Math.min(1440, Math.max(min + 60, Math.ceil(Math.max(...times) / 60) * 60));
+      const hours = minutes => minutes === 1440 ? "24:00" : formatClaimTimeMinutes(minutes);
+      byId("teacher-home-week-axis").innerHTML = times.length
+        ? [min, (min + max) / 2, max].map(time => `<span>${hours(time)}</span>`).join("") : "";
+      byId("teacher-home-week-days").innerHTML = days.map(({date, entries}) => {
+        const parts = getTeacherHomeDateParts(date);
+        const list = entries.map(entry => {
+          const { item, start, end } = entry;
+          const kind = ["substitute", "practice", "waitlist"].includes(item.kind) ? item.kind : "regular";
+          const known = Number.isFinite(end) && Number.isFinite(start);
+          const mark = Number.isFinite(start) ? `<span class="teacher-week-track" aria-hidden="true"><i class="teacher-week-mark ${kind}${known ? "" : " unknown"}" style="--offset:${100 * (start - min) / (max - min)}%;--length:${known ? 100 * (end - start) / (max - min) : 0}%"></i></span>` : "";
+          return `<span class="teacher-week-entry">${mark}<strong>${escapeHtml(item.title)}</strong><small>${[escapeHtml(item.status), teacherScheduleLocation(item), escapeHtml(teacherScheduleTime(entry))].filter(Boolean).join(" · ")}</small></span>`;
+        }).join("");
+        const empty = teacherHomeDashboard.practiceScheduleAvailable === false ? "練習資料未載入" : "無課程或練習";
+        return `<button class="teacher-week-day" type="button" data-teacher-week-date="${escapeHtml(date)}" aria-controls="teacher-home-schedule" aria-pressed="${date === teacherHomeSelectedDate}"><span class="teacher-week-date"><strong>${parts.short}</strong><small>週${parts.weekday}</small></span><span class="teacher-week-entries">${list || `<span class="teacher-week-day-note">${empty}</span>`}</span></button>`;
       }).join("");
     }
 
+    function renderTeacherHomeDateStrip() {
+      const dates = getTeacherHomeDates();
+      const weekDates = getTeacherHomeWeekDates(dates);
+      const visible = teacherHomeExpanded ? dates : weekDates;
+      const strip = byId("teacher-home-dates");
+      strip.hidden = teacherHomeWeekVisible;
+      strip.innerHTML = visible.map(date => {
+        const parts = getTeacherHomeDateParts(date);
+        const selected = date === teacherHomeSelectedDate;
+        const hasSchedule = Boolean(teacherHomeDashboard.scheduleByDate[date]?.length);
+        return `<button class="teacher-date-card${selected ? " active" : ""}" type="button" data-teacher-home-date="${escapeHtml(date)}" aria-label="${escapeHtml(date)} 週${parts.weekday}" aria-pressed="${selected}"><strong>${parts.short}</strong><span>${parts.weekday}</span>${hasSchedule ? '<i aria-hidden="true"></i>' : ""}</button>`;
+      }).join("");
+      const active = !strip.hidden && strip.querySelector?.(".teacher-date-card.active");
+      if (active && strip.clientWidth) {
+        const bounds = strip.getBoundingClientRect();
+        const selected = active.getBoundingClientRect();
+        if (selected.left < bounds.left) strip.scrollLeft += selected.left - bounds.left - 4;
+        if (selected.right > bounds.right) strip.scrollLeft += selected.right - bounds.right + 4;
+      }
+      byId("teacher-home-day-toggle").setAttribute("aria-pressed", String(!teacherHomeWeekVisible));
+      byId("teacher-home-week-toggle").setAttribute("aria-pressed", String(teacherHomeWeekVisible));
+      byId("teacher-home-full-schedule").setAttribute("aria-expanded", String(teacherHomeExpanded && !teacherHomeWeekVisible));
+      byId("teacher-home-full-schedule").textContent = teacherHomeExpanded && !teacherHomeWeekVisible ? "收起日期" : "全部日期";
+      renderTeacherWeek(dates, weekDates);
+      if (weekDates.length) renderTeacherWeekSummary(weekDates, weekDates[0] === dates[0]);
+    }
+
+    function renderTeacherWeekSummary(weekDates, firstWeek) {
+      let summary = firstWeek && teacherHomeDashboard.weekSummary;
+      if (!summary) {
+        summary = { regular: 0, substitute: 0, practice: 0 };
+        weekDates.forEach(date => getTeacherDayItems(date).forEach(({item}) => {
+          const type = item.kind === "waitlist" ? "practice" : item.kind;
+          if (Object.hasOwn(summary, type)) summary[type]++;
+        }));
+      }
+      const label = firstWeek ? "本週" : `${weekDates[0].slice(5)}–${weekDates[weekDates.length - 1].slice(5)}`;
+      const counts = [`${label} ${Number(summary.regular || 0)} 堂課`, `${Number(summary.substitute || 0)} 堂代課`];
+      if (Number(summary.practice)) counts.push(`${Number(summary.practice)} 次自主練習`);
+      byId("teacher-home-summary").innerHTML = counts.map(count => `<b class="teacher-week-count">${escapeHtml(count)}</b>`).join(' <span aria-hidden="true">·</span> ');
+    }
+
+    function moveTeacherHomeWeek(direction) {
+      const dates = getTeacherHomeDates();
+      const current = getTeacherHomeWeekDates(dates);
+      if (!current.length) return;
+      const boundary = direction > 0 ? current[current.length - 1] : current[0];
+      const nextDate = dates[dates.indexOf(boundary) + direction];
+      if (nextDate) selectTeacherHomeDate(getTeacherHomeWeekDates(dates, nextDate)[0]);
+    }
+
+    function renderTeacherRestDay() {
+      return `<div class="teacher-home-empty"><svg class="teacher-rest-art" aria-hidden="true" focusable="false" viewBox="0 0 120 72" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M25 9h72M39 9v5m40-5v5"/><circle cx="39" cy="16" r="2"/><circle cx="79" cy="16" r="2"/>
+        <path d="M38 18c-2 15-7 33 5 39 8 4 22-1 30-14 5-8 6-18 7-25M40 19c2 10 4 22 10 26 7 4 18-6 27-25M38 30c1 14 4 21 11 23 8 1 15-4 20-10M44 39c4 9 10 11 16 8"/>
+        <path d="M13 63h94m-70 0 8-3h32l6 3" opacity=".48"/></svg><strong>這天沒有課程或練習</strong></div>`;
+    }
+
     function selectTeacherHomeDate(dateValue) {
-      if (!teacherHomeDashboard) return;
-      teacherHomeSelectedDate = String(dateValue || teacherHomeDashboard.today || "");
+      if (!getTeacherHomeDates().includes(dateValue)) return;
+      teacherHomeSelectedDate = dateValue;
       renderTeacherHomeDateStrip();
       const parts = getTeacherHomeDateParts(teacherHomeSelectedDate);
+      const [year, month] = dateValue.split("/");
+      const yearChanged = year !== String(teacherHomeDashboard.today || "").slice(0, 4);
+      byId("teacher-home-month").textContent = `${yearChanged ? year + " 年 " : ""}${Number(month)} 月`;
       byId("teacher-home-selected-label").textContent = teacherHomeSelectedDate === teacherHomeDashboard.today
         ? `今天 · ${parts.full}`
         : parts.full;
-      const items = (teacherHomeDashboard.scheduleByDate || {})[teacherHomeSelectedDate] || [];
-      byId("teacher-home-schedule").innerHTML = items.length ? items.map((item) => {
+      const entries = getTeacherDayItems(dateValue);
+      const list = entries.map((entry, index) => {
+        const item = entry.item;
         const isPractice = item.kind === "practice" || item.kind === "waitlist";
         const rowTag = isPractice ? "button" : "article";
         const rowAction = isPractice ? ' type="button" data-view="view-practice"' : "";
         const statusClass = ["substitute", "practice", "waitlist"].includes(item.kind) ? item.kind : "regular";
-        return `
-        <${rowTag} class="teacher-schedule-row"${rowAction}>
-          <time>${escapeHtml(item.startTime)}</time>
-          <span class="teacher-schedule-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml([item.room ? `${item.room} 教室` : "", `${item.startTime}–${item.endTime}`].filter(Boolean).join(" · "))}</small></span>
+        return `${getTeacherTransfer(entries, index)}<${rowTag} class="teacher-schedule-row"${rowAction}>
+          <time>${escapeHtml(Number.isFinite(entry.start) ? item.startTime : "待確認")}</time>
+          <span class="teacher-schedule-copy"><strong>${escapeHtml(item.title)}</strong><small>${[teacherScheduleLocation(item), escapeHtml(teacherScheduleTime(entry))].filter(Boolean).join(" · ")}</small></span>
           <span class="teacher-status-pill ${statusClass}">${escapeHtml(item.status)}</span>
         </${rowTag}>
       `;
-      }).join("") : '<div class="teacher-home-empty"><i data-lucide="calendar-check"></i><strong>這天沒有課程或練習</strong><span>可以安排自己的時間。</span></div>';
+      }).join("");
+      const practiceMissing = teacherHomeDashboard.practiceScheduleAvailable === false;
+      byId("teacher-home-schedule").innerHTML = list || (practiceMissing ? '<div class="state">這天沒有已排課程，練習資料未載入。</div>' : renderTeacherRestDay());
       refreshIcons();
     }
 
     function renderTeacherHome(data) {
       teacherHomeDashboard = data || { dates: [], scheduleByDate: {}, upcoming: [], weekSummary: {} };
-      const summary = teacherHomeDashboard.weekSummary || {};
-      const practiceSummary = Number(summary.practice || 0)
-        ? ` <span aria-hidden="true">·</span> ${Number(summary.practice)} 次自主練習`
-        : "";
-      byId("teacher-home-summary").innerHTML = `本週 ${Number(summary.regular || 0)} 堂課 <span aria-hidden="true">·</span> ${Number(summary.substitute || 0)} 堂代課${practiceSummary}`;
       byId("teacher-home-month").textContent = teacherHomeDashboard.monthLabel || "";
       const rawUpcoming = Array.isArray(teacherHomeDashboard.upcoming) ? teacherHomeDashboard.upcoming : [];
       const prizes = rawUpcoming.filter(item => item.targetView === "raffle");
@@ -3465,17 +3825,41 @@
         const parts = getTeacherHomeDateParts(item.date);
         return `<button class="teacher-upcoming-row" type="button" data-view="${escapeHtml(getTeacherHomeViewId(item.targetView))}"><span class="teacher-upcoming-date">${item.groupedPrize ? `${item.count} 件` : escapeHtml(parts.short)}</span><span class="teacher-upcoming-copy"><strong>${escapeHtml(item.title)}</strong>${item.groupedPrize ? "" : `<small>${escapeHtml([item.time, item.meta].filter(Boolean).join(" · "))}</small>`}</span><i data-lucide="chevron-right"></i></button>`;
       }).join("") : '<div class="teacher-home-empty compact"><i data-lucide="circle-check-big"></i><strong>目前沒有近期事項</strong></div>';
-      const populatedDate = (teacherHomeDashboard.dates || []).find((item) => item.hasSchedule);
-      const selectedStillExists = teacherHomeSelectedDate &&
-        (teacherHomeDashboard.dates || []).some((item) => item.date === teacherHomeSelectedDate);
-      teacherHomeSelectedDate = selectedStillExists
-        ? teacherHomeSelectedDate
-        : (teacherHomeDashboard.today || (populatedDate && populatedDate.date) || "");
-      selectTeacherHomeDate(teacherHomeSelectedDate);
+      const dates = getTeacherHomeDates();
+      teacherHomeSelectedDate = dates.includes(teacherHomeSelectedDate) ? teacherHomeSelectedDate :
+        dates.includes(teacherHomeDashboard.today) ? teacherHomeDashboard.today : dates[0] || "";
+      const feedback = byId("teacher-home-feedback");
+      feedback.hidden = teacherHomeDashboard.practiceScheduleAvailable !== false;
+      feedback.textContent = feedback.hidden ? "" : "自主練習資料未載入。";
+      if (teacherHomeSelectedDate) selectTeacherHomeDate(teacherHomeSelectedDate);
+      else {
+        renderTeacherHomeDateStrip();
+        byId("teacher-home-summary").textContent = "課表資料暫時無法顯示";
+        byId("teacher-home-selected-label").textContent = "日課表";
+        byId("teacher-home-schedule").innerHTML = '<div class="state error">課表資料暫時無法顯示。</div>';
+      }
       refreshIcons();
     }
 
+    function resetTeacherHome() {
+      teacherHomeLoadSerial++;
+      teacherHomeDashboard = null;
+      teacherHomeSelectedDate = "";
+      teacherHomeExpanded = false;
+      teacherHomeWeekVisible = false;
+      renderTeacherHomeDateStrip();
+      byId("teacher-home-summary").textContent = "載入本週課表中…";
+      byId("teacher-home-selected-label").textContent = "今天";
+      byId("teacher-home-month").textContent = "";
+      byId("teacher-home-pending").textContent = "";
+      byId("teacher-home-feedback").hidden = true;
+      byId("teacher-home-week-days").innerHTML = "";
+      byId("teacher-home-schedule").innerHTML = '<div class="state">載入課表中…</div>';
+      byId("teacher-home-upcoming").innerHTML = '<div class="state">載入待辦中…</div>';
+    }
+
     async function loadTeacherHome() {
+      const request = ++teacherHomeLoadSerial;
       const schedule = byId("teacher-home-schedule");
       const upcoming = byId("teacher-home-upcoming");
       if (!teacherHomeDashboard) {
@@ -3483,11 +3867,21 @@
         upcoming.innerHTML = '<div class="state">載入待辦中…</div>';
       }
       try {
-        renderTeacherHome(await callPostApi("getTeacherHomeDashboard"));
+        const data = await callPostApi("getTeacherHomeDashboard");
+        if (request !== teacherHomeLoadSerial) return;
+        if (!data || !Array.isArray(data.dates) || !data.dates.length || !data.scheduleByDate ||
+            typeof data.scheduleByDate !== "object" || Array.isArray(data.scheduleByDate) ||
+            !Object.values(data.scheduleByDate).every(Array.isArray)) throw Error("課表資料暫時無法顯示。");
+        renderTeacherHome(data);
       } catch (error) {
+        if (request !== teacherHomeLoadSerial) return;
         if (!teacherHomeDashboard) {
           schedule.innerHTML = '<div class="state error">課表暫時載入失敗，請稍後再試。</div>';
-          upcoming.innerHTML = '<div class="state">已保留目前頁面。</div>';
+          upcoming.innerHTML = '<div class="state">待辦事項暫時無法載入。</div>';
+          byId("teacher-home-summary").textContent = "課表暫時無法載入";
+        } else {
+          byId("teacher-home-feedback").hidden = false;
+          byId("teacher-home-feedback").textContent = "課表更新失敗，顯示上次載入的資料。";
         }
         setNotice(error.message || "課表載入失敗。", "error");
       }
@@ -3575,9 +3969,14 @@
       }
     }
 
-    function getInboxMessageRoute(urlValue) {
+    function getInboxMessageRoute(item) {
       try {
-        const url = new URL(String(urlValue || ""), "https://sherryaerial-web.github.io/sub.html/");
+        const appHome = "https://sherryaerial-web.github.io/sub.html/";
+        const url = new URL(String(item.url || ""), appHome);
+        if (item.type === "手動" && item.url && url.href === appHome) {
+          const month = /^請核對 (\d{4}) 年 ([1-9]|1[0-2]) 月薪資$/.exec(item.heading || "");
+          if (month) return { viewId: "view-payroll", adminTab: "", payrollMonth: `${month[1]}-${month[2].padStart(2, "0")}` };
+        }
         return getInitialAppRoute(url.search);
       } catch (error) {
         return { viewId: "", adminTab: "" };
@@ -3594,7 +3993,7 @@
           renderNotificationInbox();
         }
       }
-      const route = getInboxMessageRoute(item.url);
+      const route = getInboxMessageRoute(item);
       if (!route.viewId) return;
       if (route.viewId === "view-admin" && !authState.managementCapabilities.length) {
         setNotice("這則訊息需要管理權限才能查看。", "error");
@@ -3604,6 +4003,7 @@
         activeAdminTab = route.adminTab;
         activeAdminSection = ADMIN_TAB_SECTIONS[route.adminTab] || "courses";
       }
+      if (route.payrollMonth) byId("payroll-month").value = route.payrollMonth;
       switchView(route.viewId);
       if (route.viewId === "view-practice" && route.rentalMonth) openMyPracticeBookings(route.rentalMonth);
     }
@@ -3713,10 +4113,36 @@
     }
 
     function getOrdinaryCourseDurationMinutes(courseName) {
-      return String(courseName || "").includes("綢吊") ? 90 : 60;
+      const name = String(courseName || "");
+      const hours = name.match(/(\d+(?:\.\d+)?)\s*(?:小時|hours?|hrs?)/i);
+      const minutes = name.match(/(\d+)\s*(?:分鐘|分|min(?:ute)?s?)/i);
+      return (hours && Math.round(Number(hours[1]) * 60)) || (minutes && Number(minutes[1])) || (name.includes("綢吊") ? 90 : 60);
     }
 
-    function buildOrdinaryDelayPreview(target, startDelayMinutes, availabilityMap, pendingItems) {
+    function getClaimRoomVenue(room) {
+      return ({ A: "晴光", B: "晴光", C: "劍潭", D: "劍潭" })[room] || "";
+    }
+
+    function crossVenueClaimConflict(availability, start, end) {
+      const gap = Number(availability?.crossVenueMinutes) || 25;
+      const other = availability?.otherVenueTimes?.find(([from, to]) => start < to + gap && from < end + gap);
+      return other ? `晴光與劍潭跨館授課至少需相隔 ${gap} 分鐘，請選擇其他時段。` : "";
+    }
+
+    function checkBatchClaimTravel(target, preview, booked, availability) {
+      const room = availability?.room || String(target?.["課程"] || "").match(/^\s*([A-D])\s*[－—–-]/i)?.[1]?.toUpperCase();
+      const venue = getClaimRoomVenue(room);
+      const day = Date.parse(String(target?.["日期"] || "").replace(/\//g, "-") + "T00:00:00Z") / 60000;
+      if (!venue || !Number.isFinite(day)) return;
+      const start = day + parseClaimTimeMinutes(preview.actualStartTime);
+      const end = day + parseClaimTimeMinutes(preview.endTime);
+      const otherVenueTimes = booked.filter((item) => item.venue !== venue).map((item) => [item.start, item.end]);
+      const conflict = crossVenueClaimConflict({otherVenueTimes, crossVenueMinutes: availability?.crossVenueMinutes}, start, end);
+      if (conflict) throw new Error(conflict);
+      booked.push({venue, start, end});
+    }
+
+    function buildOrdinaryDelayPreview(target, startDelayMinutes, availabilityMap, pendingItems, draft) {
       const delay = Number(startDelayMinutes || 0);
       if (![-30, -15, 0, 15, 30].includes(delay)) {
         throw new Error("一般代課只能使用提早 30 分鐘、提早 15 分鐘、原時段、延後 15 分鐘或延後 30 分鐘。");
@@ -3725,13 +4151,21 @@
       if (!Number.isFinite(originalStartMinutes)) {
         throw new Error("代課開始時間不完整，請重新整理。");
       }
-      const durationMinutes = getOrdinaryCourseDurationMinutes(target?.["課程"]);
+      const availability = (availabilityMap || {})[target?.["代課編號"]] || {};
+      const originalTitle = String(target?.["課程"] || "");
+      const withoutRoom = (name) => String(name || "").replace(/^\s*[A-D]\s*[－—–-]\s*/i, "").trim();
+      const replacement = draft?.handlingType !== "original" && draft?.actualCourseName &&
+        withoutRoom(draft.actualCourseName) !== withoutRoom(originalTitle);
+      const selectedClass = replacement && draft.courseTypeKey && findSelectedClaimClass(draft.courseTypeKey, draft.difficulty);
+      const room = availability.room || originalTitle.match(/^\s*([A-D])\s*[－—–-]/i)?.[1]?.toUpperCase();
+      const durationMinutes = replacement
+        ? Number(selectedClass?.roomDurations?.[room] || selectedClass?.durationMinutes) || getOrdinaryCourseDurationMinutes(draft.actualCourseName)
+        : Number(availability.durationMinutes) || getOrdinaryCourseDurationMinutes(originalTitle);
       const actualStartMinutes = originalStartMinutes + delay;
       const endMinutes = actualStartMinutes + durationMinutes;
       if (actualStartMinutes < 0 || actualStartMinutes >= 24 * 60 || endMinutes >= 24 * 60) {
         throw new Error("調整後課程不可跨日。");
       }
-      const availability = (availabilityMap || {})[target?.["代課編號"]] || {};
       const nextCourseTime = String(availability.nextCourseTime || "");
       const nextMinutes = parseClaimTimeMinutes(nextCourseTime);
       let occupiedSubstituteId = "";
@@ -3748,6 +4182,11 @@
         blocked = blocked || !occupiedSubstituteId || !(pendingItems || []).some((item) =>
           item["代課編號"] === occupiedSubstituteId
         );
+      }
+      const travelConflict = crossVenueClaimConflict(availability, actualStartMinutes, endMinutes);
+      if (travelConflict) {
+        blocked = true;
+        blockedReason = travelConflict;
       }
       const preview = {
         actualStartTime: formatClaimTimeMinutes(actualStartMinutes),
@@ -3782,7 +4221,7 @@
       );
       const options = [];
       for (let minutes = firstCandidateStartMinutes; minutes <= latestStartMinutes; minutes += 15) {
-        if (minutes < earliestStartMinutes) continue;
+        if (minutes < earliestStartMinutes || crossVenueClaimConflict(first, minutes, minutes + duration)) continue;
         options.push(formatClaimTimeMinutes(minutes));
       }
       return options;
@@ -3806,6 +4245,8 @@
       if (Number.isFinite(earliestStartMinutes) && actualStartMinutes < earliestStartMinutes) {
         throw new Error(`實際開始時間與上一堂課的 15 分鐘換場衝突，最早只能選 ${first.earliestStartTime}。`);
       }
+      const travelConflict = crossVenueClaimConflict(first, actualStartMinutes, actualStartMinutes + Number(durationMinutes));
+      if (travelConflict) throw new Error(travelConflict);
       const allowedStartTimes = getSpecialCourseStartTimeOptions(startId, Number(durationMinutes), availability);
       if (!allowedStartTimes.includes(formatClaimTimeMinutes(actualStartMinutes))) {
         const latest = allowedStartTimes[allowedStartTimes.length - 1];
@@ -3842,6 +4283,8 @@
           }
           const continuationStartMinutes = nextMinutes + 15;
           const continuationEndMinutes = continuationStartMinutes + duration;
+          const continuationConflict = crossVenueClaimConflict(first, continuationStartMinutes, continuationEndMinutes);
+          if (continuationConflict) throw new Error("接續常態課延後後無法換館。" + continuationConflict);
           const followingMinutes = parseClaimTimeMinutes(partner.nextCourseTime);
           if (Number.isFinite(followingMinutes) && continuationEndMinutes + 15 > followingMinutes) {
             throw new Error(`接續常態課延後 15 分鐘後，與下一堂 ${partner.nextCourseTime} 的 15 分鐘換場衝突，請調整特別課長度。`);
@@ -4007,6 +4450,11 @@
       return `${teacherNames.length} 位指定老師`;
     }
 
+    function monthlyNoticeAudience(id, template) {
+      if (id === "payroll_review_open") return "本期薪資仍待確認的在職老師";
+      return notificationAudienceLabel(template.audienceMode);
+    }
+
     function renderNotificationRecipientGrid(prefix, selectedNames = []) {
       const teachers = (notificationDashboard && notificationDashboard.teachers) || [];
       const selected = new Set(selectedNames || []);
@@ -4119,7 +4567,7 @@
       const templateRows = Object.entries(monthly.templates || {}).map(([id, template]) => `
         <div class="monthly-template-row" data-monthly-template-id="${escapeHtml(id)}">
           <strong>${escapeHtml(templateLabels[id] || id)}</strong>
-          <div class="item-meta">固定收件人：${escapeHtml(notificationAudienceLabel(template.audienceMode))}</div>
+          <div class="item-meta">固定收件人：${escapeHtml(monthlyNoticeAudience(id, template))}</div>
           <div class="notification-form-grid">
             <label class="notification-field full">標題<input class="text-input" type="text" maxlength="80" data-monthly-template-heading value="${escapeHtml(template.heading)}" required></label>
             <label class="notification-field full">內容<textarea class="text-input" maxlength="500" data-monthly-template-content required>${escapeHtml(template.content)}</textarea></label>
@@ -4428,16 +4876,18 @@
       await fetchNotificationAdminDashboard();
     }
 
-    async function performMonthlyOperation(operation, button, notificationOverrides = {}) {
+    async function performMonthlyOperation(operation, button, notificationOverrides = {}, operationMonth = "") {
       const retry = operation.status === "completed" && operation.notificationPending;
       if (button) setButtonBusy(button, true, retry ? "重試中..." : "執行中...");
       try {
-        const result = await callApi("executeMonthlyOperation", {
-          operation: operation.id,
-          notificationOverrides
-        });
+        const params = { operation: operation.id, notificationOverrides };
+        if (operation.id === "publish_payroll_review") params.expectedOperationMonth = operationMonth;
+        const result = await callApi("executeMonthlyOperation", params);
         if (result.inProgress) {
           setNotice("另一位管理者正在執行這項操作，稍後重新整理即可。", "error");
+        } else if (operation.id === "publish_payroll_review" && result.notifications?.some(item => item.id === "payroll_review_open")) {
+          const notice = result.notifications.find(item => item.id === "payroll_review_open");
+          setNotice(`薪資已發布。${payrollNotificationSummary(notice)}`, notice.error ? "error" : "success");
         } else {
           const notificationFailures = (result.notifications || []).filter((item) => item.accepted !== true);
           setNotice(notificationFailures.length
@@ -4456,10 +4906,30 @@
       if (!operation) throw new Error("找不到這個月度營運操作。");
       if (!operation.canExecute) throw new Error("請先完成上一個月度營運階段。");
       const retry = operation.status === "completed" && operation.notificationPending;
+      let reviewMonth = "";
+      if (operationId === "publish_payroll_review") {
+        if (retry) {
+          const payroll = operation.details?.payroll;
+          if (!payroll?.version || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payroll.month)) throw new Error("請重新查詢已發布的薪資月份與版本。");
+          if (!window.confirm(`補送 ${payroll.month} 的薪資通知給仍待確認的老師？`)) return;
+          if (button) setButtonBusy(button, true, "補送中...");
+          try {
+            const notice = await callPostApi("retryPayrollNotification", { month: payroll.month, version: payroll.version });
+            setNotice(payrollNotificationSummary(notice), notice.error ? "error" : "success");
+            await fetchNotificationAdminDashboard();
+          } finally {
+            if (button) setButtonBusy(button, false);
+          }
+          return;
+        }
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthly.month)) throw new Error("請重新查詢月度營運月份。");
+        const [year, month] = monthly.month.split("-").map(Number);
+        reviewMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+      }
       const notificationIds = (operation.pendingNotificationIds || operation.notificationIds || []).slice();
       if (!notificationIds.length) {
         if (!window.confirm(`確定要執行「${operation.label}」？`)) return;
-        await performMonthlyOperation(operation, button);
+        await performMonthlyOperation(operation, button, {}, monthly.month);
         return;
       }
       const messages = notificationIds.map((notificationId) => {
@@ -4467,9 +4937,9 @@
         if (!template) throw new Error(`找不到「${operation.label}」的通知文字。`);
         return {
           id: notificationId,
-          heading: template.heading,
-          content: template.content,
-          audienceLabel: notificationAudienceLabel(template.audienceMode)
+          heading: reviewMonth ? template.heading.replace(/上月薪資/g, `${reviewMonth} 薪資`) : template.heading,
+          content: reviewMonth ? template.content.replace(/上月薪資/g, `${reviewMonth} 薪資`) : template.content,
+          audienceLabel: monthlyNoticeAudience(notificationId, template)
         };
       });
       openNotificationPreview({
@@ -4486,7 +4956,7 @@
             message.id,
             { heading: message.heading, content: message.content }
           ]));
-          await performMonthlyOperation(operation, button, notificationOverrides);
+          await performMonthlyOperation(operation, button, notificationOverrides, monthly.month);
         }
       });
     }
@@ -4562,6 +5032,7 @@
         ? session.managementCapabilities
         : [];
       if (previousAccount !== authState.teacherName) {
+        resetTeacherHome();
         getMainQueryPreferences();
         adminDashboard = null;
         mainAssuranceState.practiceRequest++;
@@ -4573,6 +5044,7 @@
 
     function syncPersonalAppearanceSession(verified = personalAppearanceVerified) {
       personalAppearanceVerified = Boolean(verified && authState.sessionToken && authState.teacherName);
+      syncTeacherScheduleDensity();
       byId("account-appearance-entry").disabled = !personalAppearance || !personalAppearanceVerified || Boolean(authState.actingTeacherName);
       if (!personalAppearance) return;
       personalAppearance.setSession({ owner: authState.teacherName, token: authState.sessionToken, acting: Boolean(authState.actingTeacherName), verified: personalAppearanceVerified });
@@ -4580,12 +5052,20 @@
 
     function renderPersonalAppearance(snapshot) {
       const preference = snapshot.isOpen && snapshot.draft ? snapshot.draft : snapshot.preference;
-      const tokens = window.SherryPersonalAppearance.themeTokens(preference);
-      document.querySelectorAll(".app-shell, body > dialog").forEach(element => {
+      const device = snapshot.device;
+      const scheme = device.colorScheme === "system" ? (appearanceDarkMedia?.matches ? "dark" : "light") : device.colorScheme;
+      const tokens = window.SherryPersonalAppearance.themeTokens(preference, scheme);
+      document.documentElement.dataset.colorScheme = scheme;
+      document.querySelector('meta[name="theme-color"]').content = tokens["--page"];
+      document.body.dataset.readingSize = snapshot.readingSize;
+      document.querySelectorAll(":root, .app-shell, body > dialog").forEach(element => {
         Object.entries(tokens).forEach(([name, value]) => element.style.setProperty(name, value));
       });
       const dialog = byId("appearance-dialog");
-      if (snapshot.isOpen && !dialog.open) dialog.showModal();
+      if (snapshot.isOpen && !dialog.open) {
+        dialog.showModal();
+        dialog.querySelector(".appearance-settings").scrollTop = 0;
+      }
       if (!snapshot.isOpen && dialog.open) dialog.close();
       const draft = snapshot.draft || snapshot.preference;
       if (draft) {
@@ -4599,13 +5079,40 @@
       }
       byId("appearance-status").textContent = snapshot.message || "";
       byId("appearance-status").dataset.status = snapshot.status;
-      byId("appearance-save").disabled = !snapshot.canSave || snapshot.busy;
+      byId("appearance-save").disabled = !snapshot.canSave;
+      const form = byId("appearance-form");
+      const deviceLocked = snapshot.status === "saving" || snapshot.needsReconciliation;
+      const selections = {"appearance-reading-size":device.readingSize, "appearance-color-scheme":device.colorScheme, "appearance-stamp":device.stamp};
+      form.querySelectorAll('input[type="radio"]').forEach(input => {
+        input.checked = input.value === selections[input.name];
+        input.disabled = deviceLocked;
+      });
+      form.querySelectorAll("[data-appearance-room]").forEach(select => {
+        select.value = device.roomSymbols[select.dataset.appearanceRoom];
+        select.disabled = deviceLocked;
+      });
+      const stamp = byId("account-apparatus-stamp");
+      stamp.hidden = !personalAppearanceVerified || Boolean(authState.actingTeacherName) || device.stamp === "none";
+      const stampUse = stamp.querySelector("use");
+      if (stamp.hidden) {
+        stamp.removeAttribute("aria-label");
+        stampUse.removeAttribute("href");
+      } else {
+        const label = form.querySelector('[name="appearance-stamp"]:checked').closest("label").textContent.trim();
+        stamp.setAttribute("aria-label", label + "印章");
+        stampUse.setAttribute("href", "#apparatus-" + device.stamp);
+      }
       byId("appearance-save").querySelector("span").textContent = snapshot.needsReconciliation
         ? (snapshot.busy ? "核對中…" : "核對原操作") : (snapshot.status === "saving" ? "儲存中…" : "儲存");
       byId("appearance-reload").hidden = snapshot.needsReconciliation || !["error", "conflict"].includes(snapshot.status);
       byId("appearance-reload").disabled = snapshot.busy;
       ["appearance-primary", "appearance-secondary", "appearance-reset"].forEach(id => { byId(id).disabled = snapshot.busy || snapshot.needsReconciliation; });
       document.querySelectorAll("[data-appearance-preset]").forEach(button => { button.disabled = snapshot.busy || snapshot.needsReconciliation; });
+      const symbols = Object.values(device.roomSymbols).join("|");
+      if (renderedRoomSymbols !== symbols) {
+        renderedRoomSymbols = symbols;
+        document.dispatchEvent(new Event("sherry-room-symbols-change"));
+      }
     }
 
     function resetTeacherViewSnapshots() {
@@ -4615,9 +5122,7 @@
       byId("my-payroll-content").innerHTML = "";
       if (requestDialogState && requestDialogState.action === "payroll-dispute") closeRequestDialog();
       globalCourseList = [];
-      teacherHomeDashboard = null;
-      teacherHomeSelectedDate = "";
-      teacherHomeExpanded = false;
+      resetTeacherHome();
       pendingLeaves = [];
       hasCourseSnapshot = false;
       hasClaimSnapshot = false;
@@ -4707,6 +5212,9 @@
       if (viewId === "view-practice") {
         route.rentalMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get("rentalMonth") || "")
           ? params.get("rentalMonth") : "";
+      }
+      if (viewId === "view-payroll" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get("month") || "")) {
+        route.payrollMonth = params.get("month");
       }
       return route;
     }
@@ -5109,9 +5617,9 @@
       const firstAdminTab = document.querySelector(".admin-tab[data-capability]:not([hidden])");
       const currentAdminTab = document.querySelector(`.admin-tab[data-admin-tab="${CSS.escape(activeAdminTab)}"]:not([hidden])`);
       if (firstAdminTab && (!preserveView || !currentAdminTab)) activeAdminTab = firstAdminTab.dataset.adminTab;
-      const month = new Date().toISOString().slice(0, 7);
-      byId("payroll-month").value = month;
       const route = getInitialAppRoute(window.location && window.location.search);
+      const payrollMonth = byId("payroll-month");
+      if (!preserveView || !payrollMonth.value) payrollMonth.value = route.payrollMonth || getTaipeiDateStamp().slice(0, 7);
       const defaultView = authState.managementCapabilities.length ? "view-admin" : "view-home";
       let targetView = preserveView ? activeViewId : (route.viewId || defaultView);
       if (targetView === "view-admin" && !authState.managementCapabilities.length) targetView = "view-home";
@@ -5137,6 +5645,10 @@
 
     function clearSession() {
       clearRaffleWorkspace();
+      payrollRevealedFor = "";
+      payrollBookmarkVisit = false;
+      monthlyCloseRead = null;
+      byId("admin-tab-content").innerHTML = "";
       logoutPushIdentity();
       clearSavedSession();
       authState.sessionToken = "";
@@ -5146,9 +5658,7 @@
       authState.managementCapabilities = [];
       syncPersonalAppearanceSession(false);
       globalCourseList = [];
-      teacherHomeDashboard = null;
-      teacherHomeSelectedDate = "";
-      teacherHomeExpanded = false;
+      resetTeacherHome();
       pendingLeaves = [];
       claimPageState = "notInvited";
       hasCourseSnapshot = false;
@@ -5188,6 +5698,10 @@
       mainAssuranceState.vvipRequest++;
       vvipDashboard = null;
       payrollDashboard = null;
+      payrollReadIssue = null;
+      payrollTeacherQuery = "";
+      payrollRosterFilter = "all";
+      payrollSyncReceipts.clear();
       notificationDashboard = null;
       notificationInbox = null;
       inboxFilter = "all";
@@ -5201,6 +5715,7 @@
       activeWorkspaceMode = "teacher";
       byId("workspace-switcher").hidden = true;
       if (byId("admin-more-dialog").open) byId("admin-more-dialog").close();
+      syncAdminShortcutAccess("");
       pushIdentityExternalId = "";
       pushSessionTeacherName = "";
       pushInitializationPromise = null;
@@ -5300,7 +5815,13 @@
       if (viewId === "view-admin" && !authState.managementCapabilities.length) {
         return setNotice("需要管理權限。", "error");
       }
-      if (activeViewId === "view-admin" && viewId !== "view-admin") captureMainWorkspacePosition();
+      if (activeViewId === "view-admin" && viewId !== "view-admin") {
+        captureMainWorkspacePosition();
+        if (activeAdminTab === "payroll") {
+          payrollRevealedFor = "";
+          byId("admin-tab-content").innerHTML = "";
+        }
+      }
       if (viewId === "view-admin") requestMainWorkspaceRestore(activeAdminTab);
       clearRaffleWorkspace();
       activeViewId = viewId;
@@ -7087,7 +7608,8 @@
           target,
           card.querySelector(".claim-start-delay")?.value || 0,
           claimOptions.specialAvailability || {},
-          pendingLeaves
+          pendingLeaves,
+          readClaimDraft(card)
         );
         summary.dataset.blocked = String(preview.blocked);
         summary.textContent = preview.blocked
@@ -7129,7 +7651,8 @@
             target,
             card.querySelector(".claim-start-delay")?.value || 0,
             claimOptions.specialAvailability || {},
-            pendingLeaves
+            pendingLeaves,
+            readClaimDraft(card)
           );
           if (!preview.blocked && preview.occupiedSubstituteId) {
             occupiedIds.add(preview.occupiedSubstituteId);
@@ -7208,7 +7731,7 @@
           startDelayMinutes: 0
         };
       }
-      const courseTypeKey = card.querySelector(".claim-course-type").value;
+      const courseTypeKey = card.querySelector(".claim-course-type")?.value || "";
       if (courseTypeKey === "__ORIGINAL__") {
         return {
           handlingType: "original",
@@ -7231,7 +7754,7 @@
           startDelayMinutes
         };
       }
-      const difficulty = card.querySelector(".claim-difficulty-select").value;
+      const difficulty = card.querySelector(".claim-difficulty-select")?.value || "";
       const existingClass = findSelectedClaimClass(courseTypeKey, difficulty);
       const draft = {
         handlingType: "existing",
@@ -7245,7 +7768,7 @@
           ? existingClass.category
           : "",
         difficulty,
-        note: card.querySelector(".claim-note").value,
+        note: card.querySelector(".claim-note")?.value || "",
         courseTypeKey,
         startDelayMinutes
       };
@@ -7297,7 +7820,9 @@
         : [];
       select.disabled = options.length === 0;
       if (!options.length) {
-        select.innerHTML = '<option value="">請先勾選第一堂課程</option>';
+        select.innerHTML = selectedSlotKeys.length === 1
+          ? '<option value="">沒有符合課程長度與換場時間的時段</option>'
+          : '<option value="">請先勾選第一堂課程</option>';
         select.value = "";
         return;
       }
@@ -7549,6 +8074,7 @@
       if (!checked.length) return setNotice("請至少勾選一堂代課課程。", "error");
 
       const items = [];
+      const booked = [];
       for (const checkbox of checked) {
         const substituteId = checkbox.dataset.substituteId;
         const card = checkbox.closest(".claim-card");
@@ -7559,11 +8085,13 @@
             target,
             item.startDelayMinutes,
             claimOptions.specialAvailability || {},
-            pendingLeaves
+            pendingLeaves,
+            item
           );
           if (preview.blocked) {
-            throw new Error("延後時間與下一堂課衝突，請聯絡管理員。");
+            throw new Error(preview.blockedReason || "延後時間與下一堂課衝突，請聯絡管理員。");
           }
+          checkBatchClaimTravel(target, preview, booked, claimOptions.specialAvailability?.[substituteId]);
           items.push(item);
         } catch (error) {
           if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -7872,8 +8400,8 @@
       return `<div class="payroll-note"><strong>單月扣款 -${formatMoney(item.oneTimeDeduction)}</strong>${item.oneTimeDeductionReason ? `<br>${escapeHtml(item.oneTimeDeductionReason)}` : ""}</div>`;
     }
 
-    function renderPayrollDeductionRegistry(data) {
-      const form = !data.version ? `<details class="admin-control"><summary>${escapeHtml(data.month)} 單月待扣款</summary>
+    function renderPayrollDeductionRegistry(data, showAmounts) {
+      const form = showAmounts && !data.version ? `<details class="admin-control"><summary>${escapeHtml(data.month)} 單月待扣款</summary>
         <form id="payroll-deduction-form" class="notification-form-grid">
           <label class="notification-field">老師<select id="payroll-deduction-teacher" class="text-input" required><option value="">請選擇老師</option>${(data.deductionTeachers || []).map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}</select></label>
           <label class="notification-field">事由日期<input id="payroll-deduction-date" class="text-input" type="date" required></label>
@@ -7883,10 +8411,10 @@
         </form></details>` : "";
       const applied = new Set((data.summaries || []).flatMap(item => item.oneTimeDeductionIds || []));
       const rows = (data.deductions || []).map(item => `<article class="notification-history-row">
-        <div class="notification-schedule-head"><strong>${escapeHtml(item.teacherName)} -${formatMoney(item.amount)}</strong><span class="status-pill">${item.status === "已取消" ? "已取消" : applied.has(item.id) ? "已納入本月試算" : "待試算"}</span></div>
-        <div class="item-meta">${escapeHtml(item.eventDate)}｜${escapeHtml(item.reason)}</div>
-        ${item.event ? `<div class="item-meta">${item.event.input.mode === "replacement" ? `代課老師：${escapeHtml(item.event.input.replacementTeacher)}` : `原退還 ${escapeHtml(item.event.input.refundPoints)} 點｜額外補償 ${escapeHtml(item.event.input.extraPoints)} 點 × ${escapeHtml(item.event.input.pointPrice)} 元`}｜原老師該堂不計薪</div>` : ""}
-        ${item.status === "有效" && (item.event ? data.noShowEditable && !authState.actingTeacherName : !data.version) ? `<button class="danger-button" type="button" data-admin-action="${item.event ? "cancel-payroll-noshow" : "cancel-payroll-deduction"}" data-deduction-id="${escapeHtml(item.id)}"><i data-lucide="x"></i>取消扣款</button>` : ""}
+        <div class="notification-schedule-head"><strong>${escapeHtml(item.teacherName)}${showAmounts ? " -" + formatMoney(item.amount) : ""}</strong><span class="status-pill">${item.status === "已取消" ? "已取消" : applied.has(item.id) ? "已納入本月試算" : "待試算"}</span></div>
+        <div class="item-meta">${escapeHtml(item.eventDate)}${showAmounts ? "｜" + escapeHtml(item.reason) : ""}</div>
+        ${showAmounts && item.event ? `<div class="item-meta">${item.event.input.mode === "replacement" ? `代課老師：${escapeHtml(item.event.input.replacementTeacher)}` : `原退還 ${escapeHtml(item.event.input.refundPoints)} 點｜額外補償 ${escapeHtml(item.event.input.extraPoints)} 點 × ${escapeHtml(item.event.input.pointPrice)} 元`}｜原老師該堂不計薪</div>` : ""}
+        ${showAmounts && item.status === "有效" && (item.event ? data.noShowEditable && !authState.actingTeacherName : !data.version) ? `<button class="danger-button" type="button" data-admin-action="${item.event ? "cancel-payroll-noshow" : "cancel-payroll-deduction"}" data-deduction-id="${escapeHtml(item.id)}"><i data-lucide="x"></i>取消扣款</button>` : ""}
         </article>`).join("");
       return form + (rows ? `<section><h3>${escapeHtml(data.month)} 單月扣款紀錄</h3>${rows}</section>` : "");
     }
@@ -8460,30 +8988,71 @@
     async function fetchPayrollAdminDashboard(rethrow = false, applyMonth = true) {
       const content = byId("admin-tab-content");
       const preferences = getMainQueryPreferences();
-      const selected = applyMonth ? byId("payroll-admin-month")?.value || preferences.payrollMonth : preferences.payrollMonth;
-      const month = (window.SherryMainAssurance ? window.SherryMainAssurance.normalizeQueryPreferences({ payrollMonth: selected }).payrollMonth : selected) || new Date().toISOString().slice(0, 7);
+      const bookmarkMonth = payrollBookmarkVisit && payrollBookmarks()[0]?.month;
+      const selected = (applyMonth ? byId("payroll-admin-month")?.value : bookmarkMonth) || preferences.payrollMonth;
+      const month = (window.SherryMainAssurance ? window.SherryMainAssurance.normalizeQueryPreferences({ payrollMonth: selected }).payrollMonth : selected) || getTaipeiDateStamp().slice(0, 7);
       const account = authState.teacherName, token = authState.sessionToken;
       const tab = activeAdminTab, view = activeViewId;
       const onCurrentView = () => tab === activeAdminTab && view === activeViewId;
       const request = ++mainAssuranceState.payrollRequest;
-      const hadSnapshot = Boolean(payrollDashboard && payrollDashboard.month === month);
+      const acting = authState.actingTeacherName;
+      const isCurrent = () => request === mainAssuranceState.payrollRequest && account === authState.teacherName &&
+        token === authState.sessionToken && acting === authState.actingTeacherName;
+      const resumeBookmark = Boolean(payrollBookmarkVisit || payrollDashboard?.month !== month);
+      let scrollToBookmark = false;
+      const hadSnapshot = payrollDashboard?.month === month && Boolean(payrollDashboard.summaries?.length);
       if (hadSnapshot) renderAdminDashboard();
       const refreshOwner = beginReadRefresh(content, hadSnapshot, '<div class="state">載入薪資後台中...</div>');
       try {
-        const dashboard = await callApi("getPayrollAdminDashboard", { month });
-        if (request !== mainAssuranceState.payrollRequest || account !== authState.teacherName || token !== authState.sessionToken) return;
-        payrollDashboard = dashboard;
-        saveMainQueryPreferences({ ...getMainQueryPreferences(), payrollMonth: month });
-        if (onCurrentView()) renderAdminDashboard();
-      } catch (error) {
-        if (request !== mainAssuranceState.payrollRequest || account !== authState.teacherName || token !== authState.sessionToken) return;
-        if (onCurrentView()) {
-          if (!hadSnapshot) content.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
-          else setNotice(`薪資後台更新失敗：${error.message}`, "error");
+        let receipt;
+        let id = payrollSyncReceipts.get(month);
+        if (id === undefined && token && window.SherryAdminTransport) {
+          const saved = getAdminTransport().pendingPayrollId?.(month);
+          if (saved) {
+            id = await saved;
+            if (!isCurrent()) return;
+          }
         }
+        if (id != null) {
+          receipt = id ? await callApi("getAdminOperationStatus", { clientOperationId: id }) : { state: "running" };
+          if (!isCurrent()) return;
+          if (receipt.state === "running") {
+            payrollReadIssue = { month, message: "薪資試算仍在處理中，稍後按「查詢」查看結果。" };
+            if (onCurrentView()) renderAdminDashboard();
+            return;
+          }
+        }
+        const dashboard = await callApi("getPayrollAdminDashboard", { month });
+        if (!isCurrent()) return;
+        if (dashboard?.month && dashboard.month !== month) throw new Error("回傳的薪資月份不符");
+        if (payrollDashboard?.month !== month) {
+          payrollTeacherQuery = "";
+          payrollRosterFilter = "all";
+        }
+        payrollSyncReceipts.delete(month);
+        payrollDashboard = dashboard;
+        payrollReadIssue = null;
+        saveMainQueryPreferences({ ...getMainQueryPreferences(), payrollMonth: month });
+        if (onCurrentView()) {
+          renderAdminDashboard();
+          payrollBookmarkVisit = false;
+          scrollToBookmark = resumeBookmark && dashboard?.month === month && Boolean(payrollBookmarkFor(month));
+          if (receipt && (receipt.state !== "completed" || receipt.payload?.status === "error")) {
+            setNotice(receipt.payload?.message || "上次試算結果仍待核對，請先查看這個月已儲存的草稿。", "error");
+          }
+        }
+      } catch (error) {
+        if (!isCurrent()) return;
+        payrollReadIssue = { month, message: `薪資查詢未完成（${error.message}）。請按「查詢」重新讀取。` };
+        if (onCurrentView()) renderAdminDashboard();
         if (rethrow) throw error;
       } finally {
         endReadRefresh(content, refreshOwner);
+        if (scrollToBookmark) {
+          const restore = () => { if (isCurrent() && onCurrentView()) resumePayrollBookmark(); };
+          if (window.requestAnimationFrame) window.requestAnimationFrame(restore);
+          else restore();
+        }
       }
     }
 
@@ -8586,6 +9155,7 @@
       const account = authState.teacherName, token = authState.sessionToken;
       const tab = activeAdminTab, view = activeViewId, section = activeAdminSection;
       const request = ++mainAssuranceState.notificationRequest;
+      monthlyCloseRead = null;
       const isCurrent = () => request === mainAssuranceState.notificationRequest && account === authState.teacherName && token === authState.sessionToken;
       const onCurrentView = () => tab === activeAdminTab && view === activeViewId && section === activeAdminSection;
       const hadSnapshot = notificationDashboard !== null;
@@ -8595,6 +9165,7 @@
         const dashboard = await callApi("getNotificationAdminDashboard");
         if (!isCurrent()) return;
         notificationDashboard = dashboard;
+        if (dashboard?.monthlyOperations?.closeComplete === true) monthlyCloseRead = { dashboard, account, token };
         if (onCurrentView()) renderAdminDashboard();
       } catch (error) {
         if (!isCurrent()) return;
@@ -8840,7 +9411,7 @@
           return;
         }
         if (badge.dataset.adminCount === "payroll") {
-          badge.textContent = String((payrollDashboard && payrollDashboard.metrics && payrollDashboard.metrics.pendingConfirmations) || 0);
+          badge.textContent = !payrollReadIssue && payrollDashboard?.metrics ? String(payrollDashboard.metrics.pendingConfirmations) : "—";
           return;
         }
         if (badge.dataset.adminCount === "practice") {
@@ -8957,6 +9528,122 @@
       })[0] || null;
     }
 
+    function getAdminShortcutOptions() {
+      if (!authState.teacherName || !canOpenAdminSection("dashboard")) return [];
+      return ADMIN_HOME_SHORTCUTS.filter(({ id }) => {
+        const section = ADMIN_TAB_SECTIONS[id];
+        return section ? getAdminSectionTabs(section).includes(id) : canOpenAdminSection(id);
+      });
+    }
+
+    function getDefaultAdminShortcuts(options) {
+      const original = options.filter(item => item.default);
+      return original.length ? original : options.slice(0, 4);
+    }
+
+    function adminShortcutStorageKey() {
+      return "sherry-admin-home-shortcuts-v1:" + encodeURIComponent(authState.teacherName);
+    }
+
+    function getSelectedAdminShortcuts(options) {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(adminShortcutStorageKey()));
+        if (Array.isArray(saved)) return options.filter(item => saved.includes(item.id));
+      } catch (_) { /* Use the defaults when local preferences cannot be read. */ }
+      return getDefaultAdminShortcuts(options);
+    }
+
+    function adminShortcutAccessKey() {
+      return JSON.stringify([authState.teacherName, authState.actingTeacherName, [...authState.managementCapabilities].sort()]);
+    }
+
+    function renderAdminShortcutCard() {
+      const options = getAdminShortcutOptions();
+      const selected = getSelectedAdminShortcuts(options);
+      return `<div class="admin-panel-heading"><h3>常用操作</h3>${options.length ? '<button id="admin-edit-shortcuts" class="compact-button" type="button" aria-haspopup="dialog" aria-controls="admin-shortcuts-dialog">編輯捷徑</button>' : ""}</div>
+        ${selected.length ? `<div class="admin-home-actions admin-home-actions-wide">${selected.map(item =>
+          `<button class="admin-home-action" type="button" data-admin-go-${ADMIN_TAB_SECTIONS[item.id] ? "tab" : "section"}="${item.id}"><i data-lucide="${item.icon}"></i><strong>${escapeHtml(item.title)}</strong>${item.detail ? `<span>${escapeHtml(item.detail)}</span>` : ""}</button>`).join("")}</div>`
+          : `<p class="section-copy">${options.length ? "尚未選擇常用捷徑。" : "目前沒有可用的捷徑。"}</p>`}`;
+    }
+
+    function syncAdminShortcutAccess(viewId) {
+      const access = adminShortcutAccessKey();
+      const dialog = byId("admin-shortcuts-dialog");
+      if (dialog.open && (dialog.dataset.access !== access || viewId !== "view-admin" || activeAdminSection !== "dashboard")) dialog.close();
+      const card = byId("admin-shortcut-card");
+      if (card && card.dataset.access !== access) {
+        card.dataset.access = access;
+        card.innerHTML = renderAdminShortcutCard();
+        refreshIcons();
+      }
+    }
+
+    function openAdminShortcutEditor() {
+      const options = getAdminShortcutOptions();
+      if (!options.length || activeViewId !== "view-admin" || activeAdminSection !== "dashboard") return;
+      const selected = new Set(getSelectedAdminShortcuts(options).map(item => item.id));
+      byId("admin-shortcuts-options").innerHTML = Object.entries(ADMIN_SECTION_LABELS).map(([section, title]) => {
+        const choices = options.filter(item => (ADMIN_TAB_SECTIONS[item.id] || item.id) === section);
+        if (!choices.length) return "";
+        return `<fieldset><legend>${escapeHtml(title)}</legend><div class="admin-shortcuts-choices">${choices.map(item =>
+          `<label class="teacher-option"><input type="checkbox" name="shortcut" value="${item.id}" ${selected.has(item.id) ? "checked" : ""}>${escapeHtml(item.title)}</label>`).join("")}</div></fieldset>`;
+      }).join("");
+      const dialog = byId("admin-shortcuts-dialog");
+      dialog.dataset.access = adminShortcutAccessKey();
+      delete dialog.dataset.restoreDefaults;
+      byId("admin-shortcuts-error").hidden = true;
+      dialog.showModal();
+    }
+
+    function saveAdminShortcuts(event) {
+      event.preventDefault();
+      const dialog = byId("admin-shortcuts-dialog");
+      const options = getAdminShortcutOptions();
+      if (!dialog.open || !options.length || dialog.dataset.access !== adminShortcutAccessKey() ||
+          activeViewId !== "view-admin" || activeAdminSection !== "dashboard") {
+        if (dialog.open) dialog.close();
+        return;
+      }
+      const checked = new Set(new FormData(byId("admin-shortcuts-form")).getAll("shortcut"));
+      const selected = options.filter(item => checked.has(item.id)).map(item => item.id);
+      try {
+        if (dialog.dataset.restoreDefaults === "true") {
+          window.localStorage.removeItem(adminShortcutStorageKey());
+        } else {
+          window.localStorage.setItem(adminShortcutStorageKey(), JSON.stringify(selected));
+        }
+      } catch (_) {
+        const error = byId("admin-shortcuts-error");
+        error.textContent = "這台裝置目前無法儲存捷徑，請檢查瀏覽器的儲存設定。";
+        error.hidden = false;
+        return;
+      }
+      dialog.close();
+      byId("admin-shortcut-card").innerHTML = renderAdminShortcutCard();
+      refreshIcons();
+      byId("admin-edit-shortcuts").focus({ preventScroll: true });
+    }
+
+    function renderMonthlyCloseStamp() {
+      const owner = monthDeskOwner("course_admin");
+      const monthly = notificationDashboard?.monthlyOperations;
+      if (!owner || monthlyCloseRead?.dashboard !== notificationDashboard || monthlyCloseRead?.account !== owner ||
+          monthlyCloseRead.token !== authState.sessionToken || monthly?.closeComplete !== true ||
+          monthly.month !== getTaipeiDateStamp().slice(0, 7) || !monthly.automaticReminders?.length ||
+          !monthly.operations?.some(op => op.id === "publish_payroll_review" && op.status === "completed" && op.details?.payroll?.reviewComplete === true)) return "";
+      const hidden = monthDeskPreference("course_admin", "hide-close-stamp") === "yes";
+      return `<div class="monthly-close">${hidden ? "" : '<strong class="monthly-close-stamp"><i data-lucide="stamp"></i>本月收工</strong><span class="item-meta">本月營運流程與上月薪資核對已完成</span>'}
+        <button class="compact-button" type="button" data-admin-action="toggle-close-stamp">${hidden ? "顯示收工章" : "隱藏收工章"}</button></div>`;
+    }
+
+    function toggleMonthlyCloseStamp() {
+      if (activeAdminSection !== "dashboard" || !renderMonthlyCloseStamp()) return;
+      const hidden = monthDeskPreference("course_admin", "hide-close-stamp") === "yes";
+      monthDeskPreference("course_admin", "hide-close-stamp", hidden ? "" : "yes");
+      renderAdminHome();
+      byId("admin-tab-content").querySelector('[data-admin-action="toggle-close-stamp"]')?.focus?.({preventScroll: true});
+    }
+
     function renderAdminHome() {
       const content = byId("admin-tab-content");
       const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
@@ -9003,17 +9690,10 @@
       content.innerHTML = `${mainTasks}<div class="admin-home-grid">
         <section class="admin-home-card">
           <div class="admin-panel-heading"><h3>本月流程</h3><button class="compact-button" type="button" data-admin-go-section="operations">查看完整流程</button></div>
+          ${renderMonthlyCloseStamp()}
           ${monthly ? `<div class="item-meta" style="margin-bottom:10px">${escapeHtml(monthly.month)}｜一般預約日 ${escapeHtml(monthly.schedule && monthly.schedule.bookingDate)}</div>${nextAction}` : '<div class="state">載入本月流程中...</div>'}
         </section>
-        <section class="admin-home-card">
-          <div class="admin-panel-heading"><h3>常用操作</h3><span>快速前往</span></div>
-          <div class="admin-home-actions admin-home-actions-wide">
-            <button class="admin-home-action" type="button" data-admin-go-tab="pendingInvitations"><i data-lucide="send"></i><strong>代課邀請</strong><span>開放與追蹤領課</span></button>
-            <button class="admin-home-action" type="button" data-admin-go-tab="obWork"><i data-lucide="database"></i><strong>處理 OB</strong><span>核對課程差異</span></button>
-            <button class="admin-home-action" type="button" data-admin-go-tab="practice"><i data-lucide="sparkles"></i><strong>自主練習</strong><span>查看登記與異常</span></button>
-            <button class="admin-home-action" type="button" data-admin-go-section="tools"><i data-lucide="wrench"></i><strong>系統工具</strong><span>同步、核對與匯出</span></button>
-          </div>
-        </section>
+        <section id="admin-shortcut-card" class="admin-home-card" data-access="${escapeHtml(adminShortcutAccessKey())}">${renderAdminShortcutCard()}</section>
       </div>`;
     }
 
@@ -9528,7 +10208,7 @@
             <div class="item-meta">目標日期：${escapeHtml(closure.targetDate || "—")}｜目前排程：${Number(closure.triggerCount) || 0} 個</div>
             <div class="item-meta">22:30：隔天 0 人課程取消。</div>
             <div class="item-meta">23:40：依上方規則的最低人數核對，未達門檻才取消；老師專屬、優惠課與雙人課依規則優先序判定。</div>
-            <div class="item-meta">場地租借／場租不納入關課；私人包班不徵人也不納入關課，任何人數都會保留。</div>
+            <div class="item-meta">自主練習即使 0 人也會保留。場地租借／場租不納入關課，私人包班不徵人也不納入關課。</div>
             <div class="item-meta">每次取消前都會重新讀取 OB 最新人數；自動與手動執行共用同一份防重複紀錄。</div>
             ${closure.triggerInstallationRequired ? '<div class="item-meta form-error">自動排程尚未安裝，請由專案擁有者先在 Apps Script 編輯器執行 installCourseClosureScheduler（或 authorizeCourseClosureServices）一次。</div>' : ""}
             <div class="item-meta">現在時間：${escapeHtml(closure.currentTime || "—")}｜手動檢核只會在各時段到點後開放；時間到後請按「更新資料」。</div>
@@ -9540,7 +10220,7 @@
           </div>
           <div class="admin-control">
             <strong>整月未領代課｜${candidates.length} 堂</strong>
-            <div class="item-meta">此區只列出下個月仍未領取的代課，場地租借／場租不會列入。取消前會重新確認 OB 人數與課名；只有 0 人且不是場租才會取消，成功後才會關閉對應代課需求。</div>
+            <div class="item-meta">列出下個月仍未領取的代課，自主練習與場地租借均排除。取消前會再核對 OB 課名及預約人數，只有符合條件的 0 人課程才會取消。</div>
             <div class="item-meta">此功能與上方隔天人數關課完全獨立，僅在管理員手動勾選並確認後執行。</div>
             <div class="admin-item-actions">
               <button class="compact-button" type="button" data-admin-action="select-all-unclaimed-substitutes" ${candidates.length ? "" : "disabled"}><i data-lucide="list-checks"></i>全選清單</button>
@@ -9796,7 +10476,7 @@
     }
 
     function renderPayrollMonthOptions(selectedMonth, optionCount = 24) {
-      const currentMonth = new Date().toISOString().slice(0, 7);
+      const currentMonth = getTaipeiDateStamp().slice(0, 7);
       const selected = /^\d{4}-\d{2}$/.test(String(selectedMonth || ""))
         ? String(selectedMonth)
         : currentMonth;
@@ -9815,40 +10495,221 @@
       }).join("");
     }
 
+    function monthDeskOwner(capability) {
+      return authState.sessionToken && !authState.actingTeacherName && authState.managementCapabilities.includes(capability)
+        ? authState.teacherName : "";
+    }
+
+    function monthDeskPreference(capability, name, value) {
+      const owner = monthDeskOwner(capability);
+      if (!owner) return "";
+      const key = "sherry-month-desk-v1:" + encodeURIComponent(owner) + ":" + name;
+      if (value !== undefined) {
+        monthDeskFallback.set(key, value);
+        try { window.localStorage.setItem(key, value); } catch (_) { /* Keep this visit usable. */ }
+        return value;
+      }
+      try { return window.localStorage.getItem(key) ?? monthDeskFallback.get(key) ?? ""; }
+      catch (_) { return monthDeskFallback.get(key) || ""; }
+    }
+
+    function payrollAmountsVisible() {
+      const owner = monthDeskOwner("payroll_admin");
+      return Boolean(owner && payrollRevealedFor === JSON.stringify([owner, authState.sessionToken]));
+    }
+
+    function togglePayrollAmounts() {
+      const owner = monthDeskOwner("payroll_admin");
+      if (!owner) return;
+      const panel = byId("admin-tab-content");
+      const openTeachers = new Set(Array.from(panel.querySelectorAll("[data-payroll-teacher]"))
+        .filter(card => card.querySelector?.(".payroll-detail")?.open).map(card => card.dataset.payrollTeacher));
+      payrollRevealedFor = payrollAmountsVisible() ? "" : JSON.stringify([owner, authState.sessionToken]);
+      renderPayrollAdminTab();
+      panel.querySelectorAll("[data-payroll-teacher]").forEach(card => {
+        if (openTeachers.has(card.dataset.payrollTeacher)) card.querySelector(".payroll-detail").open = true;
+      });
+      byId("payroll-visibility")?.focus?.({ preventScroll: true });
+    }
+
+    function payrollBookmarks() {
+      try {
+        const bookmarks = JSON.parse(monthDeskPreference("payroll_admin", "bookmarks") || "[]");
+        return Array.isArray(bookmarks) ? bookmarks.filter(item => /^\d{4}-(0[1-9]|1[0-2])$/.test(item?.month) &&
+          typeof item.teacher === "string" && item.teacher.trim()) : [];
+      } catch (_) { return []; }
+    }
+
+    function payrollBookmarkFor(month) {
+      return payrollBookmarks().find(mark => mark.month === month)?.teacher || "";
+    }
+
+    function renderPayrollBookmarkNav(month, teacher, exists, stale) {
+      if (!teacher) return "";
+      return `<div class="payroll-bookmark-nav"><strong><i data-lucide="bookmark-check"></i>${escapeHtml(month)} 書籤 · ${escapeHtml(teacher)}</strong>
+        ${stale ? "" : exists ? '<button class="compact-button" type="button" data-admin-action="resume-payroll-bookmark">回到書籤</button>' : '<span class="item-meta">本月名單沒有這位老師</span>'}
+        <button class="compact-button" type="button" data-admin-action="clear-payroll-bookmark">移除書籤</button></div>`;
+    }
+
+    function payrollBookmarkButton(teacher, marked) {
+      const label = marked ? "移除書籤" : "標記書籤";
+      return `<button class="compact-button payroll-bookmark-button" type="button" data-admin-action="mark-payroll-teacher" data-teacher-name="${escapeHtml(teacher)}" aria-pressed="${marked}" aria-label="${escapeHtml(teacher)}，${label}"><i data-lucide="${marked ? "bookmark-check" : "bookmark"}"></i>${marked ? "已標記" : "標記書籤"}</button>`;
+    }
+
+    function setPayrollBookmark(teacher) {
+      const month = payrollReadIssue?.month || payrollDashboard?.month;
+      if (!month || !monthDeskOwner("payroll_admin")) return;
+      if (teacher && (payrollReadIssue || !payrollDashboard?.summaries?.some(row => row.teacherName === teacher))) return;
+      const next = teacher === payrollBookmarkFor(month) ? "" : teacher;
+      const remaining = payrollBookmarks().filter(mark => mark.month !== month);
+      if (next) remaining.unshift({month, teacher: next});
+      monthDeskPreference("payroll_admin", "bookmarks", JSON.stringify(remaining));
+      const panel = byId("admin-tab-content");
+      const nav = byId("payroll-bookmark-nav");
+      if (nav) nav.innerHTML = renderPayrollBookmarkNav(month, next, true, Boolean(payrollReadIssue));
+      panel.querySelectorAll("[data-payroll-teacher]").forEach(card => {
+        const marked = Boolean(next && card.dataset.payrollTeacher === next);
+        card.dataset.payrollBookmarked = String(marked);
+        const button = card.querySelector?.('[data-admin-action="mark-payroll-teacher"]');
+        if (!button) return;
+        const focused = document.activeElement === button;
+        button.outerHTML = payrollBookmarkButton(card.dataset.payrollTeacher, marked);
+        if (focused) card.querySelector('[data-admin-action="mark-payroll-teacher"]').focus({ preventScroll: true });
+      });
+      refreshIcons();
+    }
+
+    function resumePayrollBookmark() {
+      if (payrollReadIssue || activeAdminTab !== "payroll" || activeViewId !== "view-admin") return;
+      const teacher = payrollBookmarkFor(payrollDashboard?.month);
+      if (!teacher || !payrollDashboard.summaries?.some(row => row.teacherName === teacher)) return;
+      const card = Array.from(byId("admin-tab-content").querySelectorAll("[data-payroll-teacher]"))
+        .find(node => node.dataset.payrollTeacher === teacher);
+      if (!card) return;
+      if (card.hidden) {
+        byId("payroll-teacher-search").value = "";
+        byId("payroll-roster-filter").value = "all";
+        filterPayrollTeachers(byId("payroll-teacher-search"));
+      }
+      card.scrollIntoView?.({block: "center", behavior: "instant"});
+      card.focus?.({preventScroll: true});
+    }
+
+    function filterPayrollTeachers(input) {
+      payrollTeacherQuery = input.value;
+      payrollRosterFilter = byId("payroll-roster-filter").value || "all";
+      const normalize = value => value.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+      const query = normalize(payrollTeacherQuery);
+      let count = 0;
+      byId("admin-tab-content").querySelectorAll("[data-payroll-teacher]").forEach(card => {
+        const adjusted = card.dataset.payrollAdjusted === "true", disputed = card.dataset.payrollDisputed === "true";
+        const matches = payrollRosterFilter === "all" || (payrollRosterFilter === "adjusted" && adjusted)
+          || (payrollRosterFilter === "disputed" && disputed) || (payrollRosterFilter === "attention" && (adjusted || disputed));
+        card.hidden = !matches || !normalize(card.dataset.payrollTeacher).includes(query);
+        if (!card.hidden) count++;
+      });
+      byId("payroll-search-result").textContent = !query && payrollRosterFilter === "all" ? "" : count ? `找到 ${count} 位老師` : "沒有符合的老師";
+    }
+
+    function payrollNotificationSummary(notice) {
+      if (!notice) return "通知狀態尚未取得，請按「查詢」查看。";
+      if (notice.inProgress) return "正在傳送薪資通知，稍後按「查詢」可查看結果。";
+      if (notice.skipped && notice.recipientCount === 0 && !notice.accepted && !notice.inboxSaved && !notice.error && !notice.needsReview) return "本期沒有待確認的老師。";
+      const count = notice.recipientCount > 0 ? `通知對象 ${notice.recipientCount} 位。` : "";
+      const inbox = notice.inboxSaved ? "App 收件匣已建立通知。" : "App 收件匣尚無完整發送紀錄。";
+      const push = notice.accepted ? "手機推播服務已受理。" : notice.needsReview ? "手機推播結果待查，請先核對發送紀錄。" : "手機推播尚無受理紀錄。";
+      return count + inbox + push;
+    }
+
+    function renderPayrollToolbar(month, data) {
+      const canPublish = data?.version && data.summaries?.length && data.summaries.every(item => item.status === "草稿")
+        && !data.metrics.errors && !data.deductionDraftError;
+      const notice = data?.version && !canPublish && data.payrollNotification;
+      const visible = payrollAmountsVisible();
+      const eye = monthDeskOwner("payroll_admin") && (data || payrollDashboard?.month === month)
+        ? `<button id="payroll-visibility" class="compact-button" type="button" data-admin-action="toggle-payroll-amounts" aria-pressed="${visible}" aria-label="顯示薪資金額"><i data-lucide="${visible ? "eye-off" : "eye"}"></i>${visible ? "遮住金額" : "顯示金額"}</button>` : "";
+      return `<div class="admin-control payroll-toolbar">
+        <label for="payroll-admin-month">薪資月份</label>
+        <select id="payroll-admin-month" class="text-input month-input">${renderPayrollMonthOptions(month)}</select>
+        <button class="compact-button" type="button" data-admin-action="refresh-payroll"><i data-lucide="search"></i>查詢</button>
+        ${eye}
+        ${data ? '<button class="compact-button" type="button" data-admin-action="sync-payroll"><i data-lucide="refresh-cw"></i>同步並試算</button>' : ""}
+        ${canPublish ? `<button class="primary-button inline-button" type="button" data-admin-action="publish-payroll" data-version="${escapeHtml(data.version)}"><i data-lucide="send"></i>發布薪資並通知老師</button>` : ""}
+        ${notice?.canRetry ? `<button class="compact-button" type="button" data-admin-action="retry-payroll-notification" data-version="${escapeHtml(data.version)}"><i data-lucide="bell"></i>${notice.accepted ? "補建收件匣通知" : "補送薪資通知"}</button>` : ""}
+        ${data ? '<button id="payroll-export" class="compact-button payroll-export-button" type="button" data-admin-action="export-payroll"><i data-lucide="file-spreadsheet"></i>匯出本月薪資 Excel</button>' : ""}
+      </div>${notice ? `<div class="main-state" role="status">${escapeHtml(payrollNotificationSummary(notice))}</div>` : ""}`;
+    }
+
     function renderPayrollAdminTab() {
       payrollNoShowPreview = null;
       payrollNoShowRevision++;
       payrollNoShowCourseRequest++;
       const content = byId("admin-tab-content");
       const data = payrollDashboard;
-      if (!data) {
-        content.innerHTML = '<div class="state">載入薪資資料中...</div>';
+      const issue = payrollReadIssue;
+      const month = issue?.month || data?.month;
+      const toolbar = month ? renderPayrollToolbar(month, issue ? null : data) : "";
+      const owner = monthDeskOwner("payroll_admin");
+      const visible = payrollAmountsVisible();
+      const masked = '<span class="payroll-masked" role="img" aria-label="金額已遮住">••••</span>';
+      const amount = value => visible ? formatMoney(value) : masked;
+      const bookmark = payrollBookmarkFor(month);
+      const bookmarkNav = `<div id="payroll-bookmark-nav">${renderPayrollBookmarkNav(month, bookmark, data?.summaries?.some(item => item.teacherName === bookmark), Boolean(issue))}</div>`;
+      const hasPrevious = issue && data?.month === month && data.summaries?.length;
+      const status = issue ? `<div class="main-state" role="status">${escapeHtml(issue.message)}${hasPrevious ? " 以下顯示上次查詢的資料。" : ""}</div>` : "";
+      if (!data || (issue && !hasPrevious)) {
+        content.innerHTML = toolbar + (status || '<div class="state">載入薪資資料中...</div>') + bookmarkNav;
+        refreshIcons();
         return;
       }
-      const linesByTeacher = {};
+      const linesByTeacher = Object.create(null);
       (data.lines || []).forEach((line) => (linesByTeacher[line.teacherName] ||= []).push(line));
+      const openDisputes = new Set((data.disputes || []).filter(item => item.status === "待處理").map(item => item.teacherName));
       const summaries = (data.summaries || []).map((item) => {
         const teacherLines = linesByTeacher[item.teacherName] || [];
-        const details = payrollDeductionSummaryHtml(item) + (teacherLines.map((line) => `<div class="payroll-detail-row"><span>${escapeHtml(line.date)} ${escapeHtml(line.time)}｜${escapeHtml(line.courseName)}</span><strong>${formatMoney(line.amount + line.manualAdjustment)}</strong></div>`).join("") || '<div class="item-meta">沒有薪資明細</div>');
-        const canAdjust = item.status !== "管理員已確認";
+        const adjusted = [item.fixedAdjustment, item.adminAdjustment, item.oneTimeDeduction].some(value => Number(value))
+          || teacherLines.some(line => Number(line.manualAdjustment));
+        const disputed = item.status === "有異議" || openDisputes.has(item.teacherName);
+        const details = (visible ? payrollDeductionSummaryHtml(item) : "") + (teacherLines.map((line) => `<div class="payroll-detail-row"><span>${escapeHtml(line.date)} ${escapeHtml(line.time)}｜${escapeHtml(line.courseName)}</span><strong>${amount(line.amount + line.manualAdjustment)}</strong></div>`).join("") || '<div class="item-meta">沒有薪資明細</div>');
+        const canAdjust = visible && !issue && item.status !== "管理員已確認";
+        const marked = Boolean(bookmark && item.teacherName === bookmark);
+        const markButton = owner && !issue ? payrollBookmarkButton(item.teacherName, marked) : "";
         const actions = canAdjust ? `<button class="compact-button" type="button" data-admin-action="adjust-payroll" data-teacher-name="${escapeHtml(item.teacherName)}" data-version="${escapeHtml(item.version)}" data-adjustment="${escapeHtml(item.adminAdjustment)}" data-status="${escapeHtml(item.status)}"><i data-lucide="calculator"></i>調整薪資</button>` : "";
-        return `<article class="list-item payroll-admin-card"><div class="payroll-admin-head"><div><div class="item-course">${escapeHtml(item.teacherName)}</div><div class="payroll-admin-breakdown"><span>鐘點費 ${formatMoney(item.subtotal)}</span><span>獎金 ${formatMoney(item.bonusAmount)}</span><span>固定加扣 ${formatMoney(item.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(item.adminAdjustment)}</span></div></div><strong class="money">${formatMoney(item.totalSalary)}</strong><span class="status-pill ${payrollStatusClass(item.status)}">${escapeHtml(item.status)}</span></div>${item.adjustmentReason ? `<div class="payroll-admin-note">調整原因：${escapeHtml(item.adjustmentReason)}</div>` : ""}${item.status === "管理員已確認" ? `<div class="payroll-final-meta">由 ${escapeHtml(item.adminConfirmedBy || "管理員")} 於 ${escapeHtml(item.adminConfirmedAt || "已確認")} 完成確認</div>` : ""}<details class="payroll-detail"><summary>查看課程明細（${teacherLines.length}）</summary><div class="payroll-detail-list">${details}</div></details>${actions ? `<div class="admin-item-actions payroll-admin-actions">${actions}</div>` : ""}</article>`;
+        return `<article class="list-item payroll-admin-card" data-payroll-teacher="${escapeHtml(item.teacherName)}" data-payroll-adjusted="${adjusted}" data-payroll-disputed="${disputed}" data-payroll-bookmarked="${marked}" tabindex="-1"><div class="payroll-admin-head"><div><div class="item-course">${escapeHtml(item.teacherName)}</div>${visible ? `<div class="payroll-admin-breakdown"><span>鐘點費 ${formatMoney(item.subtotal)}</span><span>獎金 ${formatMoney(item.bonusAmount)}</span><span>固定加扣 ${formatMoney(item.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(item.adminAdjustment)}</span></div>` : ""}</div><strong class="money">${amount(item.totalSalary)}</strong><span class="status-pill ${payrollStatusClass(item.status)}">${escapeHtml(item.status)}</span></div>${visible && item.adjustmentReason ? `<div class="payroll-admin-note">調整原因：${escapeHtml(item.adjustmentReason)}</div>` : ""}${item.status === "管理員已確認" ? `<div class="payroll-final-meta">由 ${escapeHtml(item.adminConfirmedBy || "管理員")} 於 ${escapeHtml(item.adminConfirmedAt || "已確認")} 完成確認</div>` : ""}<details class="payroll-detail"><summary>查看課程明細（${teacherLines.length}）</summary><div class="payroll-detail-list">${details}</div></details>${actions || markButton ? `<div class="admin-item-actions payroll-admin-actions">${markButton}${actions}</div>` : ""}</article>`;
       }).join("") || '<div class="state">此月份尚無薪資草稿</div>';
-      const disputes = (data.disputes || []).map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}｜${escapeHtml(item.status)}</div><div class="item-meta">${escapeHtml(item.message)}</div>${item.reply ? `<div class="item-meta">回覆：${escapeHtml(item.reply)}</div>` : ""}${item.status === "待處理" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="resolve-payroll-dispute" data-dispute-id="${escapeHtml(item.id)}"><i data-lucide="message-square-reply"></i>回覆異議</button></div>` : ""}</div></article>`).join("") || '<div class="state">目前沒有薪資異議</div>';
-      const allDraft = (data.summaries || []).length > 0 && data.summaries.every((item) => item.status === "草稿");
+      const disputes = (data.disputes || []).map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}｜${escapeHtml(item.status)}</div>${visible ? `<div class="item-meta">${escapeHtml(item.message)}</div>` : ""}${visible && item.reply ? `<div class="item-meta">回覆：${escapeHtml(item.reply)}</div>` : ""}${visible && !issue && item.status === "待處理" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="resolve-payroll-dispute" data-dispute-id="${escapeHtml(item.id)}"><i data-lucide="message-square-reply"></i>回覆異議</button></div>` : ""}</div></article>`).join("") || '<div class="state">目前沒有薪資異議</div>';
       const confirmedCount = (data.metrics.teacherConfirmed || 0) + (data.metrics.finalized || 0);
-      const monthOptions = renderPayrollMonthOptions(data.month);
-      content.innerHTML = `<div class="admin-control payroll-toolbar"><label for="payroll-admin-month">薪資月份</label><select id="payroll-admin-month" class="text-input month-input">${monthOptions}</select><button class="compact-button" type="button" data-admin-action="refresh-payroll"><i data-lucide="search"></i>查詢</button><button class="compact-button" type="button" data-admin-action="sync-payroll"><i data-lucide="refresh-cw"></i>同步並試算</button>${data.version && allDraft && !data.metrics.errors ? `<button class="primary-button inline-button" type="button" data-admin-action="publish-payroll" data-version="${escapeHtml(data.version)}"><i data-lucide="send"></i>發布薪資</button>` : ""}<button id="payroll-export" class="compact-button payroll-export-button" type="button" data-admin-action="export-payroll"><i data-lucide="file-spreadsheet"></i>匯出本月薪資 Excel</button></div><div class="admin-summary"><div class="summary-item"><span>老師</span><strong>${data.metrics.teachers}</strong></div><div class="summary-item"><span>薪資總額</span><strong>${formatMoney(data.metrics.totalSalary)}</strong></div><div class="summary-item"><span>待老師確認</span><strong>${data.metrics.pendingConfirmations}</strong></div><div class="summary-item"><span>老師已確認</span><strong>${confirmedCount}</strong></div><div class="summary-item"><span>異議</span><strong>${data.metrics.openDisputes}</strong></div></div>${data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}<div class="admin-control"><strong>月結名單</strong></div><div class="payroll-admin-list">${summaries}</div><div class="admin-control"><strong>薪資異議</strong></div>${disputes}`;
-      if (data.deductionDraftError) {
-        content.querySelector('[data-admin-action="publish-payroll"]')?.remove();
-        const warning = document.createElement("div");
-        warning.className = "state error";
-        warning.textContent = data.deductionDraftError;
-        content.querySelector(".payroll-toolbar").after(warning);
+      const rosterSearch = data.summaries?.length ? `
+        <label class="payroll-roster-field" for="payroll-teacher-search">搜尋老師
+          <input id="payroll-teacher-search" class="text-input" type="search" autocomplete="off" value="${escapeHtml(payrollTeacherQuery)}">
+        </label>
+        <label class="payroll-roster-field" for="payroll-roster-filter">名單篩選
+          <select id="payroll-roster-filter" class="text-input">
+            <option value="all">全部老師</option><option value="attention">有加扣或有待處理異議</option>
+            <option value="adjusted">有加扣款</option><option value="disputed">有待處理異議</option>
+          </select>
+        </label>
+        <span id="payroll-search-result" class="item-meta" role="status"></span>` : "";
+      const checks = !issue && data.deductionDraftError ? `<div class="state error">${visible ? escapeHtml(data.deductionDraftError) : "本月扣款或薪資來源有待核對。"}</div>` : "";
+      content.innerHTML = toolbar + status + renderMainDataStatus(data.dataStatus)
+        + (visible ? renderMainRuleCatalogue(data.ruleCatalogue) + renderPayrollComparison(data.comparison) : "")
+        + checks + `
+        <div class="admin-summary">
+          <div class="summary-item"><span>老師</span><strong>${data.metrics.teachers}</strong></div>
+          <div class="summary-item"><span>薪資總額</span><strong>${amount(data.metrics.totalSalary)}</strong></div>
+          <div class="summary-item"><span>待老師確認</span><strong>${data.metrics.pendingConfirmations}</strong></div>
+          <div class="summary-item"><span>老師已確認</span><strong>${confirmedCount}</strong></div>
+          <div class="summary-item"><span>異議</span><strong>${data.metrics.openDisputes}</strong></div>
+        </div>
+        ${data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}
+        <div class="admin-control payroll-roster-heading"><strong>月結名單</strong>${rosterSearch}</div>${bookmarkNav}
+        <div class="payroll-admin-list">${summaries}</div>
+        <div class="admin-control"><strong>薪資異議</strong></div>${disputes}`
+        + (issue ? "" : (visible ? renderPayrollNoShowForm(data) : "") + renderPayrollDeductionRegistry(data, visible));
+      if (rosterSearch && (payrollTeacherQuery || payrollRosterFilter !== "all")) {
+        byId("payroll-roster-filter").value = payrollRosterFilter;
+        filterPayrollTeachers(byId("payroll-teacher-search"));
       }
-      content.innerHTML = renderMainDataStatus(data.dataStatus) + renderMainRuleCatalogue(data.ruleCatalogue)
-        + renderPayrollComparison(data.comparison) + content.innerHTML;
-      content.innerHTML += renderPayrollNoShowForm(data) + renderPayrollDeductionRegistry(data);
       refreshIcons();
     }
 
@@ -10464,7 +11325,38 @@
 
     async function syncPayrollMonth() {
       const month = byId("payroll-admin-month").value;
-      const result = await callPostApi("syncPayrollMonth", { month });
+      if (payrollSyncReceipts.has(month)) return fetchPayrollAdminDashboard();
+      const owner = authState.teacherName, token = authState.sessionToken;
+      const sameSession = () => owner === authState.teacherName && token === authState.sessionToken;
+      const onMonth = () => activeViewId === "view-admin" && activeAdminTab === "payroll" && byId("payroll-admin-month")?.value === month;
+      ++mainAssuranceState.payrollRequest;
+      payrollSyncReceipts.set(month, "");
+      payrollReadIssue = { month, message: "正在同步並試算薪資，完成後會顯示月結名單。" };
+      renderAdminDashboard();
+      let result;
+      try {
+        result = await callPostApi("syncPayrollMonth", { month });
+      } catch (error) {
+        if (!sameSession()) return;
+        if (["running", "uncertain"].includes(error.operationState) && error.operationId) {
+          payrollSyncReceipts.set(month, error.operationId);
+          if (onMonth()) {
+            payrollReadIssue = { month, message: error.operationState === "running"
+              ? "薪資試算仍在處理中，稍後按「查詢」查看結果。" : "尚未取得試算結果，請按「查詢」確認進度。" };
+            renderAdminDashboard();
+          }
+          return;
+        }
+        payrollSyncReceipts.delete(month);
+        if (onMonth()) {
+          payrollReadIssue = { month, message: `${error.message} 請按「查詢」核對本月草稿。` };
+          renderAdminDashboard();
+        }
+        throw error;
+      }
+      if (!sameSession()) return;
+      payrollSyncReceipts.delete(month);
+      if (!onMonth()) return;
       if (result.publishable) setNotice(`薪資草稿完成：${result.summaryCount} 位老師。`);
       else setNotice(`薪資草稿有 ${result.errors.length} 筆待補資料。`, "error");
       await fetchPayrollAdminDashboard();
@@ -10473,7 +11365,14 @@
     async function publishPayroll(version) {
       const month = byId("payroll-admin-month").value;
       const result = await callPostApi("publishPayroll", { month, version });
-      setNotice(`已發布 ${result.teachers} 位老師的薪資。`);
+      setNotice(`已發布 ${result.teachers} 位老師的薪資。${payrollNotificationSummary(result.notification)}`, result.notification?.error ? "error" : "success");
+      await fetchPayrollAdminDashboard();
+    }
+
+    async function retryPayrollNotification(version) {
+      const month = byId("payroll-admin-month").value;
+      const notice = await callPostApi("retryPayrollNotification", { month, version });
+      setNotice(payrollNotificationSummary(notice), notice.error ? "error" : "success");
       await fetchPayrollAdminDashboard();
     }
 
@@ -10554,8 +11453,9 @@ https://sherryaerial-web.github.io/sub.html/
       activeAdminSection = section;
       if (section === "dashboard") {
         activeAdminTab = "pendingInvitations";
+        monthlyCloseRead = null;
         renderAdminDashboard();
-        if (!notificationDashboard && authState.managementCapabilities.includes("course_admin")) fetchNotificationAdminDashboard();
+        if (authState.managementCapabilities.includes("course_admin")) fetchNotificationAdminDashboard();
         return;
       }
       if (section === "tools") {
@@ -10596,10 +11496,29 @@ https://sherryaerial-web.github.io/sub.html/
 
     byId("login-form").addEventListener("submit", login);
     if (personalAppearance) {
+      const roomOptions = window.SherryPersonalAppearance.roomSymbolOptions.map(option =>
+        `<option value="${escapeHtml(option.id)}">${escapeHtml([option.symbol, option.label].filter(Boolean).join(" "))}</option>`
+      ).join("");
+      byId("appearance-rooms").innerHTML = ["A","B","C","D"].map(room =>
+        `<label>${room} 教室<select data-appearance-room="${room}">${roomOptions}</select></label>`
+      ).join("");
+      const followSystemScheme = () => {
+        const snapshot = personalAppearance.snapshot();
+        if (snapshot.device.colorScheme === "system") renderPersonalAppearance(snapshot);
+      };
+      if (appearanceDarkMedia?.addEventListener) appearanceDarkMedia.addEventListener("change", followSystemScheme);
+      else appearanceDarkMedia?.addListener?.(followSystemScheme);
       byId("appearance-presets").innerHTML = window.SherryPersonalAppearance.palettes.map(palette =>
         `<button class="appearance-preset" type="button" data-appearance-preset="${escapeHtml(palette.id)}" aria-pressed="${palette.id === "original"}"><span class="appearance-swatch" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${escapeHtml(palette.label)}</span><i data-lucide="check" aria-hidden="true"></i></button>`
       ).join("");
       byId("account-appearance-entry").addEventListener("click", () => personalAppearance.open());
+      byId("appearance-form").addEventListener("change", event => {
+        const input = event.target;
+        if (input.name === "appearance-reading-size") personalAppearance.setReadingSize(input.value);
+        if (input.name === "appearance-color-scheme") personalAppearance.setColorScheme(input.value);
+        if (input.name === "appearance-stamp") personalAppearance.setStamp(input.value);
+        if (input.dataset.appearanceRoom) personalAppearance.setRoomSymbol(input.dataset.appearanceRoom, input.value);
+      });
       byId("appearance-presets").addEventListener("click", event => {
         const button = event.target.closest("[data-appearance-preset]");
         if (button && !button.disabled) personalAppearance.setPreset(button.dataset.appearancePreset);
@@ -10610,7 +11529,7 @@ https://sherryaerial-web.github.io/sub.html/
       byId("appearance-dialog").addEventListener("cancel", event => { event.preventDefault(); personalAppearance.cancel(); });
       byId("appearance-dialog").addEventListener("close", event => { if (!event.target.open && personalAppearance.snapshot().isOpen) personalAppearance.cancel(); });
       byId("appearance-form").addEventListener("submit", event => { event.preventDefault(); personalAppearance.save(); });
-      byId("appearance-reload").addEventListener("click", () => { personalAppearance.cancel(); personalAppearance.open(); });
+      byId("appearance-reload").addEventListener("click", () => personalAppearance.load(true));
     }
     byId("logout-button").addEventListener("click", logout);
     byId("account-logout").addEventListener("click", logout);
@@ -10628,6 +11547,14 @@ https://sherryaerial-web.github.io/sub.html/
       byId("admin-mobile-more").setAttribute("aria-expanded", "true");
     });
     byId("admin-more-close").addEventListener("click", () => byId("admin-more-dialog").close());
+    byId("admin-shortcuts-form").addEventListener("submit", saveAdminShortcuts);
+    byId("admin-shortcuts-form").addEventListener("change", () => { delete byId("admin-shortcuts-dialog").dataset.restoreDefaults; });
+    byId("admin-shortcuts-cancel").addEventListener("click", () => byId("admin-shortcuts-dialog").close());
+    byId("admin-shortcuts-reset").addEventListener("click", () => {
+      const defaults = new Set(getDefaultAdminShortcuts(getAdminShortcutOptions()).map(item => item.id));
+      byId("admin-shortcuts-options").querySelectorAll("input").forEach(input => { input.checked = defaults.has(input.value); });
+      byId("admin-shortcuts-dialog").dataset.restoreDefaults = "true";
+    });
     byId("admin-more-dialog").addEventListener("close", () => byId("admin-mobile-more").setAttribute("aria-expanded", "false"));
     document.querySelectorAll("[data-admin-course-group]").forEach(button => {
       button.addEventListener("click", () => {
@@ -10655,19 +11582,43 @@ https://sherryaerial-web.github.io/sub.html/
     byId("back-button").addEventListener("click", () => switchView(activeWorkspaceMode === "admin" ? "view-admin" : "view-home"));
     byId("teacher-home-dates").addEventListener("click", (event) => {
       const button = event.target.closest ? event.target.closest("[data-teacher-home-date]") : null;
-      if (button) selectTeacherHomeDate(button.dataset.teacherHomeDate);
+      if (!button) return;
+      const restoreFocus = button === document.activeElement;
+      selectTeacherHomeDate(button.dataset.teacherHomeDate);
+      if (restoreFocus) byId("teacher-home-dates").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
+    ["full", "compact"].forEach(value => {
+      byId(`teacher-home-density-${value}`).addEventListener("click", () => setTeacherScheduleDensity(value));
+    });
+    ["day", "week"].forEach(view => {
+      byId(`teacher-home-${view}-toggle`).addEventListener("click", () => {
+        teacherHomeWeekVisible = view === "week";
+        renderTeacherHomeDateStrip();
+      });
+    });
+    byId("teacher-home-week-prev").addEventListener("click", () => moveTeacherHomeWeek(-1));
+    byId("teacher-home-week-next").addEventListener("click", () => moveTeacherHomeWeek(1));
+    byId("teacher-home-week-days").addEventListener("click", event => {
+      const button = event.target.closest("[data-teacher-week-date]");
+      if (!button) return;
+      teacherHomeWeekVisible = false;
+      selectTeacherHomeDate(button.dataset.teacherWeekDate);
+      byId("teacher-home-selected-label").focus();
+    });
+    byId("teacher-home-schedule").addEventListener("click", event => {
+      if (event.target.closest('[data-view="view-practice"]')) switchView("view-practice");
+    });
+    document.addEventListener?.("sherry-room-symbols-change", () => {
+      if (teacherHomeDashboard && teacherHomeSelectedDate) selectTeacherHomeDate(teacherHomeSelectedDate);
     });
     byId("teacher-home-upcoming").addEventListener("click", (event) => {
       const button = event.target.closest ? event.target.closest("[data-view]") : null;
       if (button) switchView(button.dataset.view);
     });
     byId("teacher-home-full-schedule").addEventListener("click", () => {
-      teacherHomeExpanded = !teacherHomeExpanded;
-      byId("teacher-home-full-schedule").innerHTML = teacherHomeExpanded
-        ? '收起課表 <i data-lucide="arrow-up"></i>'
-        : '完整課表 <i data-lucide="arrow-right"></i>';
+      teacherHomeExpanded = teacherHomeWeekVisible || !teacherHomeExpanded;
+      teacherHomeWeekVisible = false;
       renderTeacherHomeDateStrip();
-      refreshIcons();
     });
     byId("select-all-visible-dates").addEventListener("click", selectAllVisibleDates);
     byId("clear-leave-dates").addEventListener("click", clearLeaveDates);
@@ -10762,6 +11713,10 @@ https://sherryaerial-web.github.io/sub.html/
       if (event.target.matches?.("details[data-main-lazy]")) materializeMainDisclosure(event.target);
     }, true);
     byId("admin-tab-content").addEventListener("click", async (event) => {
+      if (event.target.closest?.("#admin-edit-shortcuts")) {
+        openAdminShortcutEditor();
+        return;
+      }
       const tabLink = event.target.closest ? event.target.closest("[data-admin-go-tab]") : null;
       if (tabLink) {
         openAdminTab(tabLink.dataset.adminGoTab);
@@ -11080,10 +12035,26 @@ https://sherryaerial-web.github.io/sub.html/
         }
         if (action === "export-vvip") await exportVvipSelectionsCsv();
         if (action === "clear-vvip-search") await fetchVvipAdminDashboard();
+        if (action === "toggle-close-stamp") { toggleMonthlyCloseStamp(); return; }
+        if (action === "toggle-payroll-amounts") { togglePayrollAmounts(); return; }
+        if (action === "mark-payroll-teacher") { setPayrollBookmark(button.dataset.teacherName); return; }
+        if (action === "clear-payroll-bookmark") { setPayrollBookmark(""); return; }
+        if (action === "resume-payroll-bookmark") { resumePayrollBookmark(); return; }
         if (action === "refresh-payroll") await fetchPayrollAdminDashboard();
         if (action === "sync-payroll") await syncPayrollMonth();
         if (action === "export-payroll") await exportAdminExcel("payroll", button);
-        if (action === "publish-payroll") await publishPayroll(button.dataset.version);
+        if (action === "publish-payroll" || action === "retry-payroll-notification") {
+          if (button.disabled) return;
+          const publish = action === "publish-payroll";
+          setButtonBusy(button, true, publish ? "發布中..." : "補送中...");
+          try {
+            if (publish) await publishPayroll(button.dataset.version);
+            else await retryPayrollNotification(button.dataset.version);
+          } finally {
+            setButtonBusy(button, false);
+          }
+          return;
+        }
         if (action === "load-payroll-noshow-courses") await loadPayrollNoShowCourses();
         if (action === "record-payroll-noshow") await recordPayrollNoShow();
         if (action === "adjust-payroll") {
@@ -11195,6 +12166,16 @@ https://sherryaerial-web.github.io/sub.html/
     });
     byId("admin-tab-content").addEventListener("change", (event) => {
       if (!event.target.matches) return;
+      if (event.target.id === "payroll-roster-filter") {
+        filterPayrollTeachers(byId("payroll-teacher-search"));
+        return;
+      }
+      if (event.target.id === "payroll-admin-month") {
+        ++mainAssuranceState.payrollRequest;
+        payrollReadIssue = { month: event.target.value, message: "按「查詢」查看這個月的薪資。" };
+        renderAdminDashboard();
+        return;
+      }
       if (event.target.closest("#payroll-noshow-form")) {
         invalidatePayrollNoShow();
         if (event.target.id === "payroll-noshow-date") {
@@ -11227,6 +12208,7 @@ https://sherryaerial-web.github.io/sub.html/
       if (event.target.name === "schedule-recipient") syncNotificationRecipientPicker("schedule");
     });
     byId("admin-tab-content").addEventListener("input", (event) => {
+      if (event.target.id === "payroll-teacher-search") filterPayrollTeachers(event.target);
       if (event.target.closest("#payroll-noshow-form")) invalidatePayrollNoShow();
       if (event.target.id === "manual-recipient-search") filterNotificationRecipients("manual", event.target.value);
       if (event.target.id === "schedule-recipient-search") filterNotificationRecipients("schedule", event.target.value);

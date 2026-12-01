@@ -324,10 +324,35 @@ body > dialog {
 }
 
 
-.appearance-dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 0; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); color: var(--ink); }
-.appearance-dialog .dialog-body { min-width: 0; padding: 22px; }
+.appearance-stamp-defs { position: absolute; overflow: hidden; pointer-events: none; }
+.app-shell[data-shell-mode] .account-view-header { flex-direction: row; flex-wrap: nowrap; align-items: center; }
+.account-view-header > div { min-width: 0; overflow-wrap: anywhere; }
+.account-apparatus-stamp { display: grid; flex: 0 0 54px; width: 54px; height: 54px; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--sea-700); background: var(--aqua-50); }
+.account-apparatus-stamp svg, .appearance-stamp-options svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.account-apparatus-stamp svg { width: 34px; height: 38px; }
+.appearance-dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); color: var(--ink); }
+.appearance-dialog .dialog-body { display: flex; flex-direction: column; min-width: 0; max-height: calc(100dvh - 26px); padding: 0; }
 .appearance-heading, .appearance-custom-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.appearance-heading { flex-shrink: 0; margin: 0; padding: 12px 22px; border-bottom: 1px solid var(--line); }
+.appearance-settings { min-height: 0; padding: 16px 22px; overflow-y: auto; overscroll-behavior: contain; }
+.appearance-footer { flex-shrink: 0; max-height: 42dvh; padding: 10px 22px 14px; overflow-y: auto; border-top: 1px solid var(--line); }
 .appearance-heading h3 { margin: 0; font-size: 20px; }
+.appearance-reading { min-width: 0; margin: 0 0 16px; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--line); }
+.appearance-reading legend { padding: 0; font-size: 14px; font-weight: 700; }
+.appearance-reading-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
+.appearance-reading-options label { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.appearance-reading-options label:has(:checked) { border-color: var(--sea-700); }
+.appearance-reading-options label:focus-within { outline: 2px solid var(--sea-700); outline-offset: 2px; }
+.appearance-reading-options input { accent-color: var(--sea-700); margin: 0; }
+.appearance-reading p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.appearance-stamp-options svg { width: 22px; height: 25px; color: var(--sea-700); }
+.appearance-stamp-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.appearance-rooms { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 12px; margin-top: 7px; }
+.appearance-rooms label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.appearance-rooms select { flex: 1; min-width: 0; min-height: 44px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); background: var(--surface); }
+.appearance-rooms select:focus-visible { outline: 2px solid var(--sea-700); outline-offset: 2px; }
+.appearance-palette-title { margin: 0; font-size: 14px; }
+.appearance-palette-hint { margin: 3px 0 10px; color: var(--muted); font-size: 13px; }
 .appearance-custom-heading { margin-top: 20px; margin-bottom: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 .appearance-custom-heading h4 { margin: 0; font-size: 14px; }
 .appearance-dialog .icon-button { width: 40px; height: 40px; flex: 0 0 40px; padding: 8px; background: var(--surface); color: var(--ink); border-color: var(--line); }
@@ -342,16 +367,93 @@ body > dialog {
 .appearance-colors label > span { display: flex; gap: 8px; align-items: center; }
 .appearance-colors input { width: 44px; height: 40px; min-width: 44px; padding: 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 .appearance-colors output { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.appearance-status { min-height: 22px; margin: 18px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.appearance-status[data-status="error"], .appearance-status[data-status="conflict"], .appearance-status[data-status="uncertain"] { color: var(--coral-600); }
-.appearance-dialog .dialog-actions { flex-wrap: wrap; gap: 8px; }
+.appearance-status { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.appearance-status:not(:empty) { margin-bottom: 8px; }
+.appearance-status[data-status="error"], .appearance-status[data-status="device-error"], .appearance-status[data-status="conflict"], .appearance-status[data-status="uncertain"] { color: var(--coral-600); }
+.appearance-dialog .dialog-actions { flex-wrap: wrap; gap: 8px; margin: 0; }
 .appearance-dialog .primary-button,
 .appearance-dialog .primary-button:hover:not(:disabled) { background: var(--appearance-primary); border-color: var(--appearance-primary); color: var(--appearance-on-primary); }
+.appearance-dialog .primary-button:disabled { background: var(--soft); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .appearance-dialog .compact-button { background: var(--surface); border-color: var(--line-strong); color: var(--sea-700); }
 .app-shell[data-shell-mode] .account-menu > button:disabled { opacity: .55; cursor: not-allowed; }
 .app-shell[data-shell-mode] .account-menu button:nth-child(2) .account-menu-icon { color: var(--sea-700); }
 @media (max-width: 520px) {
-  .appearance-dialog .dialog-body { padding: 18px 14px; }
+  .appearance-heading, .appearance-settings, .appearance-footer { padding-inline: 14px; }
   .appearance-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .appearance-colors input, .appearance-dialog .icon-button { min-height: 44px; }
+  .appearance-rooms label { display: grid; gap: 4px; }
+  .appearance-rooms select { font-size: 16px; }
+}
+
+/* Night mode keeps personal accent colors and maps status colors to dark surfaces. */
+:root[data-color-scheme="dark"] { color-scheme: dark; }
+:root[data-color-scheme="dark"], :root[data-color-scheme="dark"] :is(.app-shell, body > dialog) {
+  --coral-600: #efb6c1; --coral-100: #432b33;
+  --amber-700: #e7c293; --amber-100: #3c3024;
+  --green-700: #addaed; --green-100: #24353e;
+}
+:root[data-color-scheme="dark"] body > dialog { color: var(--ink); }
+:root[data-color-scheme="dark"] dialog::backdrop { background: rgba(4, 5, 7, .68); }
+:root[data-color-scheme="dark"] :focus-visible { outline: 2px solid var(--sea-700); outline-offset: 2px; }
+:root[data-color-scheme="dark"] .app-shell[data-shell-mode] .topbar { background: var(--appearance-nav); color: var(--ink); }
+:root[data-color-scheme="dark"] .app-shell .topbar :is(.brand-name,.brand-subtitle,.icon-button,.current-user) { color: var(--ink); }
+:root[data-color-scheme="dark"] .app-shell[data-shell-mode] :is(.nav-item.active,.admin-section.active,.admin-tab.active,.admin-course-groups button.active,.teacher-flow-switcher button.active) {
+  background: var(--aqua-100); color: var(--sea-800);
+}
+:root[data-color-scheme="dark"] .app-shell :is(.sidebar,.primary-nav) { border-color: var(--line); background: var(--appearance-nav); }
+:root[data-color-scheme="dark"] .app-shell :is(.action-button,.home-welcome,.push-permission-card,.invoice-batch-bar,.practice-waitlist-cart,.activity-tool-row,.payroll-hero) {
+  border-color: var(--line); background: var(--surface);
+}
+:root[data-color-scheme="dark"] .app-shell :is(.payroll-hero > strong,.money,.teacher-date-card) { color: var(--ink); }
+:root[data-color-scheme="dark"] .app-shell :is(.teacher-date-card span,.teacher-panel-count,.teacher-home-empty,.teacher-home-empty svg,.teacher-home-heading .section-copy span,.payroll-detail summary,.monthly-next-label) { color: var(--muted); }
+:root[data-color-scheme="dark"] .app-shell :is(.practice-room-tabs,.practice-date-button.is-past,.state:not(.error),.practice-block.course,.payroll-admin-note,.inbox-message.unread,.inbox-message:hover) { background: var(--soft); }
+:root[data-color-scheme="dark"] .app-shell :is(.practice-block.is-mine,.practice-block.course.is-waitlist-selected,.action-icon,.account-menu-icon,.activity-tools [data-tool-status]:not(:empty)) {
+  background: var(--aqua-100); color: var(--sea-800);
+}
+:root[data-color-scheme="dark"] .app-shell :is(.payroll-admin-note,.eyebrow) { color: var(--sea-700); }
+:root[data-color-scheme="dark"] .app-shell .monthly-next-card { background: var(--soft); }
+:root[data-color-scheme="dark"] .app-shell .practice-date-button.is-past,
+:root[data-color-scheme="dark"] .app-shell .practice-block.is-past { opacity: .85; }
+:root[data-color-scheme="dark"] :is(.practice-block.rental,.practice-block.waitlist,.practice-block.series-reservation,.status-pill.payroll-status-pending,.notice.warning,.rental-preview-card.waitlisted,.practice-course-warning,.claim-similarity-warning) {
+  background: var(--amber-100); color: var(--amber-700);
+}
+:root[data-color-scheme="dark"] :is(.practice-block.practice,.practice-block.student-practice,.status-pill) { background: var(--green-100); color: var(--green-700); }
+:root[data-color-scheme="dark"] .status-pill.payroll-status-confirmed { background: #27372c; color: #b5d8bc; }
+:root[data-color-scheme="dark"] .status-pill.payroll-status-neutral { background: var(--soft); color: var(--muted); }
+:root[data-color-scheme="dark"] :is(.status-pill.payroll-status-disputed,.payroll-note,.nav-unread-badge,.inbox-unread-badge,.account-count) { background: var(--coral-100); color: var(--coral-600); }
+:root[data-color-scheme="dark"] dialog :is(.compact-button,.icon-button):not(.danger-button) { color: var(--sea-700); }
+:root[data-color-scheme="dark"] dialog .primary-button:not(:disabled) { background: var(--appearance-primary); color: var(--appearance-on-primary); }
+
+/* Apply reading sizes to the signed-in workspace and its dialogs, including newly rendered records. */
+body[data-reading-size="large"] :is(#app-shell, dialog, #notice) {
+  font-size: 1.1875rem;
+  overflow-wrap: anywhere;
+}
+body[data-reading-size="large"] :is(#app-shell, dialog) :is(
+  p, small, time, label, legend, output, summary, table, button, input, select, textarea,
+  .section-copy, .state, .hint, .item-date, .item-meta, .action-copy, .step-title, .status-pill,
+  .teacher-panel-count, .teacher-upcoming-date, .teacher-status-pill, .teacher-date-card span,
+  .practice-card-time, .practice-block-time, .practice-block-meta, .inbox-message-meta,
+  .main-meta, .main-state, .main-history-detail, .main-data-status, .main-data-status strong,
+  .payroll-breakdown, .payroll-admin-breakdown, .payroll-note, .payroll-admin-note,
+  .payroll-detail-row, .payroll-final-meta, .summary-item span, .appearance-status
+) { font-size: 1rem; }
+body[data-reading-size="large"] :is(#app-shell, dialog) :is(
+  h4, .item-course, .action-title, .account-menu strong, .teacher-date-card strong, .teacher-panel-heading strong,
+  .teacher-schedule-copy strong, .teacher-upcoming-copy strong, .practice-block-title,
+  .admin-home-action strong, .main-tasks strong, .task-overview strong, .main-history strong
+) { font-size: 1.1875rem; }
+body[data-reading-size="large"] :is(#app-shell, dialog) h3 { font-size: 1.375rem; }
+body[data-reading-size="large"] #app-shell .section-heading { font-size: 1.875rem; }
+body[data-reading-size="large"] #app-shell .money { font-size: 1.375rem; }
+body[data-reading-size="large"] #app-shell .summary-item strong { font-size: 1.5rem; }
+body[data-reading-size="large"] #app-shell .payroll-hero > strong { font-size: 2.625rem; }
+body[data-reading-size="large"] #app-shell :is(.teacher-schedule-copy, .teacher-upcoming-copy) strong { white-space: normal; }
+body[data-reading-size="large"] .appearance-dialog .appearance-colors label > span { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  body[data-reading-size="large"] #app-shell .payroll-hero > strong { font-size: 2.25rem; }
+  body[data-reading-size="large"] #app-shell :is(.mobile-tab-item, .admin-mobile-tabbar > button, .workspace-switcher button) {
+    font-size: .8125rem;
+    white-space: normal;
+  }
 }

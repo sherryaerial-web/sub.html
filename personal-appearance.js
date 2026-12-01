@@ -9,6 +9,38 @@
     {id:'stone',label:'石灰 × 霧白',primary:'#737675',secondary:'#e2e5e3',surface:'#fbfbf9',page:'#f0f1ee',nav:'#e6e7e3',ink:'#3e4140',muted:'#6e736f',line:'#d1d5d1',edge:'#a3aca6',strong:'#59635c'}
   ].map(Object.freeze));
   const fields = ['schemaVersion','mode','presetId','primary','secondary','revision','updatedAt'];
+  const roomDefaults = Object.freeze({A:'circle', B:'diamond', C:'triangle', D:'star'});
+  const roomSymbolOptions = Object.freeze([
+    {id:'none',label:'無符號',symbol:''}, {id:'circle',label:'圓形',symbol:'○'},
+    {id:'diamond',label:'菱形',symbol:'◇'}, {id:'triangle',label:'三角形',symbol:'△'},
+    {id:'star',label:'星形',symbol:'☆'}, {id:'square',label:'方形',symbol:'□'}, {id:'heart',label:'愛心',symbol:'♡'}
+  ].map(Object.freeze));
+  const roomIds = Object.keys(roomDefaults);
+  const deviceChoices = {readingSize:['standard','large'], colorScheme:['light','dark','system'], stamp:['none','hoop','hammock','silks']};
+  const validSymbol = id => roomSymbolOptions.some(option => option.id === id);
+  function roomSymbol(room, appearance) {
+    const match = typeof room === 'string' && /^([A-D])(?:\s*教室)?$/i.exec(room.trim());
+    if (!match || !appearance) return '';
+    const device = appearance.device || appearance;
+    const id = device.roomSymbols && device.roomSymbols[match[1].toUpperCase()];
+    return roomSymbolOptions.find(option => option.id === id)?.symbol || '';
+  }
+  function devicePreferences(raw = {}, legacySize = 'standard') {
+    const result = {readingSize:legacySize === 'large' ? 'large' : 'standard', colorScheme:'light', stamp:'none', roomSymbols:{...roomDefaults}};
+    for (const [key, options] of Object.entries(deviceChoices)) {
+      if (options.includes(raw?.[key])) result[key] = raw[key];
+    }
+    for (const room of roomIds) {
+      const id = raw?.roomSymbols?.[room];
+      if (validSymbol(id)) result.roomSymbols[room] = id;
+    }
+    return result;
+  }
+  const sameSymbols = (a,b) => roomIds.every(room => a.roomSymbols[room] === b.roomSymbols[room]);
+  function deviceChangeLabel(a,b) {
+    if (a.colorScheme !== b.colorScheme || a.stamp !== b.stamp || !sameSymbols(a,b)) return '裝置外觀設定';
+    return a.readingSize !== b.readingSize ? '閱讀字級' : '';
+  }
   const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
   const clone = value => value ? {...value} : null;
   function defaultPreference() {
@@ -40,13 +72,33 @@
   const contrast = (a,b) => (Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
   const foreground = (color,preferred) => contrast(preferred,color)>=4.5 ? preferred :
     contrast('#000000',color) >= contrast('#ffffff',color) ? '#000000' : '#ffffff';
-  function readable(color,backgrounds) {
+  function readable(color,backgrounds,toward='#000000') {
     let value=color;
-    for (let i=0;i<100 && backgrounds.some(bg => contrast(value,bg)<4.5);i++) value=mix(value,'#000000',.08);
+    for (let i=0;i<100 && backgrounds.some(bg => contrast(value,bg)<4.5);i++) value=mix(value,toward,.08);
     return value;
   }
-  function themeTokens(value) {
+  function themeTokens(value,scheme='light') {
     const p=validate(value) || defaultPreference(), base=palettes.find(b => b.id===p.presetId), original=base.id==='original';
+    const accents={
+      '--appearance-primary':p.primary,'--appearance-on-primary':foreground(p.primary,'#fffdf9'),
+      '--appearance-secondary':p.secondary,'--appearance-on-secondary':foreground(p.secondary,base.strong)
+    };
+    if (scheme === 'dark') {
+      const page=mix('#141416',base.primary,.07), surface=mix('#1f2022',base.primary,.10);
+      const nav=mix('#191a1c',base.primary,.12), soft=mix('#29292b',base.primary,.12);
+      const aqua100=mix('#242527',p.secondary,.13), aqua50=mix('#211f22',p.secondary,.07);
+      const backgrounds=[surface,page,nav,soft,aqua100,aqua50];
+      const textOnDark = color => readable(color,backgrounds,'#ffffff');
+      return {
+        '--ink':mix('#f7f5f2',base.secondary,.12),'--muted':textOnDark(mix('#c4bfc0',base.secondary,.14)),
+        '--subtle':textOnDark(mix('#aaa6a6',base.primary,.10)),'--line':mix('#47464a',base.primary,.16),
+        '--line-strong':mix('#777277',base.primary,.20),'--surface':surface,'--page':page,'--soft':soft,
+        '--sea-800':textOnDark(mix(p.primary,'#ffffff',.76)),'--sea-700':textOnDark(mix(p.primary,'#ffffff',.58)),
+        '--sea-600':textOnDark(mix(p.primary,'#ffffff',.48)),'--aqua-100':aqua100,'--aqua-50':aqua50,
+        ...accents,
+        '--appearance-nav':nav,'--appearance-edge':mix(p.primary,'#ffffff',.31)
+      };
+    }
     const {surface,page,nav}=base;
     const soft=original?'#f7f3ee':mix(base.secondary,'#ffffff',.82);
     const aqua100=p.mode==='preset'?p.secondary:mix(p.secondary,'#ffffff',.88);
@@ -63,8 +115,7 @@
       '--sea-700':readable(p.primary,backgrounds),
       '--sea-600':readable(original?'#8f7d74':p.primary,backgrounds),
       '--aqua-100':aqua100,'--aqua-50':aqua50,
-      '--appearance-primary':p.primary,'--appearance-on-primary':foreground(p.primary,'#fffdf9'),
-      '--appearance-secondary':p.secondary,'--appearance-on-secondary':foreground(p.secondary,base.strong),
+      ...accents,
       '--appearance-nav':nav,'--appearance-edge':base.edge
     };
   }
@@ -76,9 +127,24 @@
     let session={owner:'',token:'',verified:false,acting:false}, generation=0, readId=0;
     let preference=defaultPreference(), draft=null, isOpen=false, loading=false, saving=null;
     let knownRevision=false, edited=false, status='idle', message='', uncertain=null, reloadRequired=false;
+    let device=devicePreferences(), deviceDraft=device, deviceResult=null;
     const eligible = () => session.verified && !!session.owner && !!session.token;
     const editable = () => eligible() && !session.acting && isOpen && !saving && !uncertain;
     const cacheKey = () => 'sherry-personal-appearance-v1:' + encodeURIComponent(session.owner);
+    const deviceKey = () => 'sherry-personal-device-appearance-v1:' + encodeURIComponent(session.owner);
+    const legacyReadingKey = () => 'sherry-personal-reading-size-v1:' + encodeURIComponent(session.owner);
+    function readDevice() {
+      const raw = storage?.getItem(deviceKey());
+      let parsed;
+      try { parsed = JSON.parse(raw || 'null'); } catch (_) { /* Invalid settings use the defaults. */ }
+      const size=parsed?.readingSize;
+      const legacySize=deviceChoices.readingSize.includes(size) ? size : storage?.getItem(legacyReadingKey());
+      return devicePreferences(parsed,legacySize);
+    }
+    function resetDeviceDraft() {
+      deviceDraft=device;
+      deviceResult=null;
+    }
     function readCache() {
       try { return validate(JSON.parse(storage && storage.getItem(cacheKey()) || 'null')); } catch (_) { return null; }
     }
@@ -86,8 +152,22 @@
       try { if (storage) storage.setItem(cacheKey(),JSON.stringify(preference)); } catch (_) { /* A confirmed cloud save still succeeded. */ }
     }
     function snapshot() {
+      const deviceChanges=isOpen ? deviceChangeLabel(deviceDraft,device) : '';
+      const cloudSave=knownRevision && !loading && status!=='conflict' && (uncertain || edited);
+      const localSave=deviceChanges && !edited && !uncertain;
+      const feedback=deviceResult?.error ? '這台裝置無法儲存'+deviceResult.label+'，請檢查瀏覽器的儲存權限後再試。'
+        : deviceResult ? deviceResult.label+'已儲存在這台裝置。' : deviceChanges ? deviceChanges+'尚未儲存。' : '';
+      let displayStatus=status;
+      if (['idle','ready','dirty','saved'].includes(status)) {
+        if (deviceResult?.error) displayStatus='device-error';
+        else if (deviceChanges) displayStatus='dirty';
+        else if (deviceResult && !edited) displayStatus='saved';
+      }
+      const shown = isOpen ? deviceDraft : device;
       return {preference:clone(preference),draft:clone(draft),isOpen,busy:loading || !!saving,needsReconciliation:!!uncertain,
-        canSave:!!(eligible() && !session.acting && isOpen && !loading && !saving && knownRevision && status !== 'conflict' && (uncertain || edited)),status,message};
+        device:{...shown,roomSymbols:{...shown.roomSymbols}},readingSize:shown.readingSize,
+        canSave:!!(eligible() && !session.acting && isOpen && !saving && (cloudSave || localSave)),
+        status:displayStatus,message:[message,feedback].filter(Boolean).join(' ')};
     }
     function emit() { const state=snapshot();onChange(state);return snapshot(); }
     function setSession(value) {
@@ -99,15 +179,19 @@
       if (changed) {
         generation++;readId++;loading=false;saving=null;uncertain=null;reloadRequired=false;knownRevision=false;isOpen=false;draft=null;edited=false;
         preference=eligible() ? readCache() || defaultPreference() : defaultPreference();status='idle';message='';
+        device=devicePreferences();
+        try { if (eligible()) device=readDevice(); } catch (_) { /* Browser storage is optional. */ }
       } else if (actingChanged) {
         isOpen=false;draft=null;edited=false;
         status=saving?'saving':uncertain?'uncertain':knownRevision?'ready':'idle';
         message=saving || uncertain?'先前儲存結果仍待確認。':'';
       }
+      if (changed || actingChanged) resetDeviceDraft();
       return emit();
     }
-    async function load() {
+    async function load(discardColorDraft=false) {
       if (!eligible() || saving || uncertain) return snapshot();
+      if (discardColorDraft && isOpen) {draft=clone(preference);edited=false;}
       const epoch=generation, id=++readId, token=session.token, reload=status==='conflict' || reloadRequired, draftAtStart=draft;
       loading=true;knownRevision=false;status='loading';message='讀取配色中。';emit();
       try {
@@ -120,18 +204,22 @@
         status=edited?'dirty':'ready';message=edited?'尚未儲存。':'';
       } catch (error) {
         if (epoch!==generation || id!==readId) return snapshot();
-        status='error';message='配色尚未同步，暫時無法儲存。' + (error && error.message || '');
+        status='error';message='配色暫時無法同步。' + (error && error.message || '');
       }
       loading=false;return emit();
     }
     function open() {
       if (!eligible() || session.acting) return Promise.resolve(snapshot());
-      if (!isOpen) {isOpen=true;draft=clone(uncertain ? uncertain.draft : preference);edited=!!uncertain;emit();}
+      if (!isOpen) {
+        isOpen=true;draft=clone(uncertain ? uncertain.draft : preference);edited=!!uncertain;
+        try { device=readDevice(); } catch (_) { /* Keep the last confirmed device setting. */ }
+        resetDeviceDraft();emit();
+      }
       return load();
     }
     function changed() {
       edited=!sameContent(draft,preference);
-      if (!loading && status!=='conflict') {status=knownRevision?(edited?'dirty':'ready'):'error';message=knownRevision?(edited?'尚未儲存。':''):'配色尚未同步，暫時無法儲存。';}
+      if (!loading && status!=='conflict') {status=knownRevision?(edited?'dirty':'ready'):'error';message=knownRevision?(edited?'尚未儲存。':''):'配色暫時無法同步。';}
       return emit();
     }
     function setPreset(id) {
@@ -143,8 +231,21 @@
       if (!editable() || !['primary','secondary'].includes(name) || !hex(color)) return snapshot();
       draft={...draft,mode:'custom',[name]:color.toLowerCase()};return changed();
     }
+    function setDeviceChoice(key,value) {
+      if (!editable() || !deviceChoices[key].includes(value)) return snapshot();
+      deviceDraft={...deviceDraft,[key]:value};
+      deviceResult=null;
+      return emit();
+    }
+    function setRoomSymbol(room,id) {
+      if (!editable() || !roomIds.includes(room) || !validSymbol(id)) return snapshot();
+      deviceDraft={...deviceDraft,roomSymbols:{...deviceDraft.roomSymbols,[room]:id}};
+      deviceResult=null;
+      return emit();
+    }
     function cancel() {
       isOpen=false;draft=null;edited=false;
+      resetDeviceDraft();
       if (saving || uncertain) {status=saving?'saving':'uncertain';message='已結束預覽，先前儲存結果仍待確認。';}
       else if (!loading) {status=knownRevision?'ready':'idle';message='';}
       return emit();
@@ -152,6 +253,23 @@
     function save() {
       if (saving) return saving.promise;
       if (!snapshot().canSave) return Promise.resolve(snapshot());
+      const deviceLabel=deviceChangeLabel(deviceDraft,device);
+      if (deviceLabel) {
+        try {
+          // A second tab may have saved a different field since this dialog opened.
+          const next=readDevice();
+          for (const key of Object.keys(deviceChoices)) {
+            if (deviceDraft[key]!==device[key]) next[key]=deviceDraft[key];
+          }
+          for (const room of roomIds) {
+            if (deviceDraft.roomSymbols[room]!==device.roomSymbols[room]) next.roomSymbols[room]=deviceDraft.roomSymbols[room];
+          }
+          storage.setItem(deviceKey(),JSON.stringify(next));
+          device=deviceDraft=next;
+          deviceResult={label:deviceLabel,error:false};
+        } catch (_) { deviceResult={label:deviceLabel,error:true}; }
+      }
+      if (!edited && !uncertain) return Promise.resolve(emit());
       const epoch=generation, submitted=uncertain || {draft:clone(draft),params:{sessionToken:session.token,preference:JSON.stringify(draft),expectedRevision:draft.revision}};
       const slot={promise:null};saving=slot;readId++;loading=false;status='saving';message='儲存中。';emit();
       slot.promise=(async function() {
@@ -188,9 +306,11 @@
       })();
       return slot.promise;
     }
-    return {setSession,load,open,setPreset,setColor,reset:()=>setPreset('original'),cancel,save,snapshot};
+    return {setSession,load,open,setPreset,setColor,setReadingSize:value=>setDeviceChoice('readingSize',value),
+      setColorScheme:value=>setDeviceChoice('colorScheme',value),setStamp:value=>setDeviceChoice('stamp',value),setRoomSymbol,
+      reset:()=>setPreset('original'),cancel,save,snapshot};
   }
-  const api={palettes,defaultPreference,themeTokens,createController};
+  const api={palettes,defaultPreference,themeTokens,createController,roomSymbolOptions,roomSymbol};
   if (typeof module!=='undefined' && module.exports) module.exports=api;
   else root.SherryPersonalAppearance=api;
 })(typeof window!=='undefined'?window:globalThis);

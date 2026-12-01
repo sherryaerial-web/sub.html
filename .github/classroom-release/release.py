@@ -231,13 +231,21 @@ class Targets:
                 time.sleep(8)
 
 
+class UnexpectedDeployment(RuntimeError):
+    """An unrelated deployment was observed. Recovery must not overwrite it."""
+
+
 def verify_live(t,version,items,previous=None):
     # A successful update can still be followed by a read of the previous deployment.
     for attempt in range(12):
         seen = t.version()
         if seen == version:
             break
-        require(seen == previous and attempt < 11, 'GAS 正式版本不符')
+        observed = seen if type(seen) is int else '未知'
+        detail = f'GAS 正式版本不符（預期 {version}，第 {attempt + 1} 次讀到 {observed}）'
+        if previous is None or seen != previous:
+            raise UnexpectedDeployment(detail + '，請核對其他部署')
+        require(attempt < 11, detail)
         time.sleep(3)
     require(signatures(t.contents(version))==signatures(items),'GAS 正式模組不符')
     t.gas_health()
@@ -289,9 +297,12 @@ def execute(t,head,candidate,mode):
         t.set_ref(commit)
         require(t.head()==commit,'無法確認正式 main 更新')
         t.pages(web,new,build=bool(web))
-        verify_live(t,version,newfiles)
+        verify_live(t,version,newfiles,previous=entry_version if deployment_requested else None)
         require(signatures(t.contents())==new_sig,'GAS 編輯器與正式版本不符')
         print('正式發布已核對：',commit,'GAS',version)
+    except UnexpectedDeployment:
+        # A later stale read must not authorize a rollback over another deployment.
+        raise
     except Exception:
         # Recover only states produced by this exact run. Re-read after uncertain writes.
         remote=t.head()

@@ -3846,7 +3846,9 @@
       byId("teacher-home-pending").textContent = teacherHomeDashboard.pendingCount ? `${teacherHomeDashboard.pendingCount} 件申請進度` : "";
       byId("teacher-home-upcoming").innerHTML = upcoming.length ? upcoming.map((item) => {
         const parts = getTeacherHomeDateParts(item.date);
-        return `<button class="teacher-upcoming-row" type="button" data-view="${escapeHtml(getTeacherHomeViewId(item.targetView))}"><span class="teacher-upcoming-date">${item.groupedPrize ? `${item.count} 件` : escapeHtml(parts.short)}</span><span class="teacher-upcoming-copy"><strong>${escapeHtml(item.title)}</strong>${item.groupedPrize ? "" : `<small>${escapeHtml([item.time, item.meta].filter(Boolean).join(" · "))}</small>`}</span><i data-lucide="chevron-right"></i></button>`;
+        const practiceTarget = item.targetView === "practice" && item.id
+          ? ` data-home-practice-id="${escapeHtml(item.id)}" data-home-practice-date="${escapeHtml(item.date)}"` : "";
+        return `<button class="teacher-upcoming-row" type="button" data-view="${escapeHtml(getTeacherHomeViewId(item.targetView))}"${practiceTarget}><span class="teacher-upcoming-date">${item.groupedPrize ? `${item.count} 件` : escapeHtml(parts.short)}</span><span class="teacher-upcoming-copy"><strong>${escapeHtml(item.title)}</strong>${item.groupedPrize ? "" : `<small>${escapeHtml([item.time, item.meta].filter(Boolean).join(" · "))}</small>`}</span><i data-lucide="chevron-right"></i></button>`;
       }).join("") : '<div class="teacher-home-empty compact"><i data-lucide="circle-check-big"></i><strong>目前沒有近期事項</strong></div>';
       const dates = getTeacherHomeDates();
       teacherHomeSelectedDate = dates.includes(teacherHomeSelectedDate) ? teacherHomeSelectedDate :
@@ -11687,7 +11689,17 @@ https://sherryaerial-web.github.io/sub.html/
     });
     byId("teacher-home-upcoming").addEventListener("click", (event) => {
       const button = event.target.closest ? event.target.closest("[data-view]") : null;
-      if (button) switchView(button.dataset.view);
+      if (!button) return;
+      const { view, homePracticeId, homePracticeDate } = button.dataset;
+      if (view === "view-practice" && homePracticeId && homePracticeDate) {
+        const booking = teacherHomeDashboard?.scheduleByDate?.[homePracticeDate]?.find(item =>
+          item.kind === "practice" && item.id === homePracticeId && item.date === homePracticeDate);
+        if (booking && ["A", "B", "C", "D"].includes(booking.room) && booking.date >= getTaipeiToday()) {
+          practiceState.date = booking.date;
+          practiceState.room = booking.room;
+        }
+      }
+      switchView(view);
     });
     byId("teacher-home-full-schedule").addEventListener("click", () => {
       teacherHomeExpanded = teacherHomeWeekVisible || !teacherHomeExpanded;

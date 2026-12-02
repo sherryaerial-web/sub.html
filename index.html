@@ -623,7 +623,7 @@
     .claim-date-heading:focus-visible { outline: 2px solid var(--sea-500); outline-offset: 4px; }
     .claim-date-heading h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; line-height: 1.4; }
     .claim-date-heading-side { display: flex; align-items: center; gap: 8px; }
-    .claim-date-count { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .claim-date-count { color: var(--muted); font-size: 12px; font-weight: 700; text-align: right; white-space: pre-line; }
     .claim-date-chevron { width: 16px; height: 16px; transition: transform 0.18s ease; }
     .claim-date-heading[aria-expanded="true"] .claim-date-chevron { transform: rotate(180deg); }
     .claim-date-content { margin-top: 10px; }
@@ -7438,6 +7438,13 @@
       }, new Map());
     }
 
+    function formatOrdinaryClaimDateCount(items) {
+      const total = `${items.length} 堂待領`;
+      if (!items.length || items.some((item) => typeof item?.["可沿用原課程"] !== "boolean")) return total;
+      const reusable = items.filter((item) => item["可沿用原課程"]).length;
+      return `${total}\n${reusable} 堂可沿用原課`;
+    }
+
     function buildSpecialCourseDisplayItems(slots) {
       return (slots || []).map((slot) => ({
         "代課編號": String(slot.substituteId || ""),
@@ -7514,7 +7521,7 @@
               aria-controls="${escapeHtml(contentId)}">
               <h3><i data-lucide="calendar-days"></i>${escapeHtml(formatDateWithWeekday(date))}</h3>
               <span class="claim-date-heading-side">
-                <span class="claim-date-count">${items.length} ${claimMode === "special" ? "堂可選" : "堂待領"}</span>
+                <span class="claim-date-count">${claimMode === "special" ? `${items.length} 堂可選` : formatOrdinaryClaimDateCount(items)}</span>
                 <i class="claim-date-chevron" data-lucide="chevron-down"></i>
               </span>
             </button>
@@ -7681,11 +7688,12 @@
       });
 
       const occupiedIds = new Set();
+      const pendingById = new Map(pendingLeaves.map((item) => [item["代課編號"], item]));
       checkboxes.filter((checkbox) => checkbox.checked).forEach((checkbox) => {
         if (occupiedIds.has(checkbox.dataset.substituteId)) return;
         const card = checkbox.closest(".claim-card");
         if (card?.querySelector('input[type="radio"]:checked')?.value !== "existing") return;
-        const target = pendingLeaves.find((item) => item["代課編號"] === checkbox.dataset.substituteId);
+        const target = pendingById.get(checkbox.dataset.substituteId);
         if (!target) return;
         try {
           const preview = buildOrdinaryDelayPreview(
@@ -7720,10 +7728,11 @@
         }
       });
       document.querySelectorAll(".claim-date-group").forEach((group) => {
-        const count = [...group.querySelectorAll(".claim-checkbox")]
-          .filter((checkbox) => !checkbox.disabled).length;
+        const items = [...group.querySelectorAll(".claim-checkbox")]
+          .filter((checkbox) => !checkbox.disabled)
+          .map((checkbox) => pendingById.get(checkbox.dataset.substituteId));
         const label = group.querySelector(".claim-date-count");
-        if (label) label.textContent = `${count} 堂待領`;
+        if (label) label.textContent = formatOrdinaryClaimDateCount(items);
       });
       syncOrdinaryClaimSubmitState();
     }

@@ -2245,6 +2245,17 @@
         <button id="login-submit" class="primary-button" type="submit"><i data-lucide="log-in"></i>登入</button>
         <p class="login-footnote">僅供教室老師與管理人員使用</p>
       </form>
+      <form id="admin-verification-form" class="login-form-body" hidden>
+        <h2 class="login-title">管理登入驗證</h2>
+        <p class="login-copy">請輸入寄到本人登記信箱的 6 位數驗證碼，5 分鐘內有效。</p>
+        <div class="field">
+          <label for="admin-verification-code">驗證碼</label>
+          <input id="admin-verification-code" class="text-input" type="text" inputmode="numeric"
+            autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+        </div>
+        <button id="admin-verification-submit" class="primary-button" type="submit">驗證並登入</button>
+        <button id="admin-verification-back" class="secondary-button" type="button">回到登入／重新申請</button>
+      </form>
     </div>
   </section>
 
@@ -2877,6 +2888,7 @@
     const SPECIAL_COURSE_MAX_ADVANCE_MINUTES = 60;
     const PRACTICE_DAY_CACHE_MS = 30000;
     const LAST_TEACHER_KEY = "sherry-substitute-last-teacher";
+    let loginGeneration = 0;
     const AUTH_SESSION_KEY = "sherry-substitute-auth-session";
 
     const authState = { sessionToken: "", teacherName: "", actingTeacherName: "", role: "", managementCapabilities: [] };
@@ -5684,6 +5696,8 @@
     }
 
     function clearSession() {
+      loginGeneration++;
+      resetAdminVerification();
       window.classroomPersonalUi?.close();
       window.ClassroomCourseTools?.resetTeacher();
       clearRaffleWorkspace();
@@ -5785,7 +5799,9 @@
     async function initialize() {
       refreshIcons();
       const savedSession = readSavedSession();
-      if (savedSession) {
+      const generation = loginGeneration;
+      const savedManagement = savedSession && (savedSession.role === "管理員" || savedSession.managementCapabilities?.length);
+      if (savedSession && !savedManagement) {
         applySession(savedSession, savedSession.sessionToken, false);
         showLoggedInApp();
       }
@@ -5804,17 +5820,60 @@
 
       if (!savedSession) return;
       try {
-        const currentSession = await callPostApi("getSession");
+        const currentSession = await callPostApi("getSession", { sessionToken:savedSession.sessionToken });
+        if (loginGeneration !== generation) return;
         applySession(currentSession, savedSession.sessionToken);
         saveSession();
-        showLoggedInApp({ preserveView: true });
+        showLoggedInApp({ preserveView: !savedManagement });
       } catch (error) {
+        if (loginGeneration !== generation) return;
         if (isInvalidSessionError(error)) {
           clearSession();
           setNotice("登入已逾期，請重新登入。", "error");
           return;
         }
         setNotice("目前連線不穩定，已保留登入狀態；請稍後重新整理。", "error");
+      }
+    }
+
+    let adminLoginChallenge = null;
+
+    function resetAdminVerification() {
+      adminLoginChallenge = null;
+      byId("admin-verification-code").value = "";
+      byId("admin-verification-form").hidden = true;
+      byId("login-form").hidden = false;
+    }
+
+    function finishLogin(session) {
+      if (!session || !session.sessionToken) throw new Error("登入狀態無效，請重新登入。");
+      resetAdminVerification();
+      applySession(session, session.sessionToken);
+      rememberTeacher(session.teacherName);
+      saveSession();
+      byId("login-pin").value = "";
+      showLoggedInApp();
+    }
+
+    async function verifyAdminLogin(event) {
+      event.preventDefault();
+      const pending = adminLoginChallenge;
+      if (!pending) return;
+      const code = byId("admin-verification-code").value.trim();
+      if (!/^\d{6}$/.test(code)) return setNotice("請輸入 6 位數驗證碼。", "error");
+      const button = byId("admin-verification-submit");
+      clearNotice();
+      setButtonBusy(button, true, "驗證中...");
+      byId("admin-verification-back").disabled = true;
+      try {
+        const session = await callPostApi("verifyAdminLogin", { ...pending, code });
+        if (pending === adminLoginChallenge) finishLogin(session);
+      } catch (error) {
+        byId("admin-verification-code").focus();
+        setNotice(error.message, "error");
+      } finally {
+        byId("admin-verification-back").disabled = false;
+        setButtonBusy(button, false, "");
       }
     }
 
@@ -5826,15 +5885,20 @@
       if (!/^\d{4}$/.test(pin)) return setNotice("身分證末碼請輸入 4 位數字。", "error");
 
       const button = byId("login-submit");
+      loginGeneration++;
       clearNotice();
       setButtonBusy(button, true, "登入中...");
       try {
         const session = await callPostApi("login", { teacherName, pin });
-        applySession(session, session.sessionToken);
-        rememberTeacher(session.teacherName);
-        saveSession();
-        byId("login-pin").value = "";
-        showLoggedInApp();
+        if (session && session.requiresSecondFactor && session.challenge) {
+          adminLoginChallenge = {teacherName, challenge:session.challenge};
+          byId("login-pin").value = "";
+          byId("login-form").hidden = true;
+          byId("admin-verification-form").hidden = false;
+          byId("admin-verification-code").focus();
+          return;
+        }
+        finishLogin(session);
       } catch (error) {
         setNotice(error.message, "error");
       } finally {
@@ -10677,6 +10741,7 @@
       byId("admin-tab-content").querySelectorAll("[data-payroll-teacher]").forEach(card => {
         const adjusted = card.dataset.payrollAdjusted === "true", disputed = card.dataset.payrollDisputed === "true";
         const matches = payrollRosterFilter === "all" || (payrollRosterFilter === "adjusted" && adjusted)
+          || (payrollRosterFilter === "pending" && card.dataset.payrollStatus === "待確認")
           || (payrollRosterFilter === "disputed" && disputed) || (payrollRosterFilter === "attention" && (adjusted || disputed));
         card.hidden = !matches || !normalize(card.dataset.payrollTeacher).includes(query);
         if (!card.hidden) count++;
@@ -10748,7 +10813,7 @@
         const marked = Boolean(bookmark && item.teacherName === bookmark);
         const markButton = owner && !issue ? payrollBookmarkButton(item.teacherName, marked) : "";
         const actions = canAdjust ? `<button class="compact-button" type="button" data-admin-action="adjust-payroll" data-teacher-name="${escapeHtml(item.teacherName)}" data-version="${escapeHtml(item.version)}" data-adjustment="${escapeHtml(item.adminAdjustment)}" data-status="${escapeHtml(item.status)}"><i data-lucide="calculator"></i>調整薪資</button>` : "";
-        return `<article class="list-item payroll-admin-card" data-payroll-teacher="${escapeHtml(item.teacherName)}" data-payroll-adjusted="${adjusted}" data-payroll-disputed="${disputed}" data-payroll-bookmarked="${marked}" tabindex="-1"><div class="payroll-admin-head"><div><div class="item-course">${escapeHtml(item.teacherName)}</div>${visible ? `<div class="payroll-admin-breakdown"><span>鐘點費 ${formatMoney(item.subtotal)}</span><span>獎金 ${formatMoney(item.bonusAmount)}</span><span>固定加扣 ${formatMoney(item.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(item.adminAdjustment)}</span></div>` : ""}</div><strong class="money">${amount(item.totalSalary)}</strong><span class="status-pill ${payrollStatusClass(item.status)}">${escapeHtml(item.status)}</span></div>${visible && item.adjustmentReason ? `<div class="payroll-admin-note">調整原因：${escapeHtml(item.adjustmentReason)}</div>` : ""}${item.status === "管理員已確認" ? `<div class="payroll-final-meta">由 ${escapeHtml(item.adminConfirmedBy || "管理員")} 於 ${escapeHtml(item.adminConfirmedAt || "已確認")} 完成確認</div>` : ""}<details class="payroll-detail"><summary>查看課程明細（${teacherLines.length}）</summary><div class="payroll-detail-list">${details}</div></details>${actions || markButton ? `<div class="admin-item-actions payroll-admin-actions">${markButton}${actions}</div>` : ""}</article>`;
+        return `<article class="list-item payroll-admin-card" data-payroll-teacher="${escapeHtml(item.teacherName)}" data-payroll-status="${escapeHtml(item.status)}" data-payroll-adjusted="${adjusted}" data-payroll-disputed="${disputed}" data-payroll-bookmarked="${marked}" tabindex="-1"><div class="payroll-admin-head"><div><div class="item-course">${escapeHtml(item.teacherName)}</div>${visible ? `<div class="payroll-admin-breakdown"><span>鐘點費 ${formatMoney(item.subtotal)}</span><span>獎金 ${formatMoney(item.bonusAmount)}</span><span>固定加扣 ${formatMoney(item.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(item.adminAdjustment)}</span></div>` : ""}</div><strong class="money">${amount(item.totalSalary)}</strong><span class="status-pill ${payrollStatusClass(item.status)}">${escapeHtml(item.status)}</span></div>${visible && item.adjustmentReason ? `<div class="payroll-admin-note">調整原因：${escapeHtml(item.adjustmentReason)}</div>` : ""}${item.status === "管理員已確認" ? `<div class="payroll-final-meta">由 ${escapeHtml(item.adminConfirmedBy || "管理員")} 於 ${escapeHtml(item.adminConfirmedAt || "已確認")} 完成確認</div>` : ""}<details class="payroll-detail"><summary>查看課程明細（${teacherLines.length}）</summary><div class="payroll-detail-list">${details}</div></details>${actions || markButton ? `<div class="admin-item-actions payroll-admin-actions">${markButton}${actions}</div>` : ""}</article>`;
       }).join("") || '<div class="state">此月份尚無薪資草稿</div>';
       const disputes = (data.disputes || []).map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}｜${escapeHtml(item.status)}</div>${visible ? `<div class="item-meta">${escapeHtml(item.message)}</div>` : ""}${visible && item.reply ? `<div class="item-meta">回覆：${escapeHtml(item.reply)}</div>` : ""}${visible && !issue && item.status === "待處理" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="resolve-payroll-dispute" data-dispute-id="${escapeHtml(item.id)}"><i data-lucide="message-square-reply"></i>回覆異議</button></div>` : ""}</div></article>`).join("") || '<div class="state">目前沒有薪資異議</div>';
       const confirmedCount = (data.metrics.teacherConfirmed || 0) + (data.metrics.finalized || 0);
@@ -10758,7 +10823,8 @@
         </label>
         <label class="payroll-roster-field" for="payroll-roster-filter">名單篩選
           <select id="payroll-roster-filter" class="text-input">
-            <option value="all">全部老師</option><option value="attention">有加扣或有待處理異議</option>
+            <option value="all">全部老師</option><option value="pending">待確認老師</option>
+            <option value="attention">有加扣或有待處理異議</option>
             <option value="adjusted">有加扣款</option><option value="disputed">有待處理異議</option>
           </select>
         </label>
@@ -11570,6 +11636,12 @@ https://sherryaerial-web.github.io/sub.html/
     }
 
     byId("login-form").addEventListener("submit", login);
+    byId("admin-verification-form").addEventListener("submit", verifyAdminLogin);
+    byId("admin-verification-back").addEventListener("click", () => {
+      resetAdminVerification();
+      clearNotice();
+      byId("login-pin").focus();
+    });
     if (personalAppearance) {
       const roomOptions = window.SherryPersonalAppearance.roomSymbolOptions.map(option =>
         `<option value="${escapeHtml(option.id)}">${escapeHtml([option.symbol, option.label].filter(Boolean).join(" "))}</option>`

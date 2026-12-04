@@ -35,7 +35,7 @@
     #vvip-lookup-turnstile { grid-column:1/-1; min-height:65px; }
     #vvip-submit-turnstile { min-height:65px; margin-top:14px; }
     label { display:block; color:var(--muted); font-size:12px; font-weight:700; }
-    input[type="text"],input[type="search"] { width:100%; min-height:44px; margin-top:5px; padding:9px 11px; border:1px solid #bfb4aa; border-radius:6px; background:#fffdf9; color:var(--ink); outline:none; }
+    input[type="text"],input[type="email"],input[type="search"] { width:100%; min-height:44px; margin-top:5px; padding:9px 11px; border:1px solid #bfb4aa; border-radius:6px; background:#fffdf9; color:var(--ink); outline:none; }
     input:focus { border-color:#ad8175; box-shadow:0 0 0 3px rgba(173,129,117,.18); }
     .button { display:inline-flex; min-height:44px; align-items:center; justify-content:center; gap:7px; padding:9px 15px; border:1px solid var(--sea); border-radius:6px; background:var(--sea); color:#fff; font-weight:700; }
     .button:hover:not(:disabled) { background:var(--sea-dark); }
@@ -89,7 +89,7 @@
     .button { background:#786c64; border-color:#786c64; }
     .button:hover:not(:disabled) { background:#665851; }
     .button.secondary { border-color:#bfb4aa; color:#665851; }
-    input[type="text"],input[type="search"] { border-color:#bfb4aa; }
+    input[type="text"],input[type="email"],input[type="search"] { border-color:#bfb4aa; }
     .counter { border-color:#cdbbb4; background:#eee0dc; color:#665851; }
     .course-item { padding:13px 4px; }
     .course-time,.vvip-section-title,.vvip-special-date,.vvip-date-toggle { color:#805e55; }
@@ -101,13 +101,18 @@
 <body>
   <main class="page">
     <header class="brand"><div><h1>Sherry Aerial Studio</h1><p>VVIP 選課服務</p></div></header>
-    <section class="headline"><span class="eyebrow">VVIP Priority Selection</span><h2>VVIP 優先選課意願登記</h2><p class="lead">請選擇您的 OB 名稱查看本期課程並累積登記，最多三堂。</p></section>
+    <section class="headline"><span class="eyebrow">VVIP Priority Selection</span><h2>VVIP 優先選課意願登記</h2><p class="lead">請使用在教室登記的 Email 收取驗證碼，即可查看本期課程與個人選課紀錄，最多登記三堂。</p></section>
 
     <section class="panel">
       <form id="vvip-member-form" class="member-form">
-        <label for="vvip-member">OB 名稱<input id="vvip-member" type="text" list="vvip-member-options" autocomplete="off" placeholder="搜尋或選擇您的 OB 名稱" required><datalist id="vvip-member-options"></datalist></label>
-        <button id="vvip-lookup" class="button" type="submit">查看課程</button>
+        <label for="vvip-email">登記的 Email<input id="vvip-email" type="email" autocomplete="email" maxlength="254" required></label>
+        <label id="vvip-code-label" for="vvip-code" hidden>六位數驗證碼<input id="vvip-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
+        <button id="vvip-lookup" class="button" type="submit">寄送驗證碼</button>
         <div id="vvip-lookup-turnstile" aria-label="人機驗證"></div>
+        <div class="summary-actions">
+          <button id="vvip-resend" class="button secondary" type="button" hidden>重寄驗證碼</button>
+          <button id="vvip-change" class="button secondary" type="button" hidden>重新驗證或切換 Email</button>
+        </div>
       </form>
       <p class="helper">選錯課程請直接聯絡教室，由管理員協助取消。</p>
     </section>
@@ -121,12 +126,12 @@
   </main>
   <script>
     const VVIP_ROUTES = {
-      getVvipMembers: { method: "GET", path: "/api/vvip/members", protected: false },
+      requestVvipCode: { method: "POST", path: "/api/vvip/code", protected: true },
       getVvipSelection: { method: "POST", path: "/api/vvip/selection", protected: true },
       submitVvipSelection: { method: "POST", path: "/api/vvip/submit", protected: true },
     };
     const LIMIT = 3;
-    const state = { members: [], memberId: "", data: null, selectedCalendarIds: new Set(), existingCalendarIds: new Set() };
+    const state = { email: "", sessionToken: "", data: null, selectedCalendarIds: new Set(), existingCalendarIds: new Set() };
     const expandedVvipDates = new Set();
     const byId = (id) => document.getElementById(id);
     let lookupTurnstileWidgetId = null;
@@ -231,37 +236,56 @@
     }
     function renderWorkspace() { byId("vvip-workspace").hidden = false; byId("vvip-course-search").value = ""; renderCounter(); renderCourses(); renderSummary(); }
 
-    async function loadVvipMembers() {
-      const button = byId("vvip-lookup"); setBusy(button, true, "載入名單...");
-      try {
-        state.members = await callVvipApi("getVvipMembers");
-        byId("vvip-member-options").innerHTML = state.members.map((member) => `<option value="${escapeHtml(member.name)}"></option>`).join("");
-        if (!state.members.length) showNotice("目前尚無可用的 VVIP 名單，請聯絡教室。", "error");
-      } catch (error) {
-        showNotice(error.message || "暫時無法載入 VVIP 名單。", "error");
-      } finally { setBusy(button, false, ""); }
-    }
-
-    async function lookupVvip(event) {
+    async function lookupVvip(event, resend = false) {
       event.preventDefault();
-      const memberName = byId("vvip-member").value.trim();
-      const member = state.members.find((item) => item.name === memberName);
-      if (!member) return showNotice("請從名單選擇您的 OB 名稱。", "error");
-      const button = byId("vvip-lookup"); setBusy(button, true, "載入中..."); clearNotice();
+      const button = byId("vvip-lookup");
+      if (button.disabled) return;
+      const input = byId("vvip-email");
+      const email = state.email || input.value.trim();
+      const requesting = !state.email || resend;
+      input.readOnly = true;
+      byId("vvip-resend").disabled = true;
+      button.disabled = true;
+      clearNotice();
       try {
         const token = getVvipTurnstileToken("lookup");
-        const data = await callVvipApi("getVvipSelection", { vvipId: member.id }, token);
-        state.memberId = member.id; state.data = data; state.selectedCalendarIds = new Set(); state.existingCalendarIds = new Set((data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
+        if (requesting) {
+          await callVvipApi("requestVvipCode", { email }, token);
+          state.email = email;
+          byId("vvip-code-label").hidden = false;
+          byId("vvip-code").required = true;
+          byId("vvip-resend").hidden = false;
+          byId("vvip-change").hidden = false;
+          button.textContent = "驗證並查看課程";
+          showNotice("若此 Email 已登記，您會收到六位數驗證碼，10 分鐘內有效。若未收到，請檢查垃圾郵件或聯絡教室。");
+          byId("vvip-code").focus();
+          return;
+        }
+        const credentials = state.sessionToken ? { sessionToken: state.sessionToken } : { email, code: byId("vvip-code").value.trim() };
+        const data = await callVvipApi("getVvipSelection", credentials, token);
+        state.sessionToken = data.sessionToken;
+        byId("vvip-code").value = "";
+        byId("vvip-code").required = false;
+        byId("vvip-code-label").hidden = true;
+        byId("vvip-resend").hidden = true;
+        button.textContent = "重新載入課程";
+        state.data = data;
+        state.selectedCalendarIds = new Set();
+        state.existingCalendarIds = new Set((data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
         expandedVvipDates.clear();
         renderWorkspace();
         showNotice(`已載入 ${data.month} 課程。目前已累積 ${data.count} 堂。`, "success");
       } catch (error) {
-        byId("vvip-workspace").hidden = true;
         const message = /尚未開放|截止/.test(error.message || "")
           ? "本期選課尚未開放或已截止。"
           : (error.message || "暫時無法載入，請稍後重試。");
         showNotice(message, "error");
-      } finally { resetVvipTurnstile("lookup"); setBusy(button, false, ""); }
+      } finally {
+        input.readOnly = !!state.email;
+        button.disabled = false;
+        byId("vvip-resend").disabled = false;
+        resetVvipTurnstile("lookup");
+      }
     }
 
     function changeSelection(event) {
@@ -277,7 +301,7 @@
       const button = byId("vvip-submit"); setBusy(button, true, "送出中..."); clearNotice();
       try {
         const token = getVvipTurnstileToken("submit");
-        const data = await callVvipApi("submitVvipSelection", { vvipId: state.memberId, calendarIds: ids }, token);
+        const data = await callVvipApi("submitVvipSelection", { sessionToken: state.sessionToken, calendarIds: ids }, token);
         const verifiedIds = new Set((data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
         if (!ids.every((id) => verifiedIds.has(id))) {
           throw new Error("系統尚未確認全部課程，請保留畫面並再試一次。");
@@ -298,7 +322,8 @@
     byId("vvip-course-area").addEventListener("change", changeSelection);
     byId("vvip-submit").addEventListener("click", submitVvipSelection);
     byId("vvip-retry").addEventListener("click", () => byId("vvip-member-form").requestSubmit());
-    loadVvipMembers();
+    byId("vvip-resend").addEventListener("click", (event) => lookupVvip(event, true));
+    byId("vvip-change").addEventListener("click", () => location.reload());
   </script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSherryVvipTurnstileLoad&amp;render=explicit" async defer></script>
 </body>

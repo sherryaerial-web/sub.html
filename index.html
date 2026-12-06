@@ -2915,6 +2915,9 @@
     let selectedLeaveDates = new Set();
     let selectedLeaveCourses = new Set();
     let adminDashboard = null;
+    let monthlyDiscountDashboard = null;
+    let monthlyDiscountIssue = "";
+    let monthlyDiscountRequest = 0;
     const mainAssuranceState = { writes: Object.create(null), calendarId: "", history: null, historyLoading: false, historyRequest: 0, refreshError: "",
       queryAccount: null, preferences: null, pages: Object.create(null), positions: Object.create(null), restoreTab: "",
       openDetails: new Set(), listRenderers: Object.create(null), lazyRenderers: Object.create(null), backupRequest: null,
@@ -5084,6 +5087,8 @@
         resetTeacherHome();
         getMainQueryPreferences();
         adminDashboard = null;
+        monthlyDiscountDashboard = null;
+        monthlyDiscountIssue = "";
         mainAssuranceState.practiceRequest++;
         mainAssuranceState.payrollRequest++;
       }
@@ -5732,6 +5737,8 @@
       selectedLeaveCourses = new Set();
       rentalState = { catalog: null, catalogFetchedAt: 0, preview: null, previewSignature: "", loading: false };
       adminDashboard = null;
+      monthlyDiscountDashboard = null;
+      monthlyDiscountIssue = "";
       mainAssuranceState.writes = Object.create(null);
       mainAssuranceState.calendarId = "";
       mainAssuranceState.history = null;
@@ -9197,6 +9204,9 @@
       if (activeAdminTab === "notifications") return fetchNotificationAdminDashboard(rethrow);
       if (activeAdminTab === "practice") return fetchPracticeAdminDashboard(rethrow, false);
       if (activeAdminTab === "invoices") return fetchInvoiceAdminDashboard(rethrow);
+      if (activeAdminTab === "monthlyDiscount" && (adminDashboard || monthlyDiscountDashboard)) {
+        return fetchMonthlyDiscountAdminDashboard(rethrow);
+      }
       const content = byId("admin-tab-content");
       const account = authState.teacherName, token = authState.sessionToken;
       const request = ++mainAssuranceState.adminRequest;
@@ -9236,6 +9246,28 @@
             if (button) button.disabled = false;
           });
         }
+      }
+    }
+
+    async function fetchMonthlyDiscountAdminDashboard(rethrow = false) {
+      const token = authState.sessionToken;
+      if (!token) return;
+      const request = ++monthlyDiscountRequest;
+      const isCurrent = () => request === monthlyDiscountRequest && token === authState.sessionToken;
+      const content = byId("admin-tab-content");
+      const refreshOwner = beginReadRefresh(content, Boolean(getMonthlyDiscountSnapshot()), '<div class="state">讀取優惠課推薦中...</div>');
+      try {
+        const dashboard = await callApi("getMonthlyDiscountDashboard");
+        if (!isCurrent()) return;
+        monthlyDiscountDashboard = dashboard;
+        monthlyDiscountIssue = "";
+      } catch (error) {
+        if (!isCurrent()) return;
+        monthlyDiscountIssue = "讀取優惠課推薦失敗。" + formatMonthlyDiscountError(error);
+        if (rethrow) throw error;
+      } finally {
+        endReadRefresh(content, refreshOwner);
+        if (isCurrent() && activeViewId === "view-admin" && activeAdminTab === "monthlyDiscount") renderAdminDashboard();
       }
     }
 
@@ -9462,7 +9494,7 @@
       const course = adminDashboard || {};
       if (authState.managementCapabilities.includes("course_admin")) {
         [
-          ["優惠課待確認", Number(course.monthlyDiscount && course.monthlyDiscount.pendingCount) || 0, "monthlyDiscount"],
+          ["優惠課待確認", Number(getMonthlyDiscountSnapshot()?.pendingCount) || 0, "monthlyDiscount"],
           ["調課待確認", (course.courseAdjustments || []).length, "courseAdjustments"],
           ["待處理 OB", (course.obWork || []).length, "obWork"],
           ["待處理異動", (course.changeRequests || []).length, "changeRequests"],
@@ -9502,7 +9534,7 @@
           add({ key: `practice:${item.participantId}`, targetId: item.participantId, tab: "practice", label: item.appName || "學生自主練習",
             date: item.date || "", time: item.startTime || "", urgency: "待處理" });
         });
-        const discountCount = Number(course.monthlyDiscount && course.monthlyDiscount.pendingCount);
+        const discountCount = Number(getMonthlyDiscountSnapshot()?.pendingCount);
         if (Number.isSafeInteger(discountCount) && discountCount > 0) add({ key: "summary:monthlyDiscount", tab: "monthlyDiscount", summaryOnly: true, summaryCount: discountCount });
         const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
         const today = monthlyOperationDate(monthly && monthly.now) || getTaipeiToday().replaceAll("/", "-");
@@ -9551,7 +9583,8 @@
           return;
         }
         if (badge.dataset.adminCount === "monthlyDiscount") {
-          badge.textContent = String(Number(data.monthlyDiscount && data.monthlyDiscount.pendingCount) || 0);
+          const discount = getMonthlyDiscountSnapshot();
+          badge.textContent = !monthlyDiscountIssue && discount ? String(Number(discount.pendingCount) || 0) : "—";
           return;
         }
         const items = data[badge.dataset.adminCount];
@@ -9575,16 +9608,28 @@
       return text || "下個月";
     }
 
+    function getMonthlyDiscountSnapshot() {
+      return monthlyDiscountDashboard || adminDashboard?.monthlyDiscount;
+    }
+
+    function formatMonthlyDiscountError(error) {
+      if (isInvalidSessionError(error) || isInvalidSessionError(error?.cause)) return "請重新登入後再查看。";
+      return error?.message || "請按右上角「更新資料」再查看。";
+    }
+
     function renderMonthlyDiscountAdminTab() {
       const content = byId("admin-tab-content");
-      const monthlyDiscount = (adminDashboard && adminDashboard.monthlyDiscount) || {};
+      const snapshot = getMonthlyDiscountSnapshot();
+      const monthlyDiscount = snapshot || {};
+      const canWrite = snapshot && !monthlyDiscountIssue;
+      const emptyMessage = snapshot ? "目前尚未產生下月優惠課推薦" : "尚未讀取下月優惠課推薦";
       const weekdayLabels = ["日", "一", "二", "三", "四", "五", "六"];
       const discountRows = (monthlyDiscount.recommendations || []).map((item) => `
         <article class="list-item single-column">
           <div>
             <div class="item-course">週${escapeHtml(weekdayLabels[Number(item.weekday)] || "—")} ${escapeHtml(item.time)}${item.room ? `｜${escapeHtml(item.room)} 教室` : ""}｜${escapeHtml(item.teacherName)} ${escapeHtml(item.courseName)}</div>
             <div class="item-meta">${escapeHtml(item.reason || "依近期開課紀錄排序")}</div>
-            ${monthlyDiscount.status === "待確認" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="replace-monthly-discount" data-item-id="${escapeHtml(item.itemId)}" ${(monthlyDiscount.alternates || []).length ? "" : "disabled"}><i data-lucide="refresh-cw"></i>換一堂</button></div>` : ""}
+            ${monthlyDiscount.status === "待確認" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="replace-monthly-discount" data-item-id="${escapeHtml(item.itemId)}" ${canWrite && (monthlyDiscount.alternates || []).length ? "" : "disabled"}><i data-lucide="refresh-cw"></i>換一堂</button></div>` : ""}
           </div>
         </article>`).join("");
       const discountHistory = (monthlyDiscount.history || []).slice(0, 18).map((item) => `
@@ -9592,13 +9637,14 @@
       content.innerHTML = `
         <div class="admin-control">
           <strong>${escapeHtml(formatAdminMonthLabel(monthlyDiscount.month))} 點數優惠課推薦${monthlyDiscount.status ? `｜${escapeHtml(monthlyDiscount.status)}` : ""}</strong>
-          <div class="item-meta">每月 5 日 22:00 依前兩個完整月的未開課狀況選出 3 堂；代課、特別課、期班、場租、自主練習與近兩月已優惠課程不列入。</div>
+          <div class="item-meta">每月 5 日 22:00 依前兩個完整月的未開課狀況選出 3 堂。同一課程同級別最多入選一堂，三堂由不同老師授課。代課、特別課、期班、場租、自主練習與近兩月已優惠課程不列入。</div>
           <div class="admin-item-actions">
-            ${monthlyDiscount.status === "待確認" ? `<button class="primary-button inline-button" type="button" data-admin-action="confirm-monthly-discount" data-batch-id="${escapeHtml(monthlyDiscount.batchId || "")}"><i data-lucide="badge-check"></i>確認這 3 堂</button>` : ""}
-            <button class="compact-button" type="button" data-admin-action="generate-monthly-discount" ${monthlyDiscount.batchId ? "disabled" : ""}><i data-lucide="refresh-cw"></i>${monthlyDiscount.batchId ? "下月推薦已產生" : "產生／重試下月推薦"}</button>
+            ${monthlyDiscount.status === "待確認" ? `<button class="primary-button inline-button" type="button" data-admin-action="confirm-monthly-discount" data-batch-id="${escapeHtml(monthlyDiscount.batchId || "")}" ${canWrite ? "" : "disabled"}><i data-lucide="badge-check"></i>確認這 3 堂</button>` : ""}
+            <button class="compact-button" type="button" data-admin-action="generate-monthly-discount" ${!canWrite || monthlyDiscount.batchId ? "disabled" : ""}><i data-lucide="refresh-cw"></i>${monthlyDiscount.batchId ? "下月推薦已產生" : "產生／重試下月推薦"}</button>
           </div>
         </div>
-        ${discountRows || '<div class="state">目前尚未產生下月優惠課推薦</div>'}
+        ${monthlyDiscountIssue ? `<div class="state error" role="alert">${escapeHtml(monthlyDiscountIssue)}</div>` : ""}
+        ${discountRows || (!monthlyDiscountIssue ? `<div class="state">${emptyMessage}</div>` : "")}
         ${discountHistory ? `<details class="admin-control"><summary><strong>過去優惠課紀錄</strong></summary><div style="margin-top:10px">${discountHistory}</div></details>` : ""}`;
     }
 
@@ -11203,11 +11249,23 @@
 
     async function generateMonthlyDiscountRecommendations(button) {
       if (!window.confirm("確定產生或重試下個月 3 堂優惠課建議？已有的推薦與確認紀錄會保留。")) return;
+      const token = authState.sessionToken;
+      const onCurrentView = () => activeViewId === "view-admin" && activeAdminTab === "monthlyDiscount";
       setButtonBusy(button, true, "計算中...");
       try {
         const result = await callPostApi("generateMonthlyDiscountRecommendations");
-        setNotice(result && result.created === false ? "下月推薦已存在，已重新載入。" : "已產生 3 堂優惠課建議。");
-        await fetchAdminDashboard(true);
+        if (token !== authState.sessionToken) return;
+        monthlyDiscountRequest++;
+        monthlyDiscountDashboard = result;
+        monthlyDiscountIssue = "";
+        if (onCurrentView()) {
+          renderAdminDashboard();
+          setNotice(result.created === false ? "已顯示既有的下月推薦。" : "已產生 3 堂優惠課建議。");
+        }
+      } catch (error) {
+        if (token !== authState.sessionToken) return;
+        monthlyDiscountIssue = "無法確認推薦結果。" + formatMonthlyDiscountError(error);
+        if (onCurrentView()) renderAdminDashboard();
       } finally {
         if (button.isConnected) setButtonBusy(button, false, "");
       }
@@ -11582,6 +11640,7 @@ https://sherryaerial-web.github.io/sub.html/
       else if (tab === "notifications") fetchNotificationAdminDashboard();
       else if (tab === "practice") fetchPracticeAdminDashboard(false, false);
       else if (tab === "invoices") fetchInvoiceAdminDashboard();
+      else if (tab === "monthlyDiscount") fetchMonthlyDiscountAdminDashboard();
       else if (tab === "mainOperations") fetchAdminDashboard();
     }
 
@@ -11630,6 +11689,7 @@ https://sherryaerial-web.github.io/sub.html/
         else if (activeAdminTab === "payroll") await fetchPayrollAdminDashboard();
         else if (activeAdminTab === "invoices") await fetchInvoiceAdminDashboard();
         else if (activeAdminTab === "vvip") await fetchVvipAdminDashboard();
+        else if (activeAdminTab === "monthlyDiscount") await fetchMonthlyDiscountAdminDashboard();
         else if (activeAdminTab === "notifications" || activeAdminSection === "operations") await fetchNotificationAdminDashboard();
         else if (authState.managementCapabilities.includes("course_admin")) await fetchAdminDashboard();
       } finally { setButtonBusy(button, false, ""); }

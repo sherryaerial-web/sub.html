@@ -10311,7 +10311,8 @@
         renderMonthlyDiscountAdminTab();
       } else if (activeAdminTab === "pendingInvitations") {
         const pendingItems = data.pendingInvitations || [];
-        const invitationRounds = buildAdminInvitationRounds(data.teachers, data.activeInvitees);
+        const activeInvitees = (data.activeInvitees || []).filter(item => !data.invitationCourseMonth || item.courseMonth === data.invitationCourseMonth);
+        const invitationRounds = buildAdminInvitationRounds(data.teachers, activeInvitees);
         const invitationTeachers = invitationRounds.flatMap((round) => round.teachers);
         const availableTeacherCount = invitationTeachers.filter((teacher) => !teacher.invited).length;
         const invitedTeacherCount = invitationTeachers.filter((teacher) => teacher.invited).length;
@@ -10325,7 +10326,7 @@
               <span class="invite-teacher-count">${availableTeacherCount} 位可邀請${invitedTeacherCount ? `｜${invitedTeacherCount} 位邀請中` : ""}</span>
             </summary>
             <div class="invite-teacher-body">
-              ${renderAdminInvitationRounds(data.teachers, data.activeInvitees)}
+              ${renderAdminInvitationRounds(data.teachers, activeInvitees)}
               <div class="admin-item-actions">
                 <button class="compact-button" type="button" data-admin-action="open-invitations"><i data-lucide="send"></i>開放給勾選老師</button>
                 <button class="compact-button" type="button" data-admin-action="copy-invitation"><i data-lucide="copy"></i>複製 LINE 邀請文字</button>
@@ -10354,6 +10355,12 @@
           ${items.map((item) => `<article class="list-item single-column"><label class="ob-cancellation-row"><input class="ob-cancellation-checkbox" type="checkbox" value="${escapeHtml(item.substituteId)}"><span><span class="item-course">${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.originalCourse)}</span><span class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜OB Calendar ID：${escapeHtml(item.replacementCalendarId || item.originalCalendarId || "—")}</span></span></label></article>`).join("") || '<div class="state">目前沒有已從 OB 取消、等待關閉的代課課程</div>'}`;
       } else if (activeAdminTab === "closureManagement") {
         const closure = data.courseClosure || {};
+        const cutoff = closure.substituteCutoff;
+        const cutoffStatus = !cutoff ? ""
+          : cutoff.completedAt ? `已截止 ${escapeHtml(cutoff.completedAt)}`
+          : cutoff.scheduleConflict ? "領取滿五天會超出本月時程，請手動確認截止。"
+          : cutoff.scheduledAt ? `預計 ${escapeHtml(cutoff.scheduledAt)} 自動截止`
+          : "開放本輪邀請後會顯示自動截止時間。";
         const socialCopy = closure.socialCopy && closure.socialCopy.content ? closure.socialCopy : null;
         const candidates = Array.isArray(closure.unclaimedCandidates) ? closure.unclaimedCandidates : [];
         const recentLogs = Array.isArray(closure.recentLogs) ? closure.recentLogs : [];
@@ -10378,6 +10385,12 @@
             </div>
           </article>`).join("");
         content.innerHTML = `
+          ${cutoff ? `<div class="admin-control">
+            <strong>${escapeHtml(formatAdminMonthLabel(cutoff.courseMonth))} 代課／特別課領取截止</strong>
+            <div class="item-meta">${cutoffStatus}</div>
+            <div class="item-meta">到期結束本月的老師邀請，未領課程由管理者另行處理。</div>
+            ${cutoff.openCount > 0 ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="end-invitation-round" data-course-month="${escapeHtml(cutoff.courseMonth)}"><i data-lucide="circle-stop"></i>立即停止本輪領取</button></div>` : ""}
+          </div>` : ""}
           ${renderMainRuleCatalogue(closure.ruleCatalogue)}
           ${renderClosureAssessment(closure.assessment)}
           ${socialCopy ? `<div class="admin-control">
@@ -10416,8 +10429,8 @@
       } else if (activeAdminTab === "activeInvitees") {
         const activeInvitees = data.activeInvitees || [];
         content.innerHTML = `
-          <div class="admin-control"><strong>全域狀態：${data.paused ? "已暫停領取" : "開放中"}</strong><div class="item-meta">結束本輪只會關閉目前邀請，不影響已領取課程；完成後會前往「關課管理」查看整月未領代課，不會自動取消。</div><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="toggle-pause"><i data-lucide="${data.paused ? "play" : "pause"}"></i>${data.paused ? "恢復全部領取" : "暫停全部領取"}</button><button class="danger-button" type="button" data-admin-action="end-invitation-round" ${activeInvitees.length ? "" : "disabled"}><i data-lucide="circle-stop"></i>結束本輪邀請／處理未領課程</button></div></div>
-          ${activeInvitees.map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}</div><div class="item-meta">開放：${escapeHtml(item.openedAt)}｜首次查看：${escapeHtml(item.viewedAt || "尚未查看")}</div><div class="admin-item-actions"><button class="danger-button" type="button" data-admin-action="close-invitation" data-teacher-name="${escapeHtml(item.teacherName)}"><i data-lucide="user-x"></i>關閉邀請</button></div></div></article>`).join("") || '<div class="state">目前沒有邀請中的老師</div>'}`;
+          <div class="admin-control"><strong>全域狀態：${data.paused ? "已暫停領取" : "開放中"}</strong><div class="item-meta">各月份的領取截止時間可在「關課管理」查看。</div><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="toggle-pause"><i data-lucide="${data.paused ? "play" : "pause"}"></i>${data.paused ? "恢復全部領取" : "暫停全部領取"}</button></div></div>
+          ${activeInvitees.map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}</div><div class="item-meta">${item.courseMonth ? escapeHtml(formatAdminMonthLabel(item.courseMonth)) + "代課｜" : ""}開放：${escapeHtml(item.openedAt)}｜首次查看：${escapeHtml(item.viewedAt || "尚未查看")}</div><div class="admin-item-actions"><button class="danger-button" type="button" data-admin-action="close-invitation" data-teacher-name="${escapeHtml(item.teacherName)}" data-course-month="${escapeHtml(item.courseMonth || "")}"><i data-lucide="user-x"></i>關閉邀請</button></div></div></article>`).join("") || '<div class="state">目前沒有邀請中的老師</div>'}`;
       } else if (activeAdminTab === "obWork" || activeAdminTab === "exceptions") {
         const items = data[activeAdminTab] || [];
         content.innerHTML = items.length
@@ -11181,22 +11194,21 @@
       await fetchAdminDashboard();
     }
 
-    async function closeAdminInvitation(teacherName) {
-      await callPostApi("closeInvitations", { teacherNames: [teacherName] });
+    async function closeAdminInvitation(teacherName, courseMonth) {
+      await callPostApi("closeInvitations", { teacherNames: [teacherName], courseMonth: courseMonth || "" });
       setNotice("邀請已關閉。");
       await fetchAdminDashboard();
     }
 
     async function endAdminInvitationRound(button) {
-      const activeCount = (adminDashboard && adminDashboard.activeInvitees || []).length;
-      if (!activeCount) throw new Error("目前沒有邀請中的老師。");
-      if (!window.confirm(`確認結束本輪邀請？目前 ${activeCount} 位邀請中的老師將不能再領課，已領取課程不受影響。完成後會前往整月未領代課清單，不會自動取消課程。`)) return;
+      const cutoff = adminDashboard?.courseClosure?.substituteCutoff;
+      const courseMonth = button?.dataset.courseMonth;
+      if (!courseMonth || courseMonth !== cutoff?.courseMonth || !cutoff.openCount) throw new Error("目前沒有這個月份的開放邀請，請更新資料。");
+      if (!window.confirm(`確定停止 ${formatAdminMonthLabel(courseMonth)} 代課領取？會結束本輪 ${cutoff.openCount} 筆老師邀請，課程保留在課表。`)) return;
       if (button) setButtonBusy(button, true, "結束中...");
       try {
-        const result = await callPostApi("endInvitationRound");
+        const result = await callPostApi("endInvitationRound", { courseMonth });
         setNotice(`已結束本輪邀請，共關閉 ${result.closedTeachers} 位老師的邀請。`);
-        activeAdminTab = "closureManagement";
-        activeAdminSection = ADMIN_TAB_SECTIONS.closureManagement;
         await fetchAdminDashboard();
       } finally {
         if (button && button.isConnected) setButtonBusy(button, false, "");
@@ -12232,7 +12244,7 @@ https://sherryaerial-web.github.io/sub.html/
         }
         if (action === "open-invitations") await openAdminInvitations();
         if (action === "copy-invitation") await copyInvitationMessage();
-        if (action === "close-invitation") await closeAdminInvitation(button.dataset.teacherName);
+        if (action === "close-invitation") await closeAdminInvitation(button.dataset.teacherName, button.dataset.courseMonth);
         if (action === "end-invitation-round") {
           await endAdminInvitationRound(button);
           return;

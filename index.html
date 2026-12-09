@@ -138,6 +138,7 @@
     .login-title { margin: 0 0 4px; font-size: 17px; }
     .login-copy { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
     .login-footnote { margin: 16px 0 0; color: var(--subtle); font-size: 12px; text-align: center; }
+    #session-restore-retry { margin: 0 0 8px; }
 
     .field { margin-bottom: 17px; }
     .field label,
@@ -2209,7 +2210,13 @@
           <p>教室管理系統</p>
         </div>
       </div>
-      <form id="login-form" class="login-form-body">
+      <div id="session-restore" class="login-form-body" hidden>
+        <h2 class="login-title">恢復登入</h2>
+        <p id="session-restore-status" class="login-copy" role="status"></p>
+        <button id="session-restore-retry" class="primary-button" type="button" hidden>重試連線</button>
+        <button id="session-restore-back" class="secondary-button" type="button">改用帳號登入</button>
+      </div>
+      <form id="login-form" class="login-form-body" hidden>
         <h2 class="login-title">老師登入</h2>
         <p class="login-copy">請選擇姓名，並輸入身分證末四碼。</p>
         <div class="field">
@@ -2888,7 +2895,7 @@
     const SPECIAL_COURSE_MAX_ADVANCE_MINUTES = 60;
     const PRACTICE_DAY_CACHE_MS = 30000;
     const LAST_TEACHER_KEY = "sherry-substitute-last-teacher";
-    let loginGeneration = 0;
+    let pendingSessionRestore = null;
     const AUTH_SESSION_KEY = "sherry-substitute-auth-session";
 
     const authState = { sessionToken: "", teacherName: "", actingTeacherName: "", role: "", managementCapabilities: [] };
@@ -3231,9 +3238,10 @@
       return adminTransport;
     }
     function resumeAppConnection() {
+      if (pendingSessionRestore) return retrySavedSession();
       if (!authState.sessionToken) return;
       // Do not rerender: draft fields, invoice checkboxes and dialogs must survive app switching.
-      getAdminTransport().resume().catch(error => setNotice(error.message, "error"));
+      return getAdminTransport().resume().catch(error => setNotice(error.message, "error"));
     }
     window.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") resumeAppConnection();
@@ -5701,7 +5709,8 @@
     }
 
     function clearSession() {
-      loginGeneration++;
+      pendingSessionRestore = null;
+      byId("session-restore").hidden = true;
       resetAdminVerification();
       window.classroomPersonalUi?.close();
       window.ClassroomCourseTools?.resetTeacher();
@@ -5806,12 +5815,15 @@
     async function initialize() {
       refreshIcons();
       const savedSession = readSavedSession();
-      const generation = loginGeneration;
       const savedManagement = savedSession && (savedSession.role === "管理員" || savedSession.managementCapabilities?.length);
+      byId("login-form").hidden = Boolean(savedManagement);
+      byId("session-restore").hidden = !savedManagement;
       if (savedSession && !savedManagement) {
         applySession(savedSession, savedSession.sessionToken, false);
         showLoggedInApp();
       }
+      if (savedSession) pendingSessionRestore = { savedSession, savedManagement, promise: null };
+      const restoring = retrySavedSession();
 
       try {
         const teachers = await callApi("getTeachers");
@@ -5822,24 +5834,55 @@
           .join("");
         byId("login-teacher").value = readRememberedTeacher();
       } catch (error) {
-        setNotice(error.message, "error");
+        if (!pendingSessionRestore && !authState.sessionToken) setNotice(error.message, "error");
       }
+      await restoring;
+    }
 
-      if (!savedSession) return;
-      try {
-        const currentSession = await callPostApi("getSession", { sessionToken:savedSession.sessionToken });
-        if (loginGeneration !== generation) return;
+    function retrySavedSession() {
+      const pending = pendingSessionRestore;
+      if (!pending) return;
+      if (!pending.promise) {
+        pending.promise = verifySavedSession(pending).finally(() => { pending.promise = null; });
+      }
+      return pending.promise;
+    }
+
+    async function verifySavedSession(pending) {
+      const { savedSession, savedManagement } = pending;
+      if (savedManagement) {
+        byId("session-restore-status").textContent = "正在確認上次的登入…";
+        byId("session-restore-retry").hidden = true;
+      }
+      // getSession is a read; retry once before waiting for a reconnect, foreground, or manual retry.
+      for (let attempt = 0; attempt < 2 && navigator.onLine !== false; attempt++) {
+        let currentSession;
+        try {
+          currentSession = await callPostApi("getSession", { sessionToken:savedSession.sessionToken });
+        } catch (error) {
+          if (pendingSessionRestore !== pending) return;
+          if (isInvalidSessionError(error) || isInvalidSessionError(error?.cause)) {
+            clearSession();
+            setNotice(error.cause?.message || error.message, "error");
+            return;
+          }
+          continue;
+        }
+        if (pendingSessionRestore !== pending) return;
+        pendingSessionRestore = null;
+        byId("session-restore").hidden = true;
+        byId("login-form").hidden = false;
         applySession(currentSession, savedSession.sessionToken);
         saveSession();
         showLoggedInApp({ preserveView: !savedManagement });
-      } catch (error) {
-        if (loginGeneration !== generation) return;
-        if (isInvalidSessionError(error)) {
-          clearSession();
-          setNotice("登入已逾期，請重新登入。", "error");
-          return;
-        }
-        setNotice("目前連線不穩定，已保留登入狀態；請稍後重新整理。", "error");
+        return;
+      }
+      if (pendingSessionRestore !== pending) return;
+      if (savedManagement) {
+        byId("session-restore-status").textContent = "暫時連不上系統。已保留登入，恢復連線後會再確認。";
+        byId("session-restore-retry").hidden = false;
+      } else {
+        setNotice("暫時連不上系統。已保留登入，恢復連線後會再確認。", "error");
       }
     }
 
@@ -5892,7 +5935,7 @@
       if (!/^\d{4}$/.test(pin)) return setNotice("身分證末碼請輸入 4 位數字。", "error");
 
       const button = byId("login-submit");
-      loginGeneration++;
+      pendingSessionRestore = null;
       clearNotice();
       setButtonBusy(button, true, "登入中...");
       try {
@@ -8954,7 +8997,8 @@
         "中國信託銀行": { header: [1, 2, 3], body: [4, 5, 6] },
         "台新銀行": { header: [10, 11, 12], body: [13, 14, 15] },
         "Linepay": { header: [16, 17, 18], body: [19, 20, 21] },
-        "國泰銀行": { header: [22, 23, 24], body: [25, 26, 27] }
+        "國泰銀行": { header: [22, 23, 24], body: [25, 26, 27] },
+        "匯款方式待確認": { header: [7, 7, 7], body: [7, 8, 7] }
       };
       let activeStyles = null;
       (Array.isArray(rows) ? rows : []).forEach((row, rowIndex) => {
@@ -11708,6 +11752,11 @@ https://sherryaerial-web.github.io/sub.html/
     }
 
     byId("login-form").addEventListener("submit", login);
+    byId("session-restore-retry").addEventListener("click", retrySavedSession);
+    byId("session-restore-back").addEventListener("click", () => {
+      clearSession();
+      clearNotice();
+    });
     byId("admin-verification-form").addEventListener("submit", verifyAdminLogin);
     byId("admin-verification-back").addEventListener("click", () => {
       resetAdminVerification();

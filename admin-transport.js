@@ -175,7 +175,8 @@
       const write = !!token && !/^(get|preview|export)/.test(action) && action !== 'logout';
       if (needsHealth) await ensureHealth(token);
       const monthlyPayroll = action === 'executeMonthlyOperation' && params.operation === 'publish_payroll_review';
-      const timeout = longRequests.has(action) || monthlyPayroll ? 180000 : 45000;
+      const regularTimeout = longRequests.has(action) || monthlyPayroll ? 180000 : 45000;
+      const timeout = action === 'getSession' ? 10000 : regularTimeout;
       if (!write) {
         const result = unwrap(await post(action, params, timeout));
         if (action === 'getAdminOperationStatus' && result?.state === 'completed' && result.payload?.status === 'success' && account()) {

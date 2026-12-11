@@ -5856,6 +5856,9 @@
       }
       // getSession is a read; retry once before waiting for a reconnect, foreground, or manual retry.
       for (let attempt = 0; attempt < 2 && navigator.onLine !== false; attempt++) {
+        if (attempt && savedManagement) {
+          byId("session-restore-status").textContent = "連線比平常慢，正在重試上次的登入…";
+        }
         let currentSession;
         try {
           currentSession = await callPostApi("getSession", { sessionToken:savedSession.sessionToken });
@@ -5893,6 +5896,13 @@
       byId("admin-verification-code").value = "";
       byId("admin-verification-form").hidden = true;
       byId("login-form").hidden = false;
+    }
+
+    function switchFromSessionRestoreToLogin() {
+      pendingSessionRestore = null;
+      byId("session-restore").hidden = true;
+      resetAdminVerification();
+      clearNotice();
     }
 
     function finishLogin(session) {
@@ -11753,10 +11763,7 @@ https://sherryaerial-web.github.io/sub.html/
 
     byId("login-form").addEventListener("submit", login);
     byId("session-restore-retry").addEventListener("click", retrySavedSession);
-    byId("session-restore-back").addEventListener("click", () => {
-      clearSession();
-      clearNotice();
-    });
+    byId("session-restore-back").addEventListener("click", switchFromSessionRestoreToLogin);
     byId("admin-verification-form").addEventListener("submit", verifyAdminLogin);
     byId("admin-verification-back").addEventListener("click", () => {
       resetAdminVerification();

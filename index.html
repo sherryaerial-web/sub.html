@@ -2595,6 +2595,7 @@
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="completed" data-capability="course_admin"><i data-lucide="circle-check-big"></i>已完成<span class="admin-tab-count" data-admin-count="completed">—</span></button>
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="mainOperations" data-capability="course_admin"><i data-lucide="history"></i>履歷・追蹤</button>
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="payroll" data-capability="payroll_admin"><i data-lucide="landmark"></i>薪資<span class="admin-tab-count" data-admin-count="payroll">—</span></button>
+              <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="extraCosts" data-capability="payroll_admin"><i data-lucide="calculator"></i>額外費用</button>
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="vvip" data-capability="vvip_admin"><i data-lucide="crown"></i>VVIP 選課<span class="admin-tab-count" data-admin-count="vvip">—</span></button>
                 </div>
                 <div id="classroom-admin-tools" hidden></div>
@@ -2751,6 +2752,8 @@
     <form id="notification-preview-form" class="dialog-body">
       <h3 id="notification-preview-title">預覽通知</h3>
       <p id="notification-preview-copy" class="section-copy">確認收件人與文字後才會送出。</p>
+      <div id="invitation-opening-preview" hidden></div>
+      <div id="invitation-opening-result" role="status"></div>
       <div class="notification-preview-list">
         <section id="notification-preview-message-0" class="notification-preview-message">
           <div id="notification-preview-audience-0" class="notification-preview-audience"></div>
@@ -2875,7 +2878,7 @@
     <p role="status" aria-live="polite"></p><div data-tool-body></div>
   </dialog>
   <link rel="stylesheet" href="classroom-tools.css?v=20261201">
-  <script src="classroom-course-tools.js?v=20261201"></script>
+  <script src="classroom-course-tools.js?v=20261212"></script>
   <script src="classroom-finance-tools.js?v=20261201"></script>
   <script src="classroom-personal-tools.js?v=20261201"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -2945,6 +2948,10 @@
     let payrollNoShowPending = null;
     let payrollNoShowRevision = 0;
     let payrollNoShowCourseRequest = 0;
+    let extraCostRecord = null;
+    let extraCostMonth = "";
+    let extraCostRead = 0;
+    let extraCostError = "";
     let invoiceDashboard = null;
     let notificationDashboard = null;
     let notificationInbox = null;
@@ -2980,6 +2987,7 @@
       mainOperations: "courses",
       practice: "practice",
       payroll: "finance",
+      extraCosts: "finance",
       closureManagement: "courses",
       monthlyDiscount: "students",
       vvip: "students",
@@ -3075,7 +3083,7 @@
     };
 
     function getAdminTabCapability(tab) {
-      return ({ payroll: "payroll_admin", invoices: "invoice_admin", vvip: "vvip_admin", raffle: "raffle_admin" })[tab] || "course_admin";
+      return ({ payroll: "payroll_admin", extraCosts: "payroll_admin", invoices: "invoice_admin", vvip: "vvip_admin", raffle: "raffle_admin" })[tab] || "course_admin";
     }
 
     function getAdminSectionTabs(section) {
@@ -4532,10 +4540,62 @@
         : "尚未選擇指定老師";
     }
 
+    function renderInvitationOpeningPreview(preview) {
+      const panel = byId("invitation-opening-preview");
+      panel.hidden = !preview;
+      if (!preview) { panel.innerHTML = ""; return; }
+      const renderCourseList = rows => rows.map(item => `<li>${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.name)}｜${escapeHtml(item.teacher)}</li>`).join("");
+      const courses = renderCourseList(preview.courses);
+      const held = preview.heldCourses || [];
+      const roomHolds = held.filter(item => item.reason !== "sync");
+      const syncHolds = held.filter(item => item.reason === "sync");
+      const heldList = (title, items) => items.length ? `<details><summary>${title}（${items.length} 堂）</summary><ul>${renderCourseList(items)}</ul></details>` : "";
+      const older = preview.olderRounds.map(round => `<div class="admin-item-actions"><span>${escapeHtml(round.courseMonth)} 尚有 ${round.ids.length} 筆邀請中</span>
+        <button class="compact-button" type="button" data-close-earlier-round="${escapeHtml(round.courseMonth)}">關閉這個月份的邀請</button></div>`).join("");
+      const newInvites = preview.newInvitees.length === preview.teachers.length ? "" :
+        `<details><summary>本輪新開邀請（${preview.newInvitees.length} 位）</summary>${preview.newInvitees.length ? escapeHtml(preview.newInvitees.join("、")) : "所有通知對象都已有本輪邀請。"}</details>`;
+      const recipientsLabel = newInvites ? "本次通知對象" : "本輪邀請及通知對象";
+      panel.innerHTML = `<strong>${escapeHtml(preview.courseMonth)} 代課</strong>
+        <details><summary>可開放的代課時段（${preview.courses.length} 堂）</summary>${courses ? `<ul>${courses}</ul>` : "目前沒有可開放的代課時段。"}</details>
+        ${heldList("包場待調教室", roomHolds)}${heldList("OB 課表異動待核對", syncHolds)}
+        ${newInvites}<details><summary>${recipientsLabel}（${preview.teachers.length} 位）</summary>${escapeHtml(preview.teachers.join("、"))}</details>${older}`;
+    }
+
+    async function closeEarlierRoundFromPreview(button) {
+      const state = notificationPreviewState;
+      const preview = state?.invitationPreview;
+      const round = preview?.olderRounds.find(item => item.courseMonth === button.dataset.closeEarlierRound);
+      if (!round || !round.ids.length || state.closingRound || byId("notification-preview-confirm").disabled) return;
+      if (!window.confirm(`關閉 ${round.courseMonth} 的 ${round.ids.length} 筆代課邀請，並保留每筆紀錄？`)) return;
+      const resultLabel = byId("invitation-opening-result");
+      state.closingRound = true;
+      button.disabled = true;
+      byId("notification-preview-confirm").disabled = true;
+      try {
+        const result = await callPostApi("closeEarlierInvitationRound", { courseMonth: round.courseMonth, invitationIds: round.ids });
+        if (notificationPreviewState !== state) return;
+        if (result.courseMonth !== round.courseMonth || result.closed !== round.ids.length) throw new Error("請重新開啟預覽核對結果。");
+        preview.olderRounds = preview.olderRounds.filter(item => item !== round);
+        renderInvitationOpeningPreview(preview);
+        resultLabel.textContent = `${round.courseMonth} 已關閉 ${result.closed} 筆，操作紀錄已核對。`;
+      } catch (error) {
+        if (notificationPreviewState === state) resultLabel.textContent = error.message;
+      } finally {
+        state.closingRound = false;
+        if (notificationPreviewState === state) {
+          button.disabled = false;
+          byId("notification-preview-confirm").disabled = false;
+        }
+      }
+    }
+
     function openNotificationPreview(options) {
       const messages = Array.isArray(options.messages) ? options.messages.slice(0, 2) : [];
       if (!messages.length) throw new Error("找不到要預覽的通知內容。");
-      notificationPreviewState = { messages, onConfirm: options.onConfirm };
+      notificationPreviewState = { messages, onConfirm: options.onConfirm, invitationPreview: options.invitationPreview || null };
+      renderInvitationOpeningPreview(notificationPreviewState.invitationPreview);
+      byId("notification-preview-confirm").disabled = false;
+      byId("invitation-opening-result").textContent = "";
       byId("notification-preview-title").textContent = options.title || "預覽通知";
       byId("notification-preview-copy").textContent = options.copy || "確認收件人與文字後才會送出。";
       byId("notification-preview-confirm-label").textContent = options.confirmLabel || "確認送出";
@@ -4564,7 +4624,7 @@
 
     async function confirmNotificationPreview(event) {
       if (event) event.preventDefault();
-      if (!notificationPreviewState) return;
+      if (!notificationPreviewState || notificationPreviewState.closingRound) return;
       const state = notificationPreviewState;
       const messages = state.messages.map((message, index) => {
         const heading = byId(`notification-preview-heading-${index}`).value.trim();
@@ -4924,12 +4984,13 @@
       await fetchNotificationAdminDashboard();
     }
 
-    async function performMonthlyOperation(operation, button, notificationOverrides = {}, operationMonth = "") {
+    async function performMonthlyOperation(operation, button, notificationOverrides = {}, operationMonth = "", invitationPreview = null) {
       const retry = operation.status === "completed" && operation.notificationPending;
       if (button) setButtonBusy(button, true, retry ? "重試中..." : "執行中...");
       try {
         const params = { operation: operation.id, notificationOverrides };
-        if (operation.id === "publish_payroll_review") params.expectedOperationMonth = operationMonth;
+        if (operation.id === "publish_payroll_review" || operation.id === "open_substitute") params.expectedOperationMonth = operationMonth;
+        if (invitationPreview) params.invitationPreviewSignature = invitationPreview.signature;
         const result = await callApi("executeMonthlyOperation", params);
         if (result.inProgress) {
           setNotice("另一位管理者正在執行這項操作，稍後重新整理即可。", "error");
@@ -4974,10 +5035,21 @@
         const [year, month] = monthly.month.split("-").map(Number);
         reviewMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
       }
+      let invitationPreview = null;
+      if (operationId === "open_substitute" && !retry) {
+        if (button) setButtonBusy(button, true, "讀取預覽中...");
+        try {
+          invitationPreview = await callApi("getMonthlyInvitationOpeningPreview");
+          if (!invitationPreview?.signature || !Array.isArray(invitationPreview.courses) ||
+              !Array.isArray(invitationPreview.teachers) || !Array.isArray(invitationPreview.newInvitees) || !Array.isArray(invitationPreview.olderRounds)) {
+            throw new Error("無法取得本輪代課與邀請名單，請重新開啟預覽。");
+          }
+        } finally { if (button) setButtonBusy(button, false); }
+      }
       const notificationIds = (operation.pendingNotificationIds || operation.notificationIds || []).slice();
       if (!notificationIds.length) {
         if (!window.confirm(`確定要執行「${operation.label}」？`)) return;
-        await performMonthlyOperation(operation, button, {}, monthly.month);
+        await performMonthlyOperation(operation, button, {}, monthly.month, invitationPreview);
         return;
       }
       const messages = notificationIds.map((notificationId) => {
@@ -4997,6 +5069,7 @@
           : "確認後會執行操作並送出下列通知。") + (operationId === "close_substitute"
           ? " 同時鎖定對應課程月份的取消與退出申請；臨時異動改由管理者處理。"
           : ""),
+        invitationPreview,
         confirmLabel: retry ? "確認重試通知" : "確認執行並送出",
         messages,
         onConfirm: async (editedMessages) => {
@@ -5004,7 +5077,7 @@
             message.id,
             { heading: message.heading, content: message.content }
           ]));
-          await performMonthlyOperation(operation, button, notificationOverrides, monthly.month);
+          await performMonthlyOperation(operation, button, notificationOverrides, monthly.month, invitationPreview);
         }
       });
     }
@@ -5779,6 +5852,10 @@
       inboxFilter = "all";
       practiceAdminDashboard = null;
       studentPracticeAdminDashboard = null;
+      extraCostRecord = null;
+      extraCostMonth = "";
+      extraCostError = "";
+      extraCostRead++;
       invoiceDashboard = null;
       activeInvoiceTab = "pending";
       invoiceIssueDialogState = null;
@@ -9132,6 +9209,15 @@
         }
         await Promise.all(requests);
 
+        if (exportScope === "payroll") {
+          const payroll = payload.payroll;
+          if (!Array.isArray(payroll?.paymentCheck?.errors)) {
+            throw new Error("薪資核對結果尚未取得，請更新資料後再匯出。");
+          }
+          if (payroll?.paymentCheck?.errors?.length) {
+            throw new Error("請先核對薪資名單。" + payroll.paymentCheck.errors.join("。"));
+          }
+        }
         const sheets = exportScope === "payroll"
           ? buildPayrollExecutiveExportSheets(payload.payroll || {})
           : buildAdminExportSheets(payload);
@@ -9257,6 +9343,7 @@
       if (activeAdminTab === "vvip") return fetchVvipAdminDashboard("", rethrow);
       if (activeAdminTab === "notifications") return fetchNotificationAdminDashboard(rethrow);
       if (activeAdminTab === "practice") return fetchPracticeAdminDashboard(rethrow, false);
+      if (activeAdminTab === "extraCosts") return loadExtraCosts(extraCostMonth);
       if (activeAdminTab === "invoices") return fetchInvoiceAdminDashboard(rethrow);
       if (activeAdminTab === "monthlyDiscount" && (adminDashboard || monthlyDiscountDashboard)) {
         return fetchMonthlyDiscountAdminDashboard(rethrow);
@@ -10036,6 +10123,105 @@
       return `<div class="invoice-list">${audit.map((entry) => `<article class="invoice-card"><div class="invoice-card-head"><div class="invoice-card-title"><strong>${escapeHtml(entry.action || "操作")}</strong><div class="item-meta">${escapeHtml(entry.createdAt || "—")}｜${escapeHtml(entry.actor || "系統")}｜發票 ${escapeHtml(entry.invoiceId || "—")}</div></div><span class="invoice-status">${escapeHtml(entry.result || "—")}</span></div>${entry.detail ? `<div class="item-meta">${escapeHtml(entry.detail)}</div>` : ""}</article>`).join("")}</div>`;
     }
 
+    function renderExtraCosts() {
+      const host = byId("admin-tab-content");
+      const month = extraCostMonth || getTaipeiDateStamp().slice(0, 7);
+      const picker = `<label>月份 <input id="extra-cost-month" class="text-input" type="month" value="${escapeHtml(month)}"></label>
+        <button type="button" class="compact-button" id="extra-cost-refresh">更新用量</button>`;
+      const record = extraCostRecord?.month === month ? extraCostRecord : null;
+      const allowed = !authState.actingTeacherName && authState.managementCapabilities.includes("payroll_admin");
+      if (!allowed) { host.innerHTML = ""; return; }
+      const error = extraCostError ? `<div class="state error" role="status">${escapeHtml(extraCostError)}</div>` : "";
+      if (!record) {
+        host.innerHTML = `<div class="admin-control"><strong>額外費用</strong><div class="admin-item-actions">${picker}</div></div>${error || '<div class="state">讀取費用紀錄中…</div>'}`;
+      } else {
+        const money = (n, unit) => Number.isFinite(n) ? unit + ' ' + n.toLocaleString('zh-TW', {maximumFractionDigits:unit === 'USD' ? 9 : 2}) : '待核對';
+        const asOf = value => new Date(value).toLocaleString('zh-TW', {timeZone:'Asia/Taipei',hour12:false});
+        const lineText = record.lineBill != null ? money(record.lineBill, 'NT$') + '（帳單已核對）' :
+          money(record.lineEstimate, 'NT$') + (record.lineEstimate == null ? '' : '（截至快照的未稅估算）');
+        const decimalInput = (n, decimals) => n == null ? '' : n.toLocaleString('en-US', {useGrouping:false, maximumFractionDigits:decimals});
+        const hasManagerSource = Object.prototype.hasOwnProperty.call(record, "managerPhotoBill");
+        // A Pages update can briefly coexist with the previous GAS response.
+        const legacyKnown = record.photoBill ?? (record.photo?.amount > 0 ? record.photo.amount : null);
+        const photoSummary = record.photoSummary || {amount:legacyKnown, status:legacyKnown == null ? 'unavailable' : 'partial'};
+        const summaryLabel = photoSummary.status === 'partial' ? 'GPT 照片辨識已知小計' : 'GPT 照片辨識合計';
+        const summaryStatus = {verified:'（帳單已核對）',estimated:'（截至各筆快照估算）',partial:'（資料未齊）'}[photoSummary.status] || '';
+        const photoCard = (name, bill, snapshot) => {
+          const complete = snapshot?.coverageComplete === true && snapshot.status === 'estimated';
+          const amount = bill ?? (snapshot?.amount === 0 && !complete ? null : snapshot?.amount);
+          const suffix = bill != null ? '（帳單已核對）' : amount == null ? '' : complete ? '（截至快照估算）' : '（部分紀錄小計）';
+          const note = snapshot ? `用量截至 ${asOf(snapshot.asOf)}` +
+            (snapshot.recordedCalls == null ? '。' : `，已有 ${snapshot.recordedCalls} 次可核對的呼叫紀錄。`) : '尚無這個月份的使用紀錄。';
+          return `<article class="admin-control"><strong>${name}　${escapeHtml(money(amount,'USD') + suffix)}</strong><p class="item-meta">${escapeHtml(note)}</p></article>`;
+        };
+        let lineNote = record.line ? `截至 ${asOf(record.line.asOf)}，當月用量 ${record.line.totalUsage.toLocaleString('zh-TW')} 則。` : '尚無這個月份的用量快照。';
+        if (record.plan === 'unknown') lineNote += ' 每月方案待確認。';
+        lineNote += ' LINE 於台灣時間月底 23:00 切換帳務月份。';
+        const plans = [['unknown','待確認'],['light','輕用量'],['medium','中用量'],['high','高用量']].map(([value,label]) =>
+          `<option value="${value}"${record.plan === value ? " selected" : ""}>${label}</option>`).join("");
+        host.innerHTML = `<div class="admin-control"><strong>額外費用</strong><div class="admin-item-actions">${picker}</div></div>
+          ${error}<article class="admin-control"><strong>LINE 訊息加購費　${escapeHtml(lineText)}</strong><p class="item-meta">${escapeHtml(lineNote)}</p></article>
+          <div class="admin-control"><strong>${summaryLabel}　${escapeHtml(money(photoSummary.amount,'USD') + summaryStatus)}</strong></div>
+          ${photoCard('活動照片', record.photoBill, record.photo)}
+          ${photoCard('店長助理截圖', record.managerPhotoBill, record.managerPhoto)}
+          <details class="admin-control"><summary>核對方案與帳單</summary><form id="extra-cost-bill-form">
+            <label class="notification-field">當月 LINE 方案<select id="extra-cost-plan" class="text-input">${plans}</select></label>
+            <label class="notification-field">LINE 加購帳單金額（NT$）<input id="extra-line-bill" class="text-input" type="number" min="0" step="0.01" value="${escapeHtml(decimalInput(record.lineBill, 2))}"></label>
+            <label class="notification-field">活動照片帳單金額（USD）<input id="extra-photo-bill" class="text-input" type="number" min="0" step="any" value="${escapeHtml(decimalInput(record.photoBill, 9))}"></label>
+            <label class="notification-field">店長助理截圖帳單金額（USD）<input id="extra-manager-photo-bill" class="text-input" type="number" min="0" step="any" value="${escapeHtml(decimalInput(record.managerPhotoBill, 9))}"${hasManagerSource ? '' : ' disabled'}></label>
+            <p class="item-meta">帳單留白時採用系統估算，已核對為零請填 0。</p>${record.editedAt ? `<p class="item-meta">上次核對　${escapeHtml(asOf(record.editedAt))}｜${escapeHtml(record.editedBy)}</p>` : ''}
+            <button type="submit" id="extra-cost-save" class="primary-button inline-button">儲存核對結果</button></form></details>`;
+        byId("extra-cost-bill-form").onsubmit = async event => {
+          event.preventDefault();
+          if (byId("extra-cost-save").disabled) return;
+          const cost = {month,revision:record.revision,plan:byId("extra-cost-plan").value,
+            lineBill:byId("extra-line-bill").value,photoBill:byId("extra-photo-bill").value};
+          if (hasManagerSource) cost.managerPhotoBill = byId("extra-manager-photo-bill").value;
+          const token = authState.sessionToken;
+          const request = ++extraCostRead;
+          const button = byId("extra-cost-save");
+          setButtonBusy(button,true,"儲存中…");
+          try {
+            const updated = await callPostApi("saveExtraCostBill",{cost});
+            if (token !== authState.sessionToken || activeAdminTab !== "extraCosts" || request !== extraCostRead) return;
+            extraCostRecord = updated; extraCostError = ""; renderExtraCosts(); setNotice("已儲存這個月份的核對結果。","success");
+          } catch (err) { if (request === extraCostRead && token === authState.sessionToken) setNotice(err.message,"error"); }
+          finally { setButtonBusy(button,false); }
+        };
+      }
+      byId("extra-cost-month").onchange = event => { if (event.target.value) void loadExtraCosts(event.target.value); };
+      byId("extra-cost-refresh").onclick = () => void loadExtraCosts(month, true);
+    }
+
+    async function loadExtraCosts(month, sync = false, syncIfEmpty = false) {
+      if (authState.actingTeacherName || !authState.managementCapabilities.includes("payroll_admin")) return;
+      const selected = month || getTaipeiDateStamp().slice(0, 7);
+      extraCostMonth = selected;
+      const token = authState.sessionToken;
+      const request = ++extraCostRead;
+      const current = () => token === authState.sessionToken && request === extraCostRead && activeAdminTab === "extraCosts" && !authState.actingTeacherName;
+      extraCostError = "";
+      renderExtraCosts();
+      const refresh = byId("extra-cost-refresh");
+      refresh.disabled = true;
+      try {
+        const record = await callApi(sync ? "refreshExtraCostMonth" : "getExtraCostMonth", {month:selected});
+        if (!current()) return;
+        extraCostRecord = record;
+        if (sync) {
+          const missing = [[record.refreshLine,'LINE'],[record.refreshPhoto,'活動照片'],[record.refreshManagerPhoto,'店長助理截圖']]
+            .filter(([state]) => state === 'unavailable').map(([,name]) => name);
+          if (missing.length) extraCostError = missing.join('、') + '本次未取得新用量，已有快照會顯示保存時間。';
+        }
+        renderExtraCosts();
+        if (!sync && syncIfEmpty && selected === getTaipeiDateStamp().slice(0, 7) && !record.line && !record.photo && !record.managerPhoto) {
+          await loadExtraCosts(selected, true);
+        }
+      } catch (err) {
+        if (current()) { extraCostError = err.message; renderExtraCosts(); }
+      } finally { refresh.disabled = false; }
+    }
+
     function renderInvoiceAdminTab() {
       const content = byId("admin-tab-content");
       if (!invoiceDashboard) {
@@ -10325,6 +10511,7 @@
       if (activeAdminSection === "courses" && visible("course_admin") && courseTools) {
         if (activeAdminTab === "closureManagement") panels = courseTools.adminPanel("closure",adminDashboard || {}) + courseTools.adminPanel("maintenance",adminDashboard || {});
         if (activeAdminTab === "pendingInvitations") panels = courseTools.adminPanel("eligibility",adminDashboard || {});
+        if (activeAdminTab === "pendingInvitations" || activeAdminTab === "closureManagement") panels = courseTools.adminPanel("roomRentalPlan",adminDashboard || {}) + panels;
       }
       const titles = window.ClassroomPersonalTools?.titles || {};
       host.innerHTML = panels + entries.map(key => '<button type="button" class="compact-button" data-classroom-open="' + key + '">' + escapeHtml(titles[key] || key) + '</button>').join(" ");
@@ -10359,6 +10546,8 @@
         renderNotificationAdminTab();
       } else if (activeAdminTab === "practice") {
         renderPracticeAdminDashboard();
+      } else if (activeAdminTab === "extraCosts") {
+        renderExtraCosts();
       } else if (activeAdminTab === "invoices") {
         renderInvoiceAdminTab();
       } else if (activeAdminTab === "monthlyDiscount") {
@@ -10891,6 +11080,18 @@
       </div>${notice ? `<div class="main-state" role="status">${escapeHtml(payrollNotificationSummary(notice))}</div>` : ""}`;
     }
 
+    function renderPayrollPaymentCheck(data, visible) {
+      const check = data?.paymentCheck;
+      if (!check || !data.version) return "";
+      const list = (label, items) => items?.length
+        ? `<div class="item-meta"><strong>${label}</strong>　${items.map(escapeHtml).join("、")}</div>` : "";
+      const total = visible ? `，合計 ${formatMoney(check.total)}` : "";
+      return `<div class="admin-control"><strong>轉帳名單核對</strong>
+        <div class="item-meta">應領 ${Number(check.expectedCount)} 位，已列 ${Number(check.listedCount)} 位${total}</div>
+        ${check.unfinalizedCount ? `<div class="item-meta">含 ${Number(check.unfinalizedCount)} 位尚未結案的薪資。</div>` : ""}
+        ${list("需要核對", check.errors)}${list("匯款方式待確認", check.pendingBank)}${list("固定薪項適用月份待核對", check.undatedFixedPay)}${list("比上月新增的應領老師", check.newPayees)}${list("自動補列", check.added)}</div>`;
+    }
+
     function renderPayrollAdminTab() {
       payrollNoShowPreview = null;
       payrollNoShowRevision++;
@@ -10954,6 +11155,7 @@
           <div class="summary-item"><span>異議</span><strong>${data.metrics.openDisputes}</strong></div>
         </div>
         ${data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}
+        ${issue ? "" : renderPayrollPaymentCheck(data, visible)}
         <div class="admin-control payroll-roster-heading"><strong>月結名單</strong>${rosterSearch}</div>${bookmarkNav}
         <div class="payroll-admin-list">${summaries}</div>
         <div class="admin-control"><strong>薪資異議</strong></div>${disputes}`
@@ -11705,6 +11907,7 @@ https://sherryaerial-web.github.io/sub.html/
       else if (tab === "payroll") fetchPayrollAdminDashboard(false, false);
       else if (tab === "notifications") fetchNotificationAdminDashboard();
       else if (tab === "practice") fetchPracticeAdminDashboard(false, false);
+      else if (tab === "extraCosts") void loadExtraCosts(extraCostMonth, false, true);
       else if (tab === "invoices") fetchInvoiceAdminDashboard();
       else if (tab === "monthlyDiscount") fetchMonthlyDiscountAdminDashboard();
       else if (tab === "mainOperations") fetchAdminDashboard();
@@ -11753,6 +11956,7 @@ https://sherryaerial-web.github.io/sub.html/
         }
         else if (activeAdminTab === "practice") await fetchPracticeAdminDashboard();
         else if (activeAdminTab === "payroll") await fetchPayrollAdminDashboard();
+        else if (activeAdminTab === "extraCosts") await loadExtraCosts(extraCostMonth, true);
         else if (activeAdminTab === "invoices") await fetchInvoiceAdminDashboard();
         else if (activeAdminTab === "vvip") await fetchVvipAdminDashboard();
         else if (activeAdminTab === "monthlyDiscount") await fetchMonthlyDiscountAdminDashboard();
@@ -11916,6 +12120,10 @@ https://sherryaerial-web.github.io/sub.html/
     byId("request-cancel").addEventListener("click", closeRequestDialog);
     byId("notification-preview-form").addEventListener("submit", async (event) => {
       try { await confirmNotificationPreview(event); } catch (error) { setNotice(error.message, "error"); }
+    });
+    byId("invitation-opening-preview").addEventListener("click", event => {
+      const button = event.target.closest("[data-close-earlier-round]");
+      if (button) void closeEarlierRoundFromPreview(button);
     });
     byId("notification-preview-cancel").addEventListener("click", closeNotificationPreview);
     byId("invoice-issue-cancel").addEventListener("click", closeInvoiceIssueDialog);

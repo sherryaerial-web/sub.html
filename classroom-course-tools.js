@@ -51,6 +51,14 @@
         textField('points','課程點數','number','min="0" step="any" placeholder="依 OB 課程設定"'),
         '試算兩個時段');
     }
+    if (tool === 'roomRentalPlan') {
+      return panel(tool,'包場與代課安排',
+        textField('date','日期','date','value="'+nextTaipeiDate()+'"')+
+        selectField('room','包場教室',option('','查看當日已登記包場')+['A','B','C','D'].map(r=>option(r,r+' 教室')).join(''))+
+        textField('startTime','開始時間','time','value="09:00"')+
+        textField('endTime','結束時間','time','value="18:00"'),
+        '查看課表與可發代課','選擇教室和起訖時間可先試算，再登記包場。');
+    }
     if (tool === 'maintenance') {
       return panel(tool,'館休與維修清單',
         selectField('venue','館別',option('晴光','晴光（A、B 教室）')+option('劍潭','劍潭（C、D 教室）'))+
@@ -159,6 +167,59 @@
         (changed ? line('場次資料已更新，請重新核對。') : '')+
         '<div class="handling-options">'+checks+'</div>'+(by ? line(by) : ''));
     }).join('');
+  }
+
+  function renderRoomRentalPlan(data) {
+    const roomTime = b => (b.room ? b.room+' 教室' : '教室待核對')+'　'+(b.startTime || '待核對')+'–'+(b.endTime || '待核對');
+    const same = (a,b) => a.date===b.date && a.room===b.room && a.startTime===b.startTime && a.endTime===b.endTime;
+    const saveButton = (action,label,index) => '<button type="button" class="compact-button" data-course-action="'+action+'"'+
+      (index == null ? '' : ' data-block-index="'+index+'"')+'>'+label+'</button>';
+    const proposal = data.proposal, entered = proposal && data.blocks.find(b=>same(b,proposal));
+    let result = data.blocks.map((b,index)=>listItem(roomTime(b),line(b.sources.join('、'))+
+      (b.sources.includes('教室登記') ? saveButton('remove-room-block','撤銷這筆教室登記',index) : ''))).join('');
+    if (!result) result = line(data.warning ? '教室目前無手動登記。' : '當日未查到已登記包場。');
+    if (proposal && !entered?.sources.includes('教室登記')) result += listItem('試算　'+roomTime(proposal),
+      saveButton('save-room-block','登記這段包場'));
+    if (data.warning) return result + line(data.warning);
+    if (!data.items.length) return result + line('當日沒有受影響場次或待領代課。');
+    for (const state of ['待喬教室','資料待核對','可發代課']) {
+      const items = data.items.filter(item=>item.state===state);
+      if (!items.length) continue;
+      result += '<h4>'+html(state)+'（'+items.length+'）</h4>' + items.map(item=>{
+        let body = item.reason ? line(item.reason) : '';
+        if (state==='待喬教室') {
+          body += line(item.candidates.length ? '可考慮 '+item.candidates.map(r=>r+' 教室').join('、')+
+            '。請確認課別、器材及容額，再到 OB 調整課表。' : '原時段找不到可換的教室。');
+          if (item.teacherPending) body += line('代課老師確定後，再核對老師的換場時間。');
+        }
+        if (!item.local && state!=='可發代課') body += line(item.enrollmentCount == null ?
+          'OB 預約人數待核對。' : item.enrollmentCount ? 'OB 已有 '+item.enrollmentCount+' 人預約，調整前請確認學員安排。' : 'OB 目前 0 人預約。');
+        return listItem(roomTime(item)+'　'+item.courseName,body);
+      }).join('');
+    }
+    return result;
+  }
+
+  async function saveRoomBlock(panel,button,enabled) {
+    const report = results.get(panel);
+    const block = enabled ? report?.proposal : report?.blocks[Number(button.dataset.blockIndex)];
+    if (!block || (!enabled && !block.sources.includes('教室登記'))) return;
+    button.disabled = true;
+    const status = panel.querySelector('[data-course-status]');
+    status.textContent = enabled ? '登記中…' : '撤銷中…';
+    try {
+      await api.callPostApi('saveClassroomRoomBlock',{date:block.date,room:block.room,startTime:block.startTime,
+        endTime:block.endTime,enabled,revision:block.revision || 0});
+      if (results.get(panel)!==report || !panel.isConnected) return;
+      if (!enabled) panel.querySelector('[data-course-field="room"]').value='';
+      await query(panel);
+      if (!status.textContent) status.textContent = enabled ? '已登記包場。' : '已撤銷手動登記。';
+    } catch (error) {
+      if (panel.isConnected && results.get(panel)===report) {
+        status.textContent = error.message+' 請重新查詢登記狀態。';
+        button.disabled = false;
+      }
+    }
   }
 
   function manualSelect(panel) {
@@ -273,7 +334,7 @@
           delete payload.candidate;
         }
         data=await api.callApi('getClassroomCourseTool',payload);
-        const render={closure:renderClosure,maintenance:renderMaintenance,eligibility:renderEligibility,obCompare:renderComparison}[tool];
+        const render={roomRentalPlan:renderRoomRentalPlan,closure:renderClosure,maintenance:renderMaintenance,eligibility:renderEligibility,obCompare:renderComparison}[tool];
         markup=render(data,panel);
       }
       if (!panel.isConnected || requests.get(panel)!==serial) return;
@@ -352,6 +413,7 @@
       try {
         if (operation==='query') { if(panel.dataset.courseTool==='special') syncDates(panel); void query(panel); }
         if (operation==='roster') void showRoster(panel,button);
+        if (operation==='save-room-block' || operation==='remove-room-block') void saveRoomBlock(panel,button,operation==='save-room-block');
         if (operation==='use-plan') {
           const index=Number(button.closest('[data-plan-row]').querySelector('[data-plan-choice]').value);
           const plan=results.get(panel)?.items[index];

@@ -1088,6 +1088,18 @@
     .practice-admin-audits > summary { min-height: 36px; padding-block: 8px; font-size: 12px; cursor: pointer; }
     .practice-admin-failures { margin-top: 18px; }
     .ob-details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .ob-review-changes, .ob-review-differences {
+      display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px;
+    }
+    .ob-review-changes { margin-top: 8px; }
+    .ob-review-differences { margin: 6px 0; }
+    .ob-review-label, .ob-review-difference {
+      max-inline-size: 100%; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere;
+    }
+    .ob-review-label { font-size: .86em; font-weight: 700; }
+    [data-ob-change="course"] { background: #f8e8d4; color: #70430f; font-weight: 700; }
+    [data-ob-change="difficulty"] { background: #f5e2e6; color: #782d4a; font-weight: 700; }
+    [data-ob-change="teacher"] { background: #e9eff4; color: #37586d; }
     .course-adjustment-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
     .course-adjustment-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .course-adjustment-flow { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); gap: 10px; align-items: stretch; }
@@ -11366,7 +11378,7 @@
       ).join("");
     }
 
-    function renderAdminItem(item, extraHtml = "") {
+    function renderAdminItem(item, extraHtml = "", planChanges = "") {
       const startDelayMinutes = Number(item.startDelayMinutes);
       const timeChange = Number.isFinite(startDelayMinutes) && startDelayMinutes !== 0
         ? `<div class="item-meta">調整開始時間：${escapeHtml(item.time)} → ${escapeHtml(item.actualStartTime)}</div>`
@@ -11380,7 +11392,7 @@
       const completedReminder = item.verificationStatus === "已核對" &&
         (item.differenceReason || "").startsWith("提醒：")
         ? `<div class="item-meta">${escapeHtml(item.differenceReason)}</div>` : "";
-      return `<article class="list-item single-column"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(item.date)} ${escapeHtml(item.time)}</div><div class="item-course">${escapeHtml(item.originalCourse)}</div><div class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜代課老師：${escapeHtml(item.substituteTeacher || "尚未領取")}</div>${timeChange}${delayOccupancy}<div class="item-meta">狀態：${escapeHtml(item.status)}｜異動：${escapeHtml(item.changeStatus || "無")}</div>${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}${completedReminder}${renderAuditHistory(item.auditHistory)}${extraHtml}${correctionAction}</div></article>`;
+      return `<article class="list-item single-column"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(item.date)} ${escapeHtml(item.time)}</div><div class="item-course">${escapeHtml(item.originalCourse)}</div>${planChanges}<div class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜代課老師：${escapeHtml(item.substituteTeacher || "尚未領取")}</div>${timeChange}${delayOccupancy}<div class="item-meta">狀態：${escapeHtml(item.status)}｜異動：${escapeHtml(item.changeStatus || "無")}</div>${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}${completedReminder}${renderAuditHistory(item.auditHistory)}${extraHtml}${correctionAction}</div></article>`;
     }
 
     function renderSpecialObAdoptionControl(item, options) {
@@ -11388,7 +11400,36 @@
       return `<select class="admin-select" data-special-replacement-select="${escapeHtml(item.specialGroupId)}" aria-label="選擇正式 OB 特別課"><option value="">選擇正式 OB 特別課</option>${options.map((option) => `<option value="${escapeHtml(option.calendarId)}">${escapeHtml(`${option.date} ${option.time}｜${option.courseName}｜${option.teacherName}`)}</option>`).join("")}</select><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="preview-special-ob-adoption" data-special-group-id="${escapeHtml(item.specialGroupId)}"><i data-lucide="badge-check"></i>人工確認並採用 OB</button></div>`;
     }
 
+    function renderObPlanChanges(item) {
+      if (!item.originalCourse || !item.actualCourse || item.specialGroupId && item.originalCourse.includes("＋")) return "";
+      const original = parseClaimCourseOption(item.originalCourse.normalize("NFKC"));
+      const planned = parseClaimCourseOption(item.actualCourse.normalize("NFKC"));
+      const originalLevel = canonicalizeClaimDifficulty(original.difficulty);
+      const plannedLevel = canonicalizeClaimDifficulty((item.difficulty || planned.difficulty).normalize("NFKC"));
+      const changes = [];
+      if (original.courseTypeName && planned.courseTypeName && normalizeCourseName(original.courseTypeName) !== normalizeCourseName(planned.courseTypeName)) {
+        changes.push(`<span class="ob-review-label" data-ob-change="course">課程變更 · ${escapeHtml(planned.courseTypeName)}</span>`);
+      }
+      if (originalLevel && plannedLevel && normalizeClaimDifficulty(originalLevel) !== normalizeClaimDifficulty(plannedLevel)) {
+        changes.push(`<span class="ob-review-label" data-ob-change="difficulty">難度變更 · ${escapeHtml(originalLevel)} → ${escapeHtml(plannedLevel)}</span>`);
+      }
+      return changes.length ? `<div class="ob-review-changes">${changes.join("")}</div>` : "";
+    }
+
+    function renderObDifferences(reason) {
+      const types = {"課程不一致": "course", "等級不一致": "difficulty", "指導者不一致": "teacher"};
+      const messages = String(reason || "").split("；").map(message => message.trim()).filter(Boolean);
+      if (!messages.length) return "";
+      const details = messages.map(message => {
+        const label = message.replace(/^接續常態課：/, "").split("：", 1)[0];
+        const type = Object.hasOwn(types, label) ? types[label] : "";
+        return `<span class="ob-review-difference"${type ? ` data-ob-change="${type}"` : ""}>${escapeHtml(message)}</span>`;
+      }).join("");
+      return `<div class="item-meta ob-review-differences"><span>差異：</span>${details}</div>`;
+    }
+
     function renderAdminObItem(item, options) {
+      const differences = renderObDifferences(item.differenceReason);
       const sameDateOptions = (options || []).filter((option) => option.date === item.date);
       const effectiveCalendarId = item.replacementCalendarId || item.originalCalendarId || "";
       const currentObOption = sameDateOptions.find((option) =>
@@ -11403,17 +11444,17 @@
         if (item.status === "退出後待回復 OB") {
           const sources = sortAdminSourceRows((item.sourceSlots || []).concat(item.continuation ? [item.continuation] : []));
           const sourceRows = sources.map((slot) => `<div class="item-meta">${escapeHtml(slot.originalTime || slot.time)}｜${escapeHtml(slot.courseName)}｜${escapeHtml(slot.originalTeacher)}</div>`).join("");
-          return renderAdminItem(item, `<div class="ob-details"><div class="item-meta">整組退出已核准。請先在 OB 回復所有來源原課，再按「同步 OB 課表」與「重新核對 OB」；課程 ID 更換時會核對唯一符合的課程，整組核對成功後才重新開放。</div>${sourceRows}${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}</div>`);
+          return renderAdminItem(item, `<div class="ob-details"><div class="item-meta">整組退出已核准。請先在 OB 回復所有來源原課，再按「同步 OB 課表」與「重新核對 OB」；課程 ID 更換時會核對唯一符合的課程，整組核對成功後才重新開放。</div>${sourceRows}${differences}</div>`);
         }
         if (item.status === "取消後待回復 OB") {
           if (item.cancellationMode === "保留空堂") {
-            const detail = `<div class="ob-details"><div class="item-meta">此筆只取消 10/11 16:00 的特別課，A 教室 16:00–17:00 保持空堂，不要重建原正課。OB 上 17:00–18:30 的另一堂特別課（Calendar ID 52961）必須保留，請勿刪除；再依序按「同步 OB 課表」與「重新核對 OB」。</div>${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}</div>`;
+            const detail = `<div class="ob-details"><div class="item-meta">此筆只取消 10/11 16:00 的特別課，A 教室 16:00–17:00 保持空堂，不要重建原正課。OB 上 17:00–18:30 的另一堂特別課（Calendar ID 52961）必須保留，請勿刪除；再依序按「同步 OB 課表」與「重新核對 OB」。</div>${differences}</div>`;
             return renderAdminItem(item, detail);
           }
           const originalSources = (Array.isArray(item.sourceSlots) ? item.sourceSlots : [])
             .concat(item.continuation ? [item.continuation] : []);
           const sourceRows = sortAdminSourceRows(originalSources).map((slot) => `<div class="item-meta">${escapeHtml(slot.originalTime || slot.time || "—")}｜${escapeHtml(slot.courseName || "原課程")}｜原 Calendar ID ${escapeHtml(slot.calendarId || "未提供")}</div>`).join("");
-          const detail = `<div class="ob-details"><div class="item-meta">請先在 OB 回復來源課程並保留原 Calendar ID，再依序按「同步 OB 課表」與「重新核對 OB」；核對成功後才會取消特別課並釋放時段。</div>${sourceRows}${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}</div>`;
+          const detail = `<div class="ob-details"><div class="item-meta">請先在 OB 回復來源課程並保留原 Calendar ID，再依序按「同步 OB 課表」與「重新核對 OB」；核對成功後才會取消特別課並釋放時段。</div>${sourceRows}${differences}</div>`;
           return renderAdminItem(item, detail);
         }
         const continuationDetail = item.continuation
@@ -11421,25 +11462,25 @@
             ? `<div class="item-meta"><strong>接續本人常態課</strong>｜請在 OB 將「${escapeHtml(item.continuation.courseName || "本人常態課")}」由 ${escapeHtml(item.continuation.originalTime)} 延後至 ${escapeHtml(item.continuation.actualStartTime)}，並保留原 Calendar ID ${escapeHtml(item.continuation.calendarId || "未提供")}。</div>`
             : `<div class="item-meta"><strong>接續本人常態課</strong>｜請在 OB 讓「${escapeHtml(item.continuation.courseName || "本人常態課")}」維持原時間 ${escapeHtml(item.continuation.originalTime)}，並保留原 Calendar ID ${escapeHtml(item.continuation.calendarId || "未提供")}。</div>`
           : "";
-        const detail = `<div class="ob-details"><div class="item-meta">預計課程：${escapeHtml(item.actualCourse)}${item.difficulty ? `｜${escapeHtml(item.difficulty)}` : ""}</div>${continuationDetail}${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}${renderSpecialObAdoptionControl(item, sameDateOptions)}</div>`;
-        return renderAdminItem(item, detail);
+        const detail = `<div class="ob-details"><div class="item-meta">預計課程：${escapeHtml(item.actualCourse)}${item.difficulty ? `｜${escapeHtml(item.difficulty)}` : ""}</div>${continuationDetail}${differences}${renderSpecialObAdoptionControl(item, sameDateOptions)}</div>`;
+        return renderAdminItem(item, detail, renderObPlanChanges(item));
       }
       if (item.status === "延後占用") {
-        const detail = `<div class="ob-details"><div class="item-meta">請在 OB 關閉這堂課，再按「同步 OB 課表」與「重新核對 OB」。</div>${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}</div>`;
+        const detail = `<div class="ob-details"><div class="item-meta">請在 OB 關閉這堂課，再按「同步 OB 課表」與「重新核對 OB」。</div>${differences}</div>`;
         return renderAdminItem(item, detail);
       }
       if (["取消後待回復 OB", "退出後待回復 OB"].includes(item.changeStatus)) {
         const completionText = item.changeStatus === "退出後待回復 OB"
           ? item.specialGroupId ? "整組原課程全部核對成功後才會一起重新開放。" : "核對完成後才會重新開放。"
           : "核對完成後才會結束取消流程。";
-        const detail = `<div class="ob-details"><div class="item-meta">請先確認 OB 已恢復為「${escapeHtml(item.originalTeacher)}｜${escapeHtml(item.originalCourse)}」，再依序按「同步 OB 課表」與「重新核對 OB」。${completionText}</div>${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}<select class="admin-select" data-replacement-select="${escapeHtml(item.substituteId)}"><option value="">若 OB 課程 ID 已更換，請選擇新課程</option>${sameDateOptions.map((option) => `<option value="${escapeHtml(option.calendarId)}">${escapeHtml(`${option.date} ${option.time}｜${option.courseName}｜${option.teacherName}`)}</option>`).join("")}</select><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="link-replacement" data-substitute-id="${escapeHtml(item.substituteId)}"><i data-lucide="link"></i>連結並重新核對</button></div></div>`;
+        const detail = `<div class="ob-details"><div class="item-meta">請先確認 OB 已恢復為「${escapeHtml(item.originalTeacher)}｜${escapeHtml(item.originalCourse)}」，再依序按「同步 OB 課表」與「重新核對 OB」。${completionText}</div>${differences}<select class="admin-select" data-replacement-select="${escapeHtml(item.substituteId)}"><option value="">若 OB 課程 ID 已更換，請選擇新課程</option>${sameDateOptions.map((option) => `<option value="${escapeHtml(option.calendarId)}">${escapeHtml(`${option.date} ${option.time}｜${option.courseName}｜${option.teacherName}`)}</option>`).join("")}</select><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="link-replacement" data-substitute-id="${escapeHtml(item.substituteId)}"><i data-lucide="link"></i>連結並重新核對</button></div></div>`;
         return renderAdminItem(item, detail);
       }
       if (item.specialGroupId) {
-        return renderAdminItem(item, `<div class="ob-details"><div class="item-meta">預計課程：${escapeHtml(item.actualCourse)}${item.difficulty ? `｜${escapeHtml(item.difficulty)}` : ""}</div>${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}${renderSpecialObAdoptionControl(item, sameDateOptions)}</div>`);
+        return renderAdminItem(item, `<div class="ob-details"><div class="item-meta">預計課程：${escapeHtml(item.actualCourse)}${item.difficulty ? `｜${escapeHtml(item.difficulty)}` : ""}</div>${differences}${renderSpecialObAdoptionControl(item, sameDateOptions)}</div>`, renderObPlanChanges(item));
       }
-      const detail = `<div class="ob-details"><div class="item-meta">預計課程：${escapeHtml(item.actualCourse)}${item.difficulty ? `｜${escapeHtml(item.difficulty)}` : ""}</div>${item.differenceReason ? `<div class="item-meta">差異：${escapeHtml(item.differenceReason)}</div>` : ""}${courseCorrection}<select class="admin-select" data-replacement-select="${escapeHtml(item.substituteId)}"><option value="">選擇替代 OB 課程</option>${sameDateOptions.map((option) => `<option value="${escapeHtml(option.calendarId)}">${escapeHtml(`${option.date} ${option.time}｜${option.courseName}｜${option.teacherName}`)}</option>`).join("")}</select><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="link-replacement" data-substitute-id="${escapeHtml(item.substituteId)}"><i data-lucide="link"></i>連結並重新核對</button></div></div>`;
-      return renderAdminItem(item, detail);
+      const detail = `<div class="ob-details"><div class="item-meta">預計課程：${escapeHtml(item.actualCourse)}${item.difficulty ? `｜${escapeHtml(item.difficulty)}` : ""}</div>${differences}${courseCorrection}<select class="admin-select" data-replacement-select="${escapeHtml(item.substituteId)}"><option value="">選擇替代 OB 課程</option>${sameDateOptions.map((option) => `<option value="${escapeHtml(option.calendarId)}">${escapeHtml(`${option.date} ${option.time}｜${option.courseName}｜${option.teacherName}`)}</option>`).join("")}</select><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="link-replacement" data-substitute-id="${escapeHtml(item.substituteId)}"><i data-lucide="link"></i>連結並重新核對</button></div></div>`;
+      return renderAdminItem(item, detail, renderObPlanChanges(item));
     }
 
     async function openAdminInvitations() {

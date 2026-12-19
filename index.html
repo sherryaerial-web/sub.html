@@ -1099,7 +1099,27 @@
     .ob-review-label { font-size: .86em; font-weight: 700; }
     [data-ob-change="course"] { background: #f8e8d4; color: #70430f; font-weight: 700; }
     [data-ob-change="difficulty"] { background: #f5e2e6; color: #782d4a; font-weight: 700; }
-    [data-ob-change="teacher"] { background: #e9eff4; color: #37586d; }
+    [data-ob-change="teacher"], [data-ob-change="signal"] { background: #e9eff4; color: #37586d; }
+    .ob-batch-panel { margin-bottom: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-inline-size: 0; overflow-wrap: anywhere; }
+    .ob-batch-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: start; cursor: pointer; }
+    .ob-batch-toggle > span { min-inline-size: 0; display: grid; gap: 4px; }
+    .ob-batch-toggle strong { font-size: 1.05rem; }
+    .ob-batch-toggle svg { flex-shrink: 0; }
+    .ob-batch-body { display: grid; gap: 12px; padding: 0 16px 16px; }
+    .ob-batch-body .admin-item-actions { margin-top: 6px; flex-wrap: wrap; }
+    .ob-batch-body .admin-item-actions button { max-inline-size: 100%; white-space: normal; }
+    .ob-batch-group, .ob-batch-result { display: grid; min-inline-size: 0; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .ob-batch-group-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .ob-batch-group-head > div { min-inline-size: 0; }
+    .ob-batch-row { display: grid; grid-template-columns: minmax(112px, 1fr) minmax(0, 3fr); align-items: start; gap: 4px 16px; border-top: 1px solid var(--line); padding-top: 9px; }
+    .ob-batch-row > div { min-inline-size: 0; }
+    .ob-batch-note { margin-top: 3px; white-space: pre-wrap; }
+    .ob-batch-manual { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+    @media (max-width: 600px) {
+      .ob-batch-toggle, .ob-batch-body { padding-inline: 12px; }
+      .ob-batch-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+      .ob-batch-body .admin-item-actions > button { flex: 1 1 auto; justify-content: center; }
+    }
     .course-adjustment-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
     .course-adjustment-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .course-adjustment-flow { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); gap: 10px; align-items: stretch; }
@@ -2902,7 +2922,7 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=appearance-save-recovery-20261201"></script>
+  <script src="admin-transport.js?v=ob-batch-20261220"></script>
   <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
   <script src="personal-appearance.js?v=appearance-save-recovery-20261201"></script>
   <script>
@@ -2938,6 +2958,7 @@
     let selectedLeaveDates = new Set();
     let selectedLeaveCourses = new Set();
     let adminDashboard = null;
+    let obBatchState = null;
     let monthlyDiscountDashboard = null;
     let monthlyDiscountIssue = "";
     let monthlyDiscountRequest = 0;
@@ -5171,12 +5192,14 @@
 
     function applySession(session, sessionToken = "", verified = true) {
       const previousAccount = authState.teacherName;
+      const previousToken = authState.sessionToken;
       authState.sessionToken = sessionToken || session.sessionToken || authState.sessionToken;
       authState.teacherName = session.teacherName || "";
       authState.role = session.role || "";
       authState.managementCapabilities = Array.isArray(session.managementCapabilities)
         ? session.managementCapabilities
         : [];
+      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken || !authState.managementCapabilities.includes("course_admin")) obBatchState = null;
       if (previousAccount !== authState.teacherName) {
         resetTeacherHome();
         getMainQueryPreferences();
@@ -5832,6 +5855,7 @@
       selectedLeaveCourses = new Set();
       rentalState = { catalog: null, catalogFetchedAt: 0, preview: null, previewSignature: "", loading: false };
       adminDashboard = null;
+      obBatchState = null;
       monthlyDiscountDashboard = null;
       monthlyDiscountIssue = "";
       mainAssuranceState.writes = Object.create(null);
@@ -10557,6 +10581,176 @@
       host.innerHTML = panels + entries.map(key => '<button type="button" class="compact-button" data-classroom-open="' + key + '">' + escapeHtml(titles[key] || key) + '</button>').join(" ");
       host.hidden = !panels && !entries.length;
     }
+    function getObBatchState() {
+      if (!authState.sessionToken || !authState.teacherName || authState.actingTeacherName || !authState.managementCapabilities.includes("course_admin")) {
+        obBatchState = null;
+        return null;
+      }
+      if (!obBatchState || obBatchState.account !== authState.teacherName || obBatchState.token !== authState.sessionToken) {
+        obBatchState = { account: authState.teacherName, token: authState.sessionToken, expanded: false, busy: "", preview: null, result: null, error: "", consumedToken: "" };
+      }
+      return obBatchState;
+    }
+
+    function isObBatchView() {
+      return activeViewId === "view-admin" && activeAdminSection === "courses" && ["obWork", "exceptions"].includes(activeAdminTab);
+    }
+
+    function renderObBatchLocation(item) {
+      const roomPattern = /^\s*([ABCD])(?:$|\s|[－—–-]|教室|館)/i;
+      const room = (String(item.room || "").match(roomPattern) || String(item.originalCourse || "").match(roomPattern))?.[1]?.toUpperCase();
+      return room ? `${["A", "B"].includes(room) ? "晴光" : "劍潭"} ${room} 教室` : "";
+    }
+
+    function getObBatchChangeLabels(item, group) {
+      const labels = [];
+      if (group && item.originalCourse && group.course) {
+        const original = parseClaimCourseOption(String(item.originalCourse).normalize("NFKC"));
+        const planned = parseClaimCourseOption(String(group.course).normalize("NFKC"));
+        if (normalizeCourseName(original.courseTypeName) !== normalizeCourseName(planned.courseTypeName) ||
+            normalizeClaimDifficulty(original.difficulty) !== normalizeClaimDifficulty(planned.difficulty)) {
+          labels.push({ type: "course", label: "課程／難度有變更" });
+        }
+      }
+      if (item.changed) labels.push({ type: "signal", label: "OB 有異動，待核對" });
+      return labels;
+    }
+
+    function renderObBatchItem(item, group = null) {
+      const teacher = group ? group.teacher : item.teacher;
+      const course = group ? group.course : item.course;
+      const location = renderObBatchLocation(item);
+      const labels = getObBatchChangeLabels(item, group);
+      return `<div class="ob-batch-row"><div><strong>${escapeHtml(item.date)} ${escapeHtml(item.time)}</strong>${location ? `<div class="item-meta">${escapeHtml(location)}</div>` : ""}<div class="item-meta">Calendar ID ${escapeHtml(item.calendarId || "—")}</div></div><div>
+        <div class="item-meta">原課程 ${escapeHtml(item.originalTeacher)} · ${escapeHtml(item.originalCourse)}</div>
+        <div><strong>→ ${escapeHtml(teacher)} · ${escapeHtml(course)}</strong></div>
+        ${labels.length ? `<div class="ob-review-changes">${labels.map(change => `<span class="ob-review-label" data-ob-change="${change.type}">${change.label}</span>`).join("")}</div>` : ""}
+        ${item.reason ? `<div class="item-meta form-error">${escapeHtml(item.reason)}</div>` : ""}
+        ${item.note ? `<div class="item-meta ob-batch-note">備註：${escapeHtml(item.note)}</div>` : ""}
+      </div></div>`;
+    }
+
+    function renderObBatchPanel() {
+      const state = getObBatchState();
+      if (!state) return "";
+      const preview = state.preview;
+      const groups = preview?.groups || [];
+      const manual = preview?.manual || [];
+      const count = groups.reduce((total, group) => total + group.items.length, 0);
+      const blocked = Boolean(state.busy);
+      const header = `<button type="button" class="ob-batch-toggle" data-admin-action="toggle-ob-batch" aria-expanded="${state.expanded}" aria-controls="ob-batch-body"><span><strong>一鍵整理改課</strong><span class="item-meta">${preview ? `${escapeHtml(preview.month)}｜${count} 堂可分組、${manual.length} 堂需個別處理` : "依目標老師與課程分組，可依組到 OB 後台調整"}</span></span><i data-lucide="${state.expanded ? "chevron-up" : "chevron-down"}"></i></button>`;
+      if (!state.expanded) return header;
+      const result = state.result;
+      const resultHtml = result ? `<div class="ob-batch-result" role="status"><strong>核對 ${result.checked} 堂 · 符合 ${result.matched} 堂 · 剩餘 ${result.remaining} 堂</strong><div class="item-meta">${escapeHtml(result.message || (result.checked === 0 ? "這次未找到可核對的 OB 異動。" : ""))}${result.remaining > 0 ? " 仍有課程待處理，可確認 OB 已儲存後核對該組。" : ""}</div>${(result.results || []).map(item => `<div class="item-meta">${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.teacher)} · ${escapeHtml(item.course)}｜${item.matched ? "已核對" : escapeHtml(item.reason || "尚未符合")}</div>`).join("")}</div>` : "";
+      const canCheck = Boolean(preview?.token && count);
+      return `${header}<div class="ob-batch-body" id="ob-batch-body">
+        <div class="item-meta">按分組清單在 OB 後台修改並儲存。回來核對後，教室系統會更新符合的代課紀錄。</div>
+        <div class="admin-item-actions">
+          <button type="button" class="primary-button inline-button" data-admin-action="check-ob-batch" ${blocked || !canCheck ? "disabled" : ""}><i data-lucide="list-checks"></i>核對 OB 異動</button>
+          <button type="button" class="compact-button" data-admin-action="refresh-ob-batch" ${blocked ? "disabled" : ""}><i data-lucide="refresh-cw"></i>更新整理清單</button>
+        </div>
+        ${preview && !preview.signalReady && count ? '<div class="item-meta">目前尚無可用的 OB 異動訊號。也可以儲存後按該組「核對這組」。</div>' : ""}
+        ${state.busy ? `<div class="item-meta" role="status">${state.busy === "check" ? "核對進行中，請稍候…" : "正在整理清單…"}</div>` : ""}
+        ${state.error ? `<div class="state error" role="alert">${escapeHtml(state.error)}</div>` : ""}
+        ${resultHtml}
+        ${groups.map((group, index) => `<article class="ob-batch-group"><div class="ob-batch-group-head"><div><strong>${escapeHtml(group.teacher)}｜${escapeHtml(group.course)}</strong><div class="item-meta">${group.items.length} 堂 · Class ID ${escapeHtml(group.classId || "—")}</div></div><div class="admin-item-actions"><button type="button" class="compact-button" data-admin-action="copy-ob-batch-group" data-group-index="${index}" ${!group.items.length ? "disabled" : ""}><i data-lucide="copy"></i>複製清單</button><button type="button" class="compact-button" data-admin-action="check-ob-batch-group" data-group-index="${index}" ${blocked || !preview.token || !group.items.length ? "disabled" : ""}><i data-lucide="check"></i>核對這組</button></div></div>${group.items.map(item => renderObBatchItem(item, group)).join("")}</article>`).join("")}
+        ${manual.length ? `<div class="ob-batch-manual"><strong>需個別處理 · ${manual.length} 堂</strong><div class="item-meta">請在下方原有 OB 核對清單處理。</div>${manual.map(item => renderObBatchItem(item)).join("")}</div>` : ""}
+        ${preview && !count && !manual.length ? '<div class="item-meta">目前沒有需整理的代課。</div>' : ""}
+      </div>`;
+    }
+
+    function updateObBatchPanel(state) {
+      if (getObBatchState() !== state || !isObBatchView()) return;
+      const host = byId("admin-ob-batch");
+      if (!host) return;
+      host.innerHTML = renderObBatchPanel();
+      refreshIcons();
+    }
+
+    async function fetchObBatchPreview(state) {
+      try {
+        const preview = await callPostApi("previewObBatch");
+        if (getObBatchState() !== state) return;
+        if (!preview || !Array.isArray(preview.groups) || !Array.isArray(preview.manual) || preview.groups.some(group => !Array.isArray(group.items))) throw new Error("整理清單格式不完整");
+        if (preview.token && preview.token === state.consumedToken) throw new Error("請取得新的核對清單");
+        state.preview = preview;
+      } catch (error) {
+        if (getObBatchState() === state) state.error = [state.error, `整理清單未更新：${error.message}`].filter(Boolean).join("。 ");
+      }
+    }
+
+    async function refreshObBatchPreview() {
+      const state = getObBatchState();
+      if (!state || !isObBatchView() || state.busy) return;
+      state.busy = "preview";
+      state.preview = null;
+      state.error = "";
+      updateObBatchPanel(state);
+      await fetchObBatchPreview(state);
+      state.busy = "";
+      updateObBatchPanel(state);
+    }
+
+    async function toggleObBatchPanel() {
+      const state = getObBatchState();
+      if (!state || !isObBatchView()) return;
+      state.expanded = !state.expanded;
+      updateObBatchPanel(state);
+      if (state.expanded && !state.preview) await refreshObBatchPreview();
+    }
+
+    async function copyObBatchGroup(index) {
+      const state = getObBatchState();
+      const group = state?.preview?.groups[index];
+      if (!isObBatchView() || !group?.items.length) return;
+      const lines = group.items.map(item => {
+        const labels = getObBatchChangeLabels(item, group).map(change => change.label);
+        return [
+          `${item.date} ${item.time}｜${renderObBatchLocation(item) || item.originalCourse}｜Calendar ID ${item.calendarId || "—"}`,
+          `${item.originalTeacher} · ${item.originalCourse} → ${group.teacher} · ${group.course}${labels.length ? `（${labels.join("、")}）` : ""}`,
+          item.note ? `備註：${item.note}` : ""
+        ].filter(Boolean).join("\n");
+      });
+      const text = [`${state.preview.month}｜${group.teacher}｜${group.course}（Class ID ${group.classId || "—"}）`, ...lines].join("\n\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        if (getObBatchState() === state && isObBatchView()) setNotice("整組改課清單已複製。");
+      } catch (error) {
+        if (getObBatchState() === state && isObBatchView()) window.prompt("請選取並複製整組清單", text);
+      }
+    }
+
+    async function checkObBatch(groupIndex = null) {
+      const state = getObBatchState();
+      if (!state || !isObBatchView() || state.busy || !state.preview?.token) return;
+      const preview = state.preview;
+      if (groupIndex === null ? !preview.groups.some(group => group.items.length) : !Number.isInteger(groupIndex) || !preview.groups[groupIndex]?.items.length) return;
+      state.busy = "check";
+      state.error = "";
+      state.result = null;
+      state.consumedToken = preview.token;
+      updateObBatchPanel(state);
+      const params = { token: preview.token };
+      if (groupIndex !== null) params.groupIndex = String(groupIndex);
+      try {
+        const result = await callPostApi("checkObBatch", params);
+        if (getObBatchState() !== state) return;
+        if (!result || ![result.checked, result.matched, result.remaining].every(value => Number.isInteger(value) && value >= 0)) throw new Error("核對回覆不完整");
+        state.result = result;
+      } catch (error) {
+        if (getObBatchState() === state) state.error = `本次核對未確認：${error.message}。請先查看更新後的待處理紀錄，確認結果再核對。`;
+      } finally {
+        if (getObBatchState() === state) {
+          state.preview = null;
+          try { await fetchAdminDashboard(true, !isObBatchView()); }
+          catch (error) { if (getObBatchState() === state) state.error = [state.error, `管理資料更新失敗：${error.message}`].filter(Boolean).join("。 "); }
+          if (getObBatchState() === state && isObBatchView()) await fetchObBatchPreview(state);
+        }
+        state.busy = "";
+        updateObBatchPanel(state);
+      }
+    }
+
     function renderAdminTab(fromDashboard = false) {
       if (activeAdminTab !== "raffle" && raffleMountedRoot === byId("admin-tab-content")) clearRaffleWorkspace();
       // Older deep links and internal refresh paths set only activeAdminTab.
@@ -10716,9 +10910,10 @@
           ${activeInvitees.map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}</div><div class="item-meta">${item.courseMonth ? escapeHtml(formatAdminMonthLabel(item.courseMonth)) + "代課｜" : ""}開放：${escapeHtml(item.openedAt)}｜首次查看：${escapeHtml(item.viewedAt || "尚未查看")}</div><div class="admin-item-actions"><button class="danger-button" type="button" data-admin-action="close-invitation" data-teacher-name="${escapeHtml(item.teacherName)}" data-course-month="${escapeHtml(item.courseMonth || "")}"><i data-lucide="user-x"></i>關閉邀請</button></div></div></article>`).join("") || '<div class="state">目前沒有邀請中的老師</div>'}`;
       } else if (activeAdminTab === "obWork" || activeAdminTab === "exceptions") {
         const items = data[activeAdminTab] || [];
-        content.innerHTML = items.length
+        const batchPanel = renderObBatchPanel();
+        content.innerHTML = (batchPanel ? `<section class="ob-batch-panel" id="admin-ob-batch">${batchPanel}</section>` : "") + (items.length
           ? renderAdminObSections(items, data.replacementOptions || [])
-          : `<div class="state">目前沒有${activeAdminTab === "obWork" ? "待處理 OB" : "核對異常"}</div>`;
+          : `<div class="state">目前沒有${activeAdminTab === "obWork" ? "待處理 OB" : "核對異常"}</div>`);
       } else if (activeAdminTab === "courseAdjustments") {
         const items = data.courseAdjustments || [];
         content.innerHTML = items.length
@@ -12301,6 +12496,11 @@ https://sherryaerial-web.github.io/sub.html/
       if (!button) return;
       try {
         const action = button.dataset.adminAction;
+        if (action === "toggle-ob-batch") return await toggleObBatchPanel();
+        if (action === "refresh-ob-batch") return await refreshObBatchPreview();
+        if (action === "copy-ob-batch-group") return await copyObBatchGroup(Number(button.dataset.groupIndex));
+        if (action === "check-ob-batch") return await checkObBatch();
+        if (action === "check-ob-batch-group") return await checkObBatch(Number(button.dataset.groupIndex));
         if (action === "switch-invoice-tab") {
           activeInvoiceTab = button.dataset.invoiceTab || "pending";
           renderInvoiceAdminTab();

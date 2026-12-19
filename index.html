@@ -10706,8 +10706,11 @@
           const targetAttribute = isSpecialCancellation
             ? `data-special-group-id="${escapeHtml(item.specialGroupId)}"`
             : `data-substitute-id="${escapeHtml(item.substituteId)}"`;
+          const approveAction = item.changeApprovalIssue
+            ? `<div class="item-meta">${escapeHtml(item.changeApprovalIssue)}</div>`
+            : `<button class="compact-button" type="button" data-admin-action="${actionName}" data-decision="approve" ${targetAttribute}><i data-lucide="check"></i>核准</button>`;
           const actions = canResolve
-            ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="${actionName}" data-decision="approve" ${targetAttribute}><i data-lucide="check"></i>核准</button><button class="danger-button" type="button" data-admin-action="${actionName}" data-decision="reject" ${targetAttribute}><i data-lucide="x"></i>駁回</button></div>`
+            ? `<div class="admin-item-actions">${approveAction}<button class="danger-button" type="button" data-admin-action="${actionName}" data-decision="reject" ${targetAttribute}><i data-lucide="x"></i>駁回</button></div>`
             : "";
           return renderAdminItem(item, actions);
         }).join("") || '<div class="state">目前沒有取消或退出申請</div>';
@@ -11736,13 +11739,13 @@
 
     async function resolveAdminChangeRequest(substituteId, decision, reason) {
       const result = await callPostApi("resolveChangeRequest", { substituteId, decision, reason });
-      const withdrawalReopened = decision === "approve" && result.requestType === "withdrawal";
-      const needsObRestore = decision === "approve" && result.requestType === "cancellation";
-      setNotice(withdrawalReopened
-        ? "退出申請已核准，課程已重新開放領取。"
-        : needsObRestore
-        ? "申請已核准。請先在 OB 恢復原課程，再依序按「同步 OB 課表」與「重新核對 OB」；核對完成後才會重新開放。"
-        : (decision === "approve" ? "申請已核准。" : "申請已駁回。"));
+      if (decision === "approve" && (result.specialGroupId || result.requestType === "cancellation")) {
+        setNotice("申請已核准。請先在 OB 恢復原課程，再依序按「同步 OB 課表」與「重新核對 OB」。核對完成後才會重新開放。");
+      } else if (decision === "approve" && result.requestType === "withdrawal") {
+        setNotice("退出申請已核准，課程已重新開放領取。");
+      } else {
+        setNotice(decision === "approve" ? "申請已核准。" : "申請已駁回。");
+      }
       await fetchAdminDashboard();
     }
 

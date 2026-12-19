@@ -2575,6 +2575,7 @@
                     <button id="admin-leave-pause" class="compact-button" type="button"><i data-lucide="pause"></i>暫停請假登記</button>
                     <button id="admin-export-all" class="compact-button" type="button"><i data-lucide="file-spreadsheet"></i>匯出全部管理報表</button>
                   </div>
+                  <div id="admin-ob-usage" class="admin-sync-status working" hidden></div>
                   <div id="admin-sync-status" class="admin-sync-status" role="status" aria-live="polite"></div>
                 </div>
               </div>
@@ -9596,6 +9597,32 @@
       }
     }
 
+    function renderAdminObUsage(usage) {
+      const node = byId("admin-ob-usage");
+      if (!node) return;
+      node.hidden = !usage;
+      if (!usage) { node.textContent = ""; return; }
+      const clock = value => new Date(value + 8 * 3600000).toISOString().slice(11, 16);
+      const now = Date.now();
+      const current = usage.resetAt > now && Number.isInteger(usage.remaining);
+      const blocked = usage.blockedUntil > now;
+      const reserved = current && usage.remaining <= 30;
+      const parts = [];
+      if (blocked) parts.push("OB 暫時限流，" + clock(usage.blockedUntil) + " 後可再試");
+      else if (current) {
+        parts.push("教室 OB 額度剩 " + usage.remaining + (usage.limit ? " / " + usage.limit : "") + " 次");
+        parts.push(clock(usage.resetAt) + " 重設");
+        if (reserved) parts.push("暫停背景查詢，預留給登記、換課及關課");
+      } else parts.push("教室 OB 額度待下次查詢確認");
+      if ((current || blocked) && usage.observedAt) parts.push(clock(usage.observedAt) + " 更新");
+      if (usage.connected && usage.lastEventAt) {
+        const last = new Date(usage.lastEventAt + 8 * 3600000).toISOString();
+        parts.push("最近收到 OB 異動 " + last.slice(5, 10).replace("-", "/") + " " + last.slice(11, 16));
+      }
+      node.className = "admin-sync-status" + (blocked ? " error" : reserved ? "" : " working");
+      node.textContent = parts.join(" ｜ ");
+    }
+
     function renderAdminDashboard() {
       if (activeAdminSection === "dashboard" && activeAdminTab !== "pendingInvitations") {
         activeAdminSection = ADMIN_TAB_SECTIONS[activeAdminTab] || "courses";
@@ -9604,6 +9631,7 @@
         activeAdminSection = ADMIN_TAB_SECTIONS[activeAdminTab];
       }
       const data = adminDashboard || {};
+      renderAdminObUsage(data.courseClosure?.obUsage);
       const actingSelect = byId("admin-act-as");
       const teacherNames = (data.teachers || []).filter((name) => name && name !== authState.teacherName);
       actingSelect.innerHTML = '<option value="">選擇老師</option>' + teacherNames
@@ -11673,7 +11701,11 @@
         return result;
       } catch (error) {
         adminSyncStatus.className = "admin-sync-status error";
-        adminSyncStatus.textContent = "同步失敗，請查看錯誤訊息";
+        const message = String(error?.message || "");
+        const retry = message.match(/\d\d:\d\d 後/)?.[0];
+        adminSyncStatus.textContent = /HTTP 429|OB 暫時限流/.test(message)
+          ? "同步暫停，OB 暫時限流" + (retry ? "，請於 " + retry + "再試" : "，請稍後再試")
+          : "同步失敗，請查看錯誤訊息";
         throw error;
       } finally {
         adminSyncButton.disabled = false;

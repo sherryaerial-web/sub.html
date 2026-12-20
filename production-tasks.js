@@ -64,14 +64,29 @@
   }
   const when=value=>Number.isSafeInteger(value)&&value>0?new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value)):'待確認';
   const needsReview=r=>r.state==='manual'||r.state==='review';
+  const taipeiDay=value=>Number.isSafeInteger(value)&&value>0?new Date(value+28800000).toISOString().slice(0,10):'';
+  function photoBookingText(row,evidence){
+    const submitted=row.submittedAt,day=taipeiDay(submitted);
+    const active=(Array.isArray(evidence.verifiedRows)?evidence.verifiedRows:[]).filter(v=>v.bookingStatus==='active'&&v.classStatus==='active');
+    const sameDay=active.filter(v=>day&&taipeiDay(v.startsAt)===day).at(-1);
+    const previous=active.filter(v=>day&&taipeiDay(v.startsAt)===taipeiDay(submitted-86400000)&&Number.isSafeInteger(v.endsAt)&&v.endsAt>v.startsAt&&v.endsAt<=submitted&&submitted-v.endsAt<=86400000).at(-1);
+    const isCrossDay=row.reason==='photo_previous_day_review'||evidence.sourceKind==='owner_authorized_photo_exception'||(row.review&&previous);
+    if(isCrossDay){
+      if(!previous)return '前一日預約仍待核對';
+      const booking='已核對前一日有效預約：'+when(previous.startsAt)+'，'+when(previous.endsAt)+' 結束。打卡照片於 '+when(submitted)+' 提交。';
+      if(evidence.sourceKind==='owner_authorized_photo_exception')return booking+' 本筆為教室人工核准，原圖未能核對。';
+      return booking+(row.review?.decision==='approve'?' 已由老師確認跨日申請。':row.review?.decision==='reject'?' 已由老師退回跨日申請。':' 跨日申請由老師確認照片是否屬於該次課程。');
+    }
+    return sameDay?'已核對同日有效預約：'+when(sameDay.startsAt):'同日預約仍待核對';
+  }
   function renderItems(items,{readOnly=true,query='',type='',state=''}={}){
     if(!Array.isArray(items)||items.length>500)throw Error('申請清單不完整。');
     const needle=String(query).trim().toLowerCase();
     return items.filter(r=>(!type||r.kind===type)&&(!state||r.state===state||state==='pending'&&needsReview(r)||state==='queued'&&r.state==='working')&&(!needle||[r.member?.studentName,r.member?.email,r.subject?.studentName,r.subject?.email].some(s=>String(s||'').toLowerCase().includes(needle))))
       .sort((a,b)=>Number(needsReview(b))-Number(needsReview(a))).map(r=>{
-      const e=r.evidence||{},p=e.purchase,trial=e.trial,proof=e.verifiedRows?.find(v=>v.bookingStatus==='active'&&v.classStatus==='active'),canDecide=!readOnly&&r.canDecide===true,resume=canDecide&&r.review?.decision==='approve';
+      const e=r.evidence||{},p=e.purchase,trial=e.trial,canDecide=!readOnly&&r.canDecide===true,resume=canDecide&&r.review?.decision==='approve';
       const findingLabels={yes:'看得見',no:'未看到',uncertain:'待確認'},findings=[['festiveClothing','活動衣著'],['christmasElements','聖誕元素'],['studioTag','教室標註']].map(([k,label])=>`<li>${label}：${Object.hasOwn(findingLabels,r.ai?.findings?.[k])?findingLabels[r.ai.findings[k]]:'待確認'}</li>`).join('');
-      const evidence=r.kind==='photo'?`<p>${proof?'已核對同日有效預約：'+escape(when(proof.startsAt)):'同日預約仍待核對'}</p><ul>${findings}</ul><p>照片初判：${escape(r.ai?.reason||'請老師至學生原 LINE 對話核對截圖。')}</p>`:`<p>新朋友：${escape(r.subject?.studentName||'待核對')} · ${escape(r.subject?.email||'')}</p><p>購卡：${p?.paymentStatus==='paid'&&p?.price>0?'已付款，金額 '+escape(p.price):'付款／金額需確認'}</p><p>體驗課：${trial?.isTrial===true?'已確認':trial?.isTrial===false?'不符合':'需老師確認'}${trial?.endsAt?' · '+escape(when(trial.endsAt))+' 結束':''}</p><p>${Number.isSafeInteger(e.historyCount)?'已取得 '+e.historyCount+' 筆購卡紀錄。':''}${e.historyCoverageVerified===true?'已核對完整購卡歷史':'完整購卡歷史仍需老師核對'}</p>`;
+      const evidence=r.kind==='photo'?`<p>${escape(photoBookingText(r,e))}</p><ul>${findings}</ul><p>照片初判：${escape(r.ai?.reason||'請老師至學生原 LINE 對話核對截圖。')}</p>`:`<p>新朋友：${escape(r.subject?.studentName||'待核對')} · ${escape(r.subject?.email||'')}</p><p>購卡：${p?.paymentStatus==='paid'&&p?.price>0?'已付款，金額 '+escape(p.price):'付款／金額需確認'}</p><p>體驗課：${trial?.isTrial===true?'已確認':trial?.isTrial===false?'不符合':'需老師確認'}${trial?.endsAt?' · '+escape(when(trial.endsAt))+' 結束':''}</p><p>${Number.isSafeInteger(e.historyCount)?'已取得 '+e.historyCount+' 筆購卡紀錄。':''}${e.historyCoverageVerified===true?'已核對完整購卡歷史':'完整購卡歷史仍需老師核對'}</p>`;
       const checks=canDecide&&!resume?`<div class="ptasks-checks">${(r.requiredConfirm||[]).filter(k=>Object.hasOwn(confirmations,k)).map(k=>`<label><input type="checkbox" data-task-confirm="${escape(k)}"> <span>${escape(confirmations[k])}</span></label>`).join('')}</div>`:'';
       const actions=canDecide?`${checks}<div class="ptasks-actions"><button type="button" class="compact-button" data-task-decide="approve">${resume?'續處理已核准申請':'核准並加 '+(r.kind==='photo'?1:3)+' 顆星星'}</button>${resume?'':'<button type="button" class="compact-button" data-task-decide="reject">退回申請（不加星）</button>'}</div>`:'';
       return `<article class="ptasks-card" data-task-id="${escape(r.id)}"><div class="ptasks-row"><strong>${escape(labels[r.kind]||'活動申請')}</strong><span class="status-pill">${escape(states[r.state]||'狀態需確認')}</span></div><h4>${escape(r.member?.studentName||'會員待核對')}</h4><p class="item-meta">${escape(r.member?.email||'')} · ${escape(when(r.submittedAt))} 提交</p>${r.award?`<p>已發放 ${escape(r.award.stars)} 顆星星</p>`:''}<details${needsReview(r)?' open':''}><summary>查看核對紀錄</summary>${evidence}${r.kind==='photo'?'<p class="item-meta">需要人工確認時，請核對學生原 LINE 對話中的這張截圖；此處不會再次呼叫 AI。</p>':''}</details>${actions}${!readOnly&&r.canRefresh===true?'<button type="button" class="compact-button" data-task-refresh>重新核對 OB 資料</button>':''}${r.state==='manual'&&!canDecide?'<p class="item-meta">'+(r.review?.decision==='approve'?'已有核准紀錄；尚未完成的部分請由原核准老師續處理。':'目前僅供查看；資料或審核權限尚未就緒時不會加星。')+'</p>':''}</article>`;

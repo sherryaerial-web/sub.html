@@ -17,3 +17,39 @@
 
 .classroom-logo-surprise svg{width:1.9rem;height:2.1rem;stroke:currentColor;stroke-width:2.5;fill:none}
 .classroom-anniversary-ball{display:grid;place-items:center;width:1.7rem;height:1.7rem;border:2px solid #825846;border-radius:50%;background:linear-gradient(150deg,#fff1c1,#e5ac83);color:#775248;font-size:1rem}
+
+/* Substitute story: keep all controls outside the exported artwork. */
+.ig-reminder {
+  width:100%; margin-bottom:16px; padding:16px 20px; display:flex; align-items:center; gap:14px;
+  border:1px solid var(--line-strong); border-radius:var(--panel-radius,14px);
+  color:var(--sea-800); background:var(--surface); font:inherit; text-align:left; cursor:pointer;
+}
+.ig-reminder:hover { background:var(--soft); }
+.ig-reminder > span { display:grid; gap:4px; flex:1; }
+.ig-reminder svg { width:21px; height:21px; }
+.ig-panel { overflow-wrap:anywhere; }
+.ig-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(245px,355px); gap:24px; align-items:start; }
+.ig-copy, .ig-preview { min-width:0; }
+.ig-copy h4 { margin:8px 0; color:var(--sea-800); font-size:20px; }
+.ig-copy p { margin:8px 0; line-height:1.65; }
+.ig-copy summary { cursor:pointer; padding:12px 0; font-weight:600; }
+.ig-issues { color:var(--danger); }
+.ig-issues ul { padding-left:20px; max-height:245px; overflow:auto; }
+.ig-issues li { padding:5px 0; }
+.ig-rows { margin:16px 0; border-block:1px solid var(--line); }
+.ig-rows > div { max-height:286px; overflow:auto; padding-bottom:4px; }
+.ig-rows p { display:grid; grid-template-columns:5.3em 3.8em 1.25em minmax(0,1.6fr) minmax(0,1fr); gap:4px; align-items:baseline; font-size:14px; font-variant-numeric:tabular-nums; }
+.ig-rows p.ig-stop { color:var(--danger); }
+@media(max-width:520px) { .ig-rows p { font-size:12px; gap:2px; } }
+.ig-actions,.ig-paging { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.ig-actions:empty,.ig-feedback:empty { display:none; }
+.ig-finish { margin-top:22px; border-top:1px solid var(--line); padding-top:18px; }
+.ig-feedback { font-weight:600; color:var(--sea-800); }
+.ig-paging { justify-content:space-between; margin-bottom:12px; }
+.ig-preview img { width:100%; max-width:100%; aspect-ratio:9/16; display:block; border:1px solid var(--line); -webkit-touch-callout:default; }
+@media(max-width:760px) {
+  .ig-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .ig-preview { width:100%; max-width:390px; margin:auto; }
+  .ig-paging .compact-button { min-width:0; width:auto; padding-inline:10px; }
+  .ig-actions > button { flex:1 1 auto; }
+}

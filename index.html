@@ -2910,8 +2910,8 @@
     <header><h2 id="classroom-tool-title"></h2><button type="button" class="compact-button" data-tool-close>關閉</button></header>
     <p role="status" aria-live="polite"></p><div data-tool-body></div>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261201">
-  <script src="classroom-course-tools.js?v=20261212"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261223-ig">
+  <script src="classroom-course-tools.js?v=20261223-ig-blue"></script>
   <script src="classroom-finance-tools.js?v=20261201"></script>
   <script src="classroom-personal-tools.js?v=20261201"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -3018,6 +3018,7 @@
       changeRequests: "courses",
       exceptions: "courses",
       completed: "courses",
+      substituteIg: "courses",
       mainOperations: "courses",
       practice: "practice",
       payroll: "finance",
@@ -3045,7 +3046,7 @@
       students: "學生與活動", operations: "每月作業", notifications: "通知發送", tools: "系統工具"
     };
     const ADMIN_COURSE_GROUPS = {
-      arrangement: ["pendingInvitations", "activeInvitees"],
+      arrangement: ["pendingInvitations", "activeInvitees", "substituteIg"],
       changes: ["courseAdjustments", "changeRequests", "delayClosures", "closureManagement"],
       reconcile: ["obWork", "missingObCancellations", "exceptions"],
       history: ["completed", "mainOperations"]
@@ -3054,7 +3055,7 @@
       pendingInvitations: "待邀請", activeInvitees: "邀請中", courseAdjustments: "調課確認",
       changeRequests: "取消／退出", delayClosures: "代關課程", closureManagement: "關課管理",
       obWork: "待處理 OB", missingObCancellations: "OB 已取消", exceptions: "核對異常",
-      completed: "已完成", mainOperations: "履歷・追蹤"
+      completed: "已完成", mainOperations: "履歷・追蹤", substituteIg: "IG 代課公告"
     };
     const ADMIN_HOME_SHORTCUTS = [
       { id: "pendingInvitations", title: "代課邀請", icon: "send", detail: "開放與追蹤領課", default: true },
@@ -3146,7 +3147,7 @@
         count = Array.isArray(items) ? String(items.length) : "0";
       }
       const label = ADMIN_TAB_LABELS[tab] || tab;
-      return tab === "mainOperations" ? label : `${label}（${count}）`;
+      return ["mainOperations", "substituteIg"].includes(tab) ? label : `${label}（${count}）`;
     }
 
     function syncWorkspaceNavigation(viewId) {
@@ -4684,7 +4685,7 @@
     }
 
     function monthlyAutomaticStatusLabel(status) {
-      return ({ sent: "已通知", due: "待補送", upcoming: "尚未到期" })[status] || "待處理";
+      return ({ sent: "已通知", skipped: "已略過", due: "待補送", upcoming: "尚未到期" })[status] || "待處理";
     }
 
     function monthlyOperationStatusLabel(item) {
@@ -4728,11 +4729,25 @@
       return match ? match[1] : "";
     }
 
+    function monthlyWorkList(monthly) {
+      const rows = monthly?.operations || [];
+      const done = id => rows.some(row => row.id === id && row.status === "completed");
+      const retired = item => item.retired || (["open_leave", "send_leave_deadline"].includes(item.id) && done("close_leave")) ||
+        (item.id === "open_substitute" && done("close_substitute"));
+      const pending = [], history = [];
+      for (const item of rows) {
+        if (retired(item) || (item.status === "completed" && !item.notificationPending && !item.needsSync && !item.lastError)) {
+          history.push(item);
+        } else pending.push(item);
+      }
+      return { pending, history };
+    }
+
     function renderMonthlyOperationsPanel(data) {
       const monthly = data && data.monthlyOperations;
       if (!monthly) return "";
       const system = monthly.systemState || {};
-      const operations = monthly.operations || [];
+      const { pending: operations, history } = monthlyWorkList(monthly);
       const renderOperationRow = (item) => {
         const completed = item.status === "completed";
         const retryNotification = completed && item.notificationPending;
@@ -4782,7 +4797,17 @@
         </article>` : `
         <article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理操作</h3></div></article>`;
       const operationRows = operations.map(renderOperationRow).join("");
-      const automaticRows = (monthly.automaticReminders || []).map((item) => `
+      const reminders = monthly.automaticReminders || [];
+      const archived = history.concat(reminders.filter(item => ["skipped", "sent"].includes(item.status)));
+      const archiveRows = archived.map(item => {
+        const completed = item.status === "completed";
+        const status = item.automaticCutoffOnly ? "自動截止，未發通知" :
+          completed ? (item.notificationPending ? "階段已結束，未補發" : "已完成") : item.status === "sent" ? "已通知" : "已略過";
+        const optionalNotice = item.automaticCutoffOnly && item.canExecute && !item.needsSync
+          ? '<button type="button" class="compact-button" data-admin-action="execute-monthly-operation" data-operation-id="close_substitute">預覽截止通知</button>' : "";
+        return `<div class="monthly-automatic-row"><div><strong>${escapeHtml(item.label)}</strong><div class="item-meta">${escapeHtml([item.completedAt || item.sentAt, item.actor, item.lastError].filter(Boolean).join("｜"))}</div></div><span class="status-pill">${status}</span>${optionalNotice}</div>`;
+      }).join("");
+      const automaticRows = reminders.filter(item => !["sent", "skipped"].includes(item.status)).map((item) => `
         <div class="monthly-automatic-row">
           <div><strong>${escapeHtml(item.label)}</strong><div class="item-meta">${escapeHtml(formatMonthlyOperationsAt(item.scheduledAt))}｜${escapeHtml(notificationAudienceLabel(item.audienceMode))}</div></div>
           <span class="status-pill">${escapeHtml(monthlyAutomaticStatusLabel(item.status))}</span>
@@ -4804,9 +4829,11 @@
           </div>
           ${monthly.schedule && monthly.schedule.substituteScheduleConflict ? '<div class="notice visible error">本月日期較緊，代課／特別課若要保留完整 5 天，會超過建議結束日；請依現況決定。</div>' : ""}
           ${nextAction}
+          <button class="compact-button" type="button" data-admin-go-tab="substituteIg"><i data-lucide="image"></i>製作 IG 代課公告</button>
           <details class="monthly-flow-details"><summary>查看完整流程</summary><div class="monthly-flow-body">
-            <div class="monthly-operations-list">${operationRows || '<div class="state">目前沒有可顯示的月度操作</div>'}</div>
-            <details class="admin-control"><summary><strong>自動提醒時間</strong></summary><div class="monthly-automatic-list">${automaticRows}</div></details>
+            ${operationRows ? `<div class="monthly-operations-list">${operationRows}</div>` : ""}
+            ${automaticRows ? `<details class="admin-control"><summary><strong>自動提醒時間</strong></summary><div class="monthly-automatic-list">${automaticRows}</div></details>` : ""}
+            ${archiveRows ? `<details class="admin-control monthly-history"><summary><strong>已完成與略過（${archived.length}）</strong></summary><div class="monthly-automatic-list">${archiveRows}</div></details>` : ""}
           </div>
           </details>
         </section>`;
@@ -5022,8 +5049,7 @@
       const retry = operation.status === "completed" && operation.notificationPending;
       if (button) setButtonBusy(button, true, retry ? "重試中..." : "執行中...");
       try {
-        const params = { operation: operation.id, notificationOverrides };
-        if (operation.id === "publish_payroll_review" || operation.id === "open_substitute") params.expectedOperationMonth = operationMonth;
+        const params = { operation: operation.id, notificationOverrides, expectedOperationMonth: operationMonth };
         if (invitationPreview) params.invitationPreviewSignature = invitationPreview.signature;
         const result = await callApi("executeMonthlyOperation", params);
         if (result.inProgress) {
@@ -5037,6 +5063,9 @@
             ? "階段操作已完成，但通知尚未成功；可按同一顆按鈕重試通知。"
             : `${operation.label}已完成。`, notificationFailures.length ? "error" : "success");
         }
+        if (["open_substitute", "close_substitute"].includes(operation.id) && adminDashboard) {
+          await fetchAdminDashboard(false, true);
+        }
         await fetchNotificationAdminDashboard();
       } finally {
         if (button) setButtonBusy(button, false, "");
@@ -5045,7 +5074,9 @@
 
     async function executeMonthlyOperation(operationId, button = null) {
       const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
-      const operation = ((monthly && monthly.operations) || []).find((item) => item.id === operationId);
+      const {pending, history} = monthlyWorkList(monthly);
+      const operation = pending.find(item => item.id === operationId) ||
+        history.find(item => item.id === operationId && item.automaticCutoffOnly && !item.needsSync);
       if (!operation) throw new Error("找不到這個月度營運操作。");
       if (!operation.canExecute) throw new Error("請先完成上一個月度營運階段。");
       const retry = operation.status === "completed" && operation.notificationPending;
@@ -5080,7 +5111,7 @@
           }
         } finally { if (button) setButtonBusy(button, false); }
       }
-      const notificationIds = (operation.pendingNotificationIds || operation.notificationIds || []).slice();
+      const notificationIds = (operation.automaticCutoffOnly ? operation.notificationIds : operation.pendingNotificationIds || operation.notificationIds || []).slice();
       if (!notificationIds.length) {
         if (!window.confirm(`確定要執行「${operation.label}」？`)) return;
         await performMonthlyOperation(operation, button, {}, monthly.month, invitationPreview);
@@ -5097,14 +5128,14 @@
         };
       });
       openNotificationPreview({
-        title: `預覽「${retry ? `${operation.label}（重試通知）` : operation.label}」`,
-        copy: (operation.early && !retry
+        title: operation.automaticCutoffOnly ? "預覽代課截止通知" : `預覽「${retry ? `${operation.label}（重試通知）` : operation.label}」`,
+        copy: operation.automaticCutoffOnly ? "本輪已自動截止。確認後只補發下列通知。" : (operation.early && !retry
           ? "目前仍在建議時間前；確認後會提前執行操作並送出下列通知。"
           : "確認後會執行操作並送出下列通知。") + (operationId === "close_substitute"
           ? " 同時鎖定對應課程月份的取消與退出申請；臨時異動改由管理者處理。"
           : ""),
         invitationPreview,
-        confirmLabel: retry ? "確認重試通知" : "確認執行並送出",
+        confirmLabel: operation.automaticCutoffOnly ? "確認補發通知" : retry ? "確認重試通知" : "確認執行並送出",
         messages,
         onConfirm: async (editedMessages) => {
           const notificationOverrides = Object.fromEntries(editedMessages.map((message) => [
@@ -9743,7 +9774,7 @@
         if (Number.isSafeInteger(discountCount) && discountCount > 0) add({ key: "summary:monthlyDiscount", tab: "monthlyDiscount", summaryOnly: true, summaryCount: discountCount });
         const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
         const today = monthlyOperationDate(monthly && monthly.now) || getTaipeiToday().replaceAll("/", "-");
-        ((monthly && monthly.operations) || []).filter(item => {
+        monthlyWorkList(monthly).pending.filter(item => {
           const date = monthlyOperationDate(item.recommendedAt);
           return item.canExecute && (item.status === "completed" && item.notificationPending || Array.isArray(item.notificationIds) && item.notificationIds.length &&
             item.status !== "completed" && date && date.slice(0, 7) === today.slice(0, 7) && date <= today);
@@ -9855,7 +9886,7 @@
 
     function getMonthlyHomeNextStep(monthly) {
       if (!monthly) return null;
-      const operations = monthly.operations || [];
+      const operations = monthlyWorkList(monthly).pending;
       const currentDate = monthlyOperationDate(monthly.now);
       const notificationRetry = operations.find((item) => item.status === "completed" && item.notificationPending && item.canExecute);
       if (notificationRetry) return { kind: "operation", item: notificationRetry, sortDate: currentDate, sortOrder: -1 };
@@ -10011,6 +10042,36 @@
       byId("admin-tab-content").querySelector('[data-admin-action="toggle-close-stamp"]')?.focus?.({preventScroll: true});
     }
 
+    function renderIgReminder(board) {
+      if (!board?.remind || !authState.managementCapabilities.includes("course_admin") || authState.actingTeacherName) return "";
+      const label = board.changed ? "IG 代課公告有變動" : "IG 代課公告待處理";
+      const hint = board.pending.length ? `還有 ${board.pending.length} 堂待確認` :
+        board.items.length ? `已核對 ${board.items.length} 堂，可以出圖` : "公告內容已清空，請確認原貼文";
+      return `<button type="button" class="ig-reminder" data-admin-go-tab="substituteIg">
+        <i data-lucide="image"></i><span><strong>${escapeHtml(formatAdminMonthLabel(board.month))} ${label}</strong>
+        <span class="item-meta">${hint}</span></span><i data-lucide="chevron-right"></i></button>`;
+    }
+
+    function renderIgWorkspace() {
+      const content = byId("admin-tab-content");
+      const tools = window.ClassroomCourseTools?.ig;
+      if (!tools || !adminDashboard?.substituteIg || adminDashboard.substituteIg.unavailable) {
+        content.innerHTML = '<div class="state">尚未取得代課公告，請更新資料。</div>';
+        return;
+      }
+      const owner = authState.teacherName, token = authState.sessionToken;
+      const current = () => owner === authState.teacherName && token === authState.sessionToken && !authState.actingTeacherName &&
+        authState.managementCapabilities.includes("course_admin") && activeAdminTab === "substituteIg" && activeAdminSection === "courses";
+      if (!current()) { content.innerHTML = ""; return; }
+      tools.mount(content, adminDashboard.substituteIg, async (action, params, panel) => {
+        if (!current() || !panel.isConnected) return;
+        const board = await callPostApi(action, params);
+        if (!current() || !panel.isConnected) return;
+        adminDashboard.substituteIg = board;
+        return board;
+      });
+    }
+
     function renderAdminHome() {
       const content = byId("admin-tab-content");
       const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
@@ -10054,7 +10115,7 @@
       const taskError = authState.managementCapabilities.includes("course_admin")
         ? (!mainOperations || !Array.isArray(mainOperations.tasks) ? "課務追蹤資料尚未取得。" : mainOperations.error) : null;
       const mainTasks = `<section class="main-section"><h3>待辦事項</h3>${taskUi ? taskUi.renderTaskOverview(tasks, taskError, taskOptions()) : '<div class="state error">待辦元件未載入。</div>'}</section>`;
-      content.innerHTML = `${mainTasks}<div class="admin-home-grid">
+      content.innerHTML = `${renderIgReminder(adminDashboard?.substituteIg)}${mainTasks}<div class="admin-home-grid">
         <section class="admin-home-card">
           <div class="admin-panel-heading"><h3>本月流程</h3><button class="compact-button" type="button" data-admin-go-section="operations">查看完整流程</button></div>
           ${renderMonthlyCloseStamp()}
@@ -10776,6 +10837,8 @@
         renderPayrollAdminTab();
       } else if (activeAdminTab === "mainOperations") {
         renderMainOperationsTab();
+      } else if (activeAdminTab === "substituteIg") {
+        renderIgWorkspace();
       } else if (activeAdminTab === "notifications") {
         renderNotificationAdminTab();
       } else if (activeAdminTab === "practice") {
@@ -12181,7 +12244,7 @@ https://sherryaerial-web.github.io/sub.html/
       else if (tab === "extraCosts") void loadExtraCosts(extraCostMonth, false, true);
       else if (tab === "invoices") fetchInvoiceAdminDashboard();
       else if (tab === "monthlyDiscount") fetchMonthlyDiscountAdminDashboard();
-      else if (tab === "mainOperations") fetchAdminDashboard();
+      else if (tab === "mainOperations" || tab === "substituteIg") fetchAdminDashboard();
     }
 
     function openAdminSection(section) {

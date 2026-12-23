@@ -6366,9 +6366,10 @@
       setButtonBusy(button, true, "送出中...");
       renderPracticeWaitlistCart();
       let successCount = 0;
+      let existingCount = 0;
       for (const selection of selections) {
         try {
-          await callPostApi("createPracticeWaitlist", {
+          const result = await callPostApi("createPracticeWaitlist", {
             practice: {
               calendarId: selection.calendarId,
               date: selection.date,
@@ -6379,7 +6380,8 @@
               scope: selection.recurrence === "weekly" ? "future" : "once"
             }
           });
-          successCount += 1;
+          if (result?.alreadyRegistered) existingCount += 1;
+          else successCount += 1;
           delete practiceState.waitlistSelections[selection.key];
           delete practiceState.dayCache[selection.date];
           delete practiceState.dayCacheFetchedAt[selection.date];
@@ -6396,12 +6398,13 @@
       renderPracticeCalendar();
       renderPracticeWaitlistCart();
       const failureCount = getSelectedPracticeWaitlists().length;
-      if (failureCount) {
-        setNotice(`已送出 ${successCount} 堂，${failureCount} 堂失敗並保留勾選，請查看原因。`, "error");
-      } else {
-        setNotice(`已登記 ${successCount} 堂候補；課程取消後會自動補入。`);
-      }
-      if (successCount) await loadPracticeDay(practiceState.date);
+      const summary = [
+        successCount && `新增 ${successCount} 筆候補`,
+        existingCount && `保留原本的 ${existingCount} 筆候補`,
+        failureCount && `${failureCount} 筆未送出，已保留勾選，請查看原因`
+      ].filter(Boolean).join("，");
+      setNotice(summary + "。", failureCount ? "error" : "success");
+      if (successCount || existingCount) await loadPracticeDay(practiceState.date);
     }
 
     function practiceBlockHtml(block) {
@@ -6907,7 +6910,8 @@
           practiceState.dayCacheFetchedAt = {};
         }
         closePracticeEditor();
-        setNotice(editor.mode === "join" ? "已加入自主練習。" : practice.recurrence === "weekly"
+        setNotice(editor.mode === "waitlist" && result?.alreadyRegistered ? "這個時段已候補，已保留原本的登記。"
+          : editor.mode === "join" ? "已加入自主練習。" : practice.recurrence === "weekly"
           ? "已登記每週循環，會自動接續，不需逐週選取；未公布課表的日期會等公布後接續，直到你停止循環。"
           : editor.mode === "waitlist" ? "已登記這次候補；課程取消後會自動補入。" : "自主練習已登記。");
         await loadPracticeDay(practiceState.date);

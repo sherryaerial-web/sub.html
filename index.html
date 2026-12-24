@@ -10371,16 +10371,18 @@
       const activeDefinition = definitions.find((item) => item[0] === activeInvoiceTab);
       const visible = activeInvoiceTab === "audit" ? [] : queue.filter((item) => activeDefinition[2].includes(String(item.status)));
       const eligible = getInvoiceBatchCandidateIds(queue, invoiceDashboard.items || [], queue.map((item) => item.invoiceId));
-      const scheduleText = settings.scheduleText || scheduler.scheduleText || "每日約 00:00";
+      const scheduleText = scheduler.usesMain ? "每日 00:15 起由主排程同步（只同步，不開票）" :
+        (settings.scheduleText || scheduler.scheduleText || "每日約 00:00") +
+        (scheduler.triggerCount > 1 ? "（排程重複）" : scheduler.installed ? "（已安裝）" : "（尚未安裝）");
       content.innerHTML = `
         <section class="admin-control invoice-toolbar">
-          <div><strong>發票管理</strong><div class="invoice-toolbar-meta"><span>上次同步：${escapeHtml(settings.lastSyncAt || "尚未完成")}</span><span>排程：${escapeHtml(scheduleText)}${scheduler.installed ? "（已安裝）" : "（尚未安裝）"}</span></div></div>
+          <div><strong>發票管理</strong><div class="invoice-toolbar-meta"><span>上次同步：${escapeHtml(settings.lastSyncAt || "尚未完成")}</span><span>排程：${escapeHtml(scheduleText)}</span></div></div>
           <div class="invoice-toolbar-actions">
             <label class="invoice-profile-field"><span>預設開票帳號（僅影響之後同步）</span><select id="invoice-default-merchant" class="admin-select"><option value="primary" ${String(settings.defaultMerchantProfile) === "secondary" ? "" : "selected"}>主要帳號</option><option value="secondary" ${String(settings.defaultMerchantProfile) === "secondary" ? "selected" : ""}>次要帳號</option></select></label>
             <button class="compact-button" type="button" data-admin-action="set-invoice-default-merchant"><i data-lucide="save"></i>儲存預設帳號</button>
             <button class="compact-button" type="button" data-admin-action="open-manual-invoice"><i data-lucide="file-plus-2"></i>新增手動發票</button>
             <button class="compact-button" type="button" data-admin-action="sync-invoice-ob"><i data-lucide="refresh-cw"></i>立即同步 OB</button>
-            ${scheduler.installed ? "" : '<button class="compact-button" type="button" data-admin-action="install-invoice-scheduler"><i data-lucide="clock"></i>安裝每日排程</button>'}
+            ${scheduler.installed || scheduler.usesMain ? "" : '<button class="compact-button" type="button" data-admin-action="install-invoice-scheduler"><i data-lucide="clock"></i>安裝每日排程</button>'}
           </div>
         </section>
         <nav class="invoice-section-nav" role="tablist" aria-label="發票處理狀態">${definitions.map(([key, label, statuses]) => {

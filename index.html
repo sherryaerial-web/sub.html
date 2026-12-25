@@ -690,6 +690,26 @@
     .claim-similarity-warning[hidden] { display: none; }
     .hint { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.45; }
     .claim-mode-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    #claim-preselection[hidden], #claim-preselection[data-only="true"] ~ * { display: none !important; }
+    .preselect-box { min-width: 0; margin-bottom: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow-wrap: anywhere; }
+    .preselect-head, .preselect-footer { padding: 14px; }
+    .preselect-head h3, .preselect-day { font-size: 15px; line-height: 1.5; margin: 0; }
+    .preselect-head p, .preselect-footer p, .preselect-row small { display: block; margin: 5px 0 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .preselect-box .preselect-alert { color: var(--danger); font-weight: 600; }
+    .preselect-day { padding: 8px 14px; background: var(--soft); font-variant-numeric: tabular-nums; font-size: 14px; }
+    .preselect-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+    .preselect-row label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+    .preselect-row input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--appearance-primary); }
+    .preselect-row:has(input:checked) { background: var(--green-100); }
+    .preselect-row select { width: 132px; max-width: 100%; min-height: 44px; padding: 6px; font-size: 16px; }
+    .preselect-row select[hidden] { display: none; }
+    .preselect-row .preselect-alert { grid-column: 1 / -1; margin: 0 0 0 30px; font-size: 13px; }
+    .preselect-row .preselect-alert:empty { display: none; }
+    .preselect-footer button { margin-top: 10px; }
+    @media (max-width: 480px) {
+      .preselect-row { grid-template-columns: 1fr; gap: 0; }
+      .preselect-row select { width: calc(100% - 30px); margin: 8px 0 0 30px; }
+    }
     .claim-mode-option { min-height: 48px; }
     .special-claim-panel { margin-bottom: 18px; padding: 16px; border: 1px solid #d3c1ba; border-radius: var(--radius); background: var(--aqua-50); }
     .special-claim-panel .handling-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2445,6 +2465,7 @@
         <section id="view-claim" class="view">
           <div class="teacher-flow-switcher" data-teacher-flow="substitute" role="tablist" aria-label="代課功能"><button class="active" type="button" data-view="view-claim">領取代課</button><button type="button" data-view="view-mysubs">代課紀錄</button></div>
           <div class="view-header"><div><span class="eyebrow">Substitute</span><h2 class="section-heading">領取代課</h2><p class="section-copy">同館授課至少間隔 15 分鐘，晴光與劍潭跨館授課至少間隔 25 分鐘。</p></div></div>
+          <section id="claim-preselection" class="preselect-box" aria-label="代課預選" hidden></section>
           <div class="claim-mode-switch" role="group" aria-label="代課安排方式">
             <label class="handling-option claim-mode-option"><input type="radio" name="claim-mode" value="ordinary" checked>普通代課</label>
             <label class="handling-option claim-mode-option"><input type="radio" name="claim-mode" value="special">安排特別課</label>
@@ -3006,6 +3027,8 @@
     let activeViewId = "";
     let hasCourseSnapshot = false;
     let hasClaimSnapshot = false;
+    let claimReadSerial = 0;
+    let preselectionState = null;
     let myLeavesSnapshotHtml = null;
     let mySubsSnapshotHtml = null;
     let myLeavesSnapshotMonth = "";
@@ -3301,6 +3324,7 @@
     window.addEventListener("online", resumeAppConnection);
 
     async function callPostApi(action, params = {}) {
+      if (authState.actingTeacherName && action === "submitSubstitutePreselection") throw new Error("代課預選請由老師本人送出。");
       if (authState.actingTeacherName && action.includes("AnnualIncome")) throw new Error("代操作期間無法存取年度所得。");
       if (authState.actingTeacherName && ["confirmPayroll", "submitPayrollDispute", "getPayrollNoShowCourses", "previewPayrollNoShow", "recordPayrollNoShow", "cancelPayrollNoShow"].includes(action)) {
         throw new Error("代查看薪資為唯讀，請由老師本人確認或提出異議。");
@@ -5240,6 +5264,7 @@
         ? session.managementCapabilities
         : [];
       if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken || !authState.managementCapabilities.includes("course_admin")) obBatchState = null;
+      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) resetClaimPreselection();
       window.classroomAnnualUi?.checkSession();
       if (previousAccount !== authState.teacherName) {
         resetTeacherHome();
@@ -5329,6 +5354,7 @@
     }
 
     function resetTeacherViewSnapshots() {
+      resetClaimPreselection();
       clearRaffleWorkspace();
       myPayrollRequestSerial++;
       myPayrollSnapshotHtml.clear();
@@ -5861,6 +5887,7 @@
 
     function clearSession() {
       window.classroomAnnualUi?.close();
+      resetClaimPreselection();
       pendingSessionRestore = null;
       byId("session-restore").hidden = true;
       resetAdminVerification();
@@ -7417,15 +7444,198 @@
       }
     }
 
+    function resetClaimPreselection() {
+      ++claimReadSerial;
+      preselectionState = null;
+      const panel = byId("claim-preselection");
+      panel.hidden = true;
+      panel.removeAttribute("data-only");
+      panel.innerHTML = "";
+    }
+
+    function preselectionSlot(item) {
+      const end = formatClaimTimeMinutes(parseClaimTimeMinutes(item.time) + Number(item.minutes));
+      return `${item.time}–${end}　${getClaimRoomVenue(item.room)} ${item.room}`;
+    }
+
+    function preselectionDate(date) {
+      return formatDateWithWeekday(date).replace(/^\d{4}\/0?/, "").replace("/0", "/");
+    }
+
+    function preselectionSummary(batch) {
+      if (!batch.submittedAt) return "尚未回覆";
+      if (batch.removedCount) return `上次勾選的 ${batch.removedCount} 堂已異動，已從預選移除，請重新確認。`;
+      return batch.selections.length ? `已回覆 ${batch.selections.length} 堂` : "已回覆這次不接課";
+    }
+
+    function renderPreselectionReviews(reviews) {
+      if (!Array.isArray(reviews) || authState.actingTeacherName || !authState.managementCapabilities.includes("course_admin")) return "";
+      return reviews.map(batch => {
+        const chosen = new Map(batch.selections.map(row => [row.id, row.level]));
+        return `<section class="preselect-box preselect-review">
+          <div class="preselect-head">
+            <h3>${escapeHtml(batch.teacher)}｜${Number(batch.month.slice(-2))} 月代課預選</h3>
+            <p>${escapeHtml(preselectionSummary(batch))}　${escapeHtml(batch.submittedAt || ("截止 " + batch.deadline))}</p>
+            <p>這份回覆只記錄代課意願，確定開課前請再核對場地和 OB。</p>
+          </div>
+          ${batch.items.filter(item => chosen.has(item.id)).map(item => `<div class="preselect-row">
+            <div><strong>${escapeHtml(preselectionDate(item.date))} ${escapeHtml(preselectionSlot(item))}</strong>
+              <small>原課程　${escapeHtml(item.course)}</small>
+              ${item.unavailable ? '<small class="preselect-alert">時段已異動，暫不可排，請再核對。</small>' : ""}
+            </div>
+            <strong>空環 ${escapeHtml(chosen.get(item.id))}</strong>
+          </div>`).join("")}
+        </section>`;
+      }).join("");
+    }
+
+    function preselectionConflict(items, mark) {
+      const slots = [];
+      for (const item of items) {
+        const start = Date.parse(item.date.replaceAll("/", "-") + "T00:00:00Z") / 60000 + parseClaimTimeMinutes(item.time);
+        const end = start + Number(item.minutes);
+        const venue = getClaimRoomVenue(item.room);
+        for (const previous of slots) {
+          const same = previous.venue === venue;
+          const gap = same ? 15 : 25;
+          if (previous.start < end + gap && start < previous.end + gap) {
+            const message = `${preselectionDate(item.date)} ${previous.time} 和 ${item.time} 請擇一。${same ? "同館" : "跨館"}需間隔 ${gap} 分鐘。`;
+            mark?.(previous.id, message);
+            mark?.(item.id, message);
+            return message;
+          }
+        }
+        slots.push({ start, end, venue, time: item.time, id: item.id });
+      }
+      return "";
+    }
+
+    function renderClaimPreselection(batch) {
+      const { teacherName, actingTeacherName, sessionToken } = authState;
+      if (!sessionToken || !batch.teacher || batch.teacher !== (actingTeacherName || teacherName)) return;
+      const readOnly = batch.readOnly || Boolean(actingTeacherName);
+      const chosen = new Map(batch.selections.map(row => [row.id, row.level]));
+      const panel = byId("claim-preselection");
+      preselectionState = { batch, readOnly, saving: false };
+      panel.dataset.only = String(claimPageState !== "active");
+      panel.hidden = false;
+      let day = "";
+      const rows = batch.items.map((item, index) => {
+        const heading = item.date !== day ? `<h4 class="preselect-day">${escapeHtml(preselectionDate(item.date))}</h4>` : "";
+        day = item.date;
+        const original = parseClaimCourseOption(item.course);
+        const originalLevel = original.courseTypeName === "空環" ? normalizeClaimDifficulty(original.difficulty) : "";
+        const level = chosen.get(item.id) || item.levels.find(value => normalizeClaimDifficulty(value) === originalLevel);
+        const checked = chosen.has(item.id);
+        const slot = escapeHtml(preselectionSlot(item));
+        return `${heading}<div class="preselect-row" data-index="${index}">
+          <label><input type="checkbox" ${checked ? "checked" : ""} ${readOnly ? "disabled" : ""}>
+            <span><strong>${slot}</strong><small>原課程　${escapeHtml(item.course)}</small></span>
+          </label>
+          <select class="claim-control" aria-label="${escapeHtml(preselectionDate(item.date))} ${slot} 空環難度" ${checked ? "" : "hidden"} ${readOnly ? "disabled" : ""}>
+            <option value="">選空環難度</option>
+            ${item.levels.map(value => `<option value="${escapeHtml(value)}" ${value === level ? "selected" : ""}>空環 ${escapeHtml(value)}</option>`).join("")}
+          </select>
+          <span class="preselect-alert"></span>
+        </div>`;
+      }).join("");
+      panel.innerHTML = `<div class="preselect-head">
+        <h3>${Number(batch.month.slice(-2))} 月代課預選 · 空環</h3>
+        <p>勾選方便的時段和空環難度。送出只記錄意願，教室確認後才會開課。</p>
+        <p>回覆截止　${escapeHtml(batch.deadline.slice(0, 16).replaceAll("-", "/"))}${readOnly ? "" : "（截止前可修改）"}</p>
+        <p class="${batch.removedCount ? "preselect-alert" : ""}">${escapeHtml(preselectionSummary(batch))}　${escapeHtml(batch.submittedAt)}</p>
+        ${readOnly ? "<p>唯讀畫面，無法送出回覆。</p>" : ""}
+      </div>${rows || '<div class="preselect-head">目前沒有可預選的時段。</div>'}
+      ${readOnly ? "" : `<div class="preselect-footer">
+        <p id="preselect-status" role="status"></p>
+        <button type="button" class="primary-button" id="preselect-submit"></button>
+        <button type="button" class="compact-button" id="preselect-reload" hidden>重新載入回覆</button>
+      </div>`}`;
+      if (!readOnly) updatePreselectionForm();
+    }
+
+    function updatePreselectionForm() {
+      const state = preselectionState;
+      if (!state || state.readOnly || state.saving || state.needsReload) return;
+      const { batch } = state;
+      const selected = [];
+      const errors = new Map();
+      let message = "";
+      byId("claim-preselection").querySelectorAll(".preselect-row").forEach(row => {
+        const item = batch.items[Number(row.dataset.index)];
+        const select = row.querySelector("select");
+        const error = row.querySelector(".preselect-alert");
+        error.textContent = "";
+        errors.set(item.id, error);
+        select.hidden = !row.querySelector("input").checked;
+        if (select.hidden) return;
+        if (!item.levels.includes(select.value)) {
+          error.textContent = "請選擇空環難度。";
+          if (!message) message = `請選擇 ${preselectionDate(item.date)} ${item.time} 的空環難度。`;
+        }
+        selected.push({ ...item, level: select.value });
+      });
+      message = preselectionConflict(selected, (id, error) => { errors.get(id).textContent = error; }) || message;
+      const status = byId("preselect-status");
+      status.textContent = message || (selected.length ? `已勾選 ${selected.length} 堂` : "這次沒有合適的時段也可以直接回覆。");
+      status.classList.toggle("preselect-alert", Boolean(message));
+      const button = byId("preselect-submit");
+      button.disabled = Boolean(message) || !batch.items.length;
+      button.textContent = selected.length ? `送出 ${selected.length} 堂預選意願` : "回覆這次不接課";
+      return selected;
+    }
+
+    async function submitPreselection() {
+      const state = preselectionState;
+      if (!state || state.saving || state.needsReload || state.readOnly || authState.actingTeacherName || state.batch.teacher !== authState.teacherName) return;
+      const selected = updatePreselectionForm();
+      if (byId("preselect-submit").disabled) return;
+      const summary = selected.map(item => `${preselectionDate(item.date)} ${item.time} ${item.room} 空環 ${item.level}`).join("\n");
+      if (!window.confirm((summary || "這次不接代課") + "\n\n確定送出這份回覆？只記錄意願，教室確認後才會開課。")) return;
+      const { batchId, version } = state.batch;
+      const panel = byId("claim-preselection");
+      state.saving = true;
+      panel.querySelectorAll("input, select, button").forEach(el => { el.disabled = true; });
+      byId("preselect-submit").textContent = "正在送出…";
+      try {
+        const saved = await callPostApi("submitSubstitutePreselection", {
+          batchId, version, selections: JSON.stringify(selected.map(({ id, level }) => ({ id, level })))
+        });
+        if (preselectionState !== state) return;
+        if (!saved?.submittedAt || saved.batchId !== batchId || saved.teacher !== state.batch.teacher) throw new Error("請重新載入核對回覆。");
+        renderClaimPreselection(saved);
+        panel.scrollIntoView({ block: "start" });
+        setNotice(selected.length ? "已送出代課意願，等教室確認後才會開課。" : "已回覆這次不接代課。", "success");
+      } catch (error) {
+        if (preselectionState !== state) return;
+        state.saving = false;
+        state.needsReload = true;
+        const status = byId("preselect-status");
+        status.classList.add("preselect-alert");
+        status.textContent = error.message;
+        byId("preselect-submit").textContent = "請先重新載入核對";
+        byId("preselect-reload").hidden = false;
+        byId("preselect-reload").disabled = false;
+      }
+    }
+
     async function fetchAvailableSubstitutes() {
       window.ClassroomCourseTools?.resetTeacher();
+      if (preselectionState?.saving) return;
+      resetClaimPreselection();
+      const serial = claimReadSerial;
+      const account = authState.teacherName, token = authState.sessionToken, acting = authState.actingTeacherName;
+      const current = () => serial === claimReadSerial && token === authState.sessionToken &&
+        account === authState.teacherName && acting === authState.actingTeacherName;
       const list = byId("pending-leaves-list");
       if (hasClaimSnapshot) renderAvailableSubstitutes();
-      beginReadRefresh(list, hasClaimSnapshot, '<div class="state">載入中...</div>');
+      const refreshOwner = beginReadRefresh(list, hasClaimSnapshot, '<div class="state">載入中...</div>');
       byId("claim-submit").disabled = true;
       try {
         const data = await callApi("getClaimPageData");
+        if (!current()) return;
         claimPageState = data?.state || "notInvited";
+        if (data?.preselection) renderClaimPreselection(data.preselection);
         pendingLeaves = data?.items || [];
         claimOptions = data?.options || { capabilities: [], classes: [] };
         resetClaimSimilarityConfirmation();
@@ -7435,12 +7645,13 @@
         renderAvailableSubstitutes();
         if (pendingLeaves.length) byId("claim-submit").disabled = true;
       } catch (error) {
+        if (!current()) return;
         if (!hasClaimSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
         else setNotice(`代課清單更新失敗：${error.message}`, "error");
         byId("claim-submit").disabled = true;
       } finally {
-        endReadRefresh(list);
-        if (!authState.actingTeacherName) {
+        endReadRefresh(list, refreshOwner);
+        if (current() && !authState.actingTeacherName && !(preselectionState && claimPageState !== "active")) {
           void callPostApi("recordInvitationFirstView").catch((error) => {
             console.warn("首次查看時間記錄失敗，不影響代課清單使用。", error);
           });
@@ -10902,6 +11113,7 @@
             <span>目前無課程可開放</span>
           </div>`;
         content.innerHTML = `
+          ${renderPreselectionReviews(data.preselectionReviews)}
           ${inviteTeacherPanel}
           <div class="queue-section-heading"><strong>待領取課程</strong><span>${pendingItems.length} 堂</span></div>
           ${pendingCourseList}`;
@@ -13137,6 +13349,11 @@ https://sherryaerial-web.github.io/sub.html/
         updateOrdinarySelectionConstraints();
       }
     }
+    byId("claim-preselection").addEventListener("change", updatePreselectionForm);
+    byId("claim-preselection").addEventListener("click", event => {
+      if (event.target.id === "preselect-submit") void submitPreselection();
+      if (event.target.id === "preselect-reload") void fetchAvailableSubstitutes();
+    });
     byId("pending-leaves-list").addEventListener("change", handleClaimEditorChange);
     byId("pending-leaves-list").addEventListener("input", handleClaimEditorChange);
     byId("pending-leaves-list").addEventListener("click", (event) => {

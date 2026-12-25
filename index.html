@@ -2522,7 +2522,10 @@
         <section id="view-payroll" class="view">
           <div class="view-header">
             <div><span class="eyebrow">Payroll</span><h2 class="section-heading">我的薪資</h2><p class="section-copy">逐堂核對已發布的薪資明細</p></div>
-            <div class="admin-header-actions"><input id="payroll-month" class="text-input month-input" type="month"><button id="payroll-refresh" class="compact-button" type="button"><i data-lucide="refresh-cw"></i>查詢</button></div>
+            <div class="admin-header-actions">
+              <input id="payroll-month" class="text-input month-input" type="month"><button id="payroll-refresh" class="compact-button" type="button"><i data-lucide="refresh-cw"></i>查詢</button>
+              <button type="button" class="compact-button" id="my-annual-income" data-annual-open="self">年度所得核對</button>
+            </div>
           </div>
           <div id="my-payroll-content"><div class="state">選擇月份後查詢</div></div>
         </section>
@@ -2910,9 +2913,14 @@
     <header><h2 id="classroom-tool-title"></h2><button type="button" class="compact-button" data-tool-close>關閉</button></header>
     <p role="status" aria-live="polite"></p><div data-tool-body></div>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261223-ig">
+  <dialog id="annual-income-dialog" aria-labelledby="annual-income-title">
+    <header><h2 id="annual-income-title">年度所得核對</h2><button type="button" class="compact-button" data-annual-close>關閉</button></header>
+    <p role="status" aria-live="polite"></p>
+    <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
+  </dialog>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261225-annual">
   <script src="classroom-course-tools.js?v=20261223-ig-blue"></script>
-  <script src="classroom-finance-tools.js?v=20261201"></script>
+  <script src="classroom-finance-tools.js?v=20261225-annual"></script>
   <script src="classroom-personal-tools.js?v=20261201"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -2922,7 +2930,7 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=ob-batch-20261220"></script>
+  <script src="admin-transport.js?v=20261225-annual"></script>
   <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
   <script src="personal-appearance.js?v=appearance-save-recovery-20261201"></script>
   <script>
@@ -3293,6 +3301,7 @@
     window.addEventListener("online", resumeAppConnection);
 
     async function callPostApi(action, params = {}) {
+      if (authState.actingTeacherName && action.includes("AnnualIncome")) throw new Error("代操作期間無法存取年度所得。");
       if (authState.actingTeacherName && ["confirmPayroll", "submitPayrollDispute", "getPayrollNoShowCourses", "previewPayrollNoShow", "recordPayrollNoShow", "cancelPayrollNoShow"].includes(action)) {
         throw new Error("代查看薪資為唯讀，請由老師本人確認或提出異議。");
       }
@@ -5231,6 +5240,7 @@
         ? session.managementCapabilities
         : [];
       if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken || !authState.managementCapabilities.includes("course_admin")) obBatchState = null;
+      window.classroomAnnualUi?.checkSession();
       if (previousAccount !== authState.teacherName) {
         resetTeacherHome();
         getMainQueryPreferences();
@@ -5451,6 +5461,7 @@
     }
 
     function startActingAsTeacher(teacherName) {
+      window.classroomAnnualUi?.close();
       window.classroomPersonalUi?.close();
       window.ClassroomCourseTools?.resetTeacher();
       const target = String(teacherName || "").trim();
@@ -5849,6 +5860,7 @@
     }
 
     function clearSession() {
+      window.classroomAnnualUi?.close();
       pendingSessionRestore = null;
       byId("session-restore").hidden = true;
       resetAdminVerification();
@@ -6123,6 +6135,9 @@
     }
 
     function switchView(viewId) {
+      window.classroomAnnualUi?.close();
+      const annualButton = byId("my-annual-income");
+      if (annualButton) annualButton.hidden = Boolean(authState.actingTeacherName);
       if (viewId === "view-admin" && !authState.managementCapabilities.length) {
         return setNotice("需要管理權限。", "error");
       }
@@ -10637,7 +10652,10 @@
       let panels = "";
       if (activeAdminSection === "tools" && visible("course_admin")) entries.push("roster","reports");
       if (activeAdminSection === "notifications" && visible("course_admin")) entries.push("bell");
-      if (activeAdminSection === "finance" && activeAdminTab === "payroll" && visible("payroll_admin")) entries.push("deadline","drift","comparison");
+      if (activeAdminSection === "finance" && activeAdminTab === "payroll" && visible("payroll_admin")) {
+        panels = '<button type="button" class="compact-button" data-annual-open="admin">年度所得核對</button>';
+        entries.push("deadline","drift","comparison");
+      }
       if (activeAdminSection === "students" && activeAdminTab === "raffle" && visible("raffle_admin")) entries.push("draw");
       if (activeAdminSection === "courses" && visible("course_admin") && courseTools) {
         if (activeAdminTab === "closureManagement") panels = courseTools.adminPanel("closure",adminDashboard || {}) + courseTools.adminPanel("maintenance",adminDashboard || {});
@@ -13278,6 +13296,14 @@ https://sherryaerial-web.github.io/sub.html/
     });
 
     window.ClassroomCourseTools?.bind({callApi, callPostApi});
+    window.classroomAnnualUi = window.ClassroomFinanceTools?.installAnnual?.({
+      api: callPostApi,
+      notice: msg => setNotice(msg, "error"),
+      context: () => ({
+        teacher: authState.teacherName, token: authState.sessionToken, acting: authState.actingTeacherName,
+        admin: authState.managementCapabilities.includes("payroll_admin"), year: getTaipeiToday().slice(0,4)
+      })
+    });
     window.classroomPersonalUi = window.ClassroomPersonalTools?.install({
       api: callApi, appUrl: APP_URL, notice: msg => setNotice(msg, "error"),
       today: () => getTaipeiToday().replace(/\//g,"-"),

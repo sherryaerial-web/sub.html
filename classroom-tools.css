@@ -53,3 +53,74 @@
   .ig-paging .compact-button { min-width:0; width:auto; padding-inline:10px; }
   .ig-actions > button { flex:1 1 auto; }
 }
+
+/* The annual review keeps its status visible while individual records scroll. */
+#my-annual-income[hidden], #annual-income-dialog [hidden] { display:none; }
+#annual-income-dialog {
+  width:min(94vw,58rem); max-height:90vh; max-height:90dvh; padding:0; overflow:hidden;
+  color:var(--ink); background:var(--surface); font-size:14px; line-height:1.55; overflow-wrap:anywhere;
+}
+#annual-income-dialog[open] { display:grid; grid-template-rows:auto auto minmax(0,1fr); }
+#annual-income-dialog header {
+  display:flex; align-items:center; justify-content:space-between; padding:14px 22px;
+  border-bottom:1px solid var(--line);
+}
+#annual-income-dialog h2 { margin:0; font-size:19px; }
+#annual-income-dialog h3, #annual-income-dialog h4 { margin:10px 0; font-size:16px; color:var(--sea-800); }
+#annual-income-dialog p { margin:6px 0; }
+#annual-income-dialog [role=status] { margin:0; background:var(--soft); max-height:20vh; overflow:auto; }
+#annual-income-dialog [role=status]:not(:empty) { padding:10px 22px; }
+#annual-income-dialog fieldset {
+  min-width:0; margin:0; padding:14px 22px 22px; overflow:auto; border:0; overscroll-behavior:contain;
+}
+#annual-income-dialog :is(input:not([type=checkbox]),textarea,select) {
+  min-width:0; width:100%; max-width:100%; min-height:42px; padding:8px 10px; font:inherit;
+  color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:8px;
+}
+#annual-income-dialog :disabled:not(fieldset) { cursor:default; opacity:.7; }
+#annual-income-dialog button { width:auto; min-height:42px; margin:0; padding:9px 14px; font-size:14px; white-space:normal; }
+#annual-income-dialog .classroom-field { min-width:0; max-width:100%; margin:0; gap:4px; }
+#annual-income-dialog .classroom-field > span { color:var(--muted); font-weight:600; font-size:13px; }
+#annual-income-dialog .main-disclosure { margin:12px 0; }
+#annual-income-dialog .main-disclosure > summary { color:var(--sea-800); font-size:14px; }
+#annual-income-dialog .main-disclosure > button { margin:10px 0; }
+.annual-toolbar { display:flex; align-items:end; gap:10px 14px; flex-wrap:wrap; margin-bottom:12px; }
+.annual-toolbar > span { align-self:flex-end; padding-bottom:10px; color:var(--muted); font-size:13px; }
+.annual-toolbar > button:last-child:not(:only-child) { margin-left:auto; }
+.annual-card { border-top:1px solid var(--line); padding:8px 0; }
+.annual-caution { color:var(--danger); font-weight:600; }
+.annual-overview { background:var(--soft); border-radius:10px; padding:14px 16px; }
+.annual-overview > strong { font-size:17px; color:var(--sea-800); }
+.annual-view .annual-toolbar { margin-top:16px; }
+.annual-person { border-top:1px solid var(--line); }
+.annual-person > summary {
+  display:grid; grid-template-columns:12px minmax(0,1fr) 130px 208px 112px;
+  align-items:center; cursor:pointer; gap:10px; padding:14px 6px;
+}
+.annual-person > summary::-webkit-details-marker { display:none; }
+.annual-person > summary::before { content:'›'; font-weight:700; font-size:20px; color:var(--sea-800); }
+.annual-person[open] > summary::before { transform:rotate(90deg); }
+.annual-person[open] > summary, .annual-person > summary:hover { background:var(--soft); }
+.annual-person > summary > strong:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.annual-person small { margin-left:10px; white-space:nowrap; }
+.annual-review { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--muted); font-size:13px; }
+.annual-detail { padding:8px 8px 18px; }
+.annual-fields { display:grid; gap:10px; grid-template-columns:1fr 1fr 2fr; }
+.annual-editor { display:grid; gap:12px; margin-top:16px; }
+.annual-editor button { justify-self:start; }
+.annual-months { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; margin:10px 0; }
+.annual-months > div { display:grid; padding:8px; border:1px solid var(--line); border-radius:8px; font-variant-numeric:tabular-nums; }
+.annual-months span, .annual-profile dt { font-size:13px; color:var(--muted); }
+.annual-profile { display:grid; gap:8px; grid-template-columns:50px minmax(0,1fr); }
+.annual-profile dd { margin:0; }
+@media (max-width:760px) {
+  #annual-income-dialog header, #annual-income-dialog fieldset, #annual-income-dialog [role=status]:not(:empty) { padding-inline:14px; }
+  #annual-income-dialog :is(input,textarea,select) { font-size:16px; }
+  .annual-months { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .annual-person > summary { grid-template-columns:10px 1fr auto; gap:6px; font-size:13px; }
+  .annual-person > summary > strong:last-child { grid-column:3; grid-row:1; }
+  .annual-person > summary > span:not(.annual-review) { grid-row:2; grid-column:2/4; color:var(--sea-800); }
+  .annual-review { grid-column:2/4; grid-row:3; }
+  .annual-fields { grid-template-columns:minmax(0,1fr); }
+  .annual-detail { padding-inline:0; }
+}

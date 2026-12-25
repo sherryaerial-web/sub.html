@@ -7,7 +7,8 @@
     const notice = options.onStatus || function() {};
     const account = () => options.getSessionOwner && options.getSessionOwner();
     const confirmReconciled = options.confirmReconciled || (() => false);
-    const longRequests = new Set(['previewObBatch', 'checkObBatch', 'getPayrollAdminDashboard', 'getClassroomPayrollSourceDrift', 'getClassroomSpecialPlans', 'getClassroomCourseTool', 'getClassroomRecapMonth', 'syncPayrollMonth', 'publishPayroll', 'retryPayrollNotification', 'issueInvoiceBatch',
+    const longRequests = new Set(['getAnnualIncomeAdmin', 'getMyAnnualIncome', 'previewAnnualIncomeImport', 'previewAnnualIncomeCorrection', 'correctAnnualIncome',
+      'importAnnualIncome', 'saveAnnualIncomeAdmin', 'reviewMyAnnualIncome', 'previewObBatch', 'checkObBatch', 'getPayrollAdminDashboard', 'getClassroomPayrollSourceDrift', 'getClassroomSpecialPlans', 'getClassroomCourseTool', 'getClassroomRecapMonth', 'syncPayrollMonth', 'publishPayroll', 'retryPayrollNotification', 'issueInvoiceBatch',
       'syncInvoicePurchases', 'executeNextDayClosures', 'closeMissingObCancellations', 'closeUnclaimedSubstituteCourses']);
     const storageKey = 'sherry-admin-pending-v1';
     const active = new Map(), pendingCalls = new Map();
@@ -72,7 +73,8 @@
     async function status(record, token) {
       return unwrap(await post('getAdminOperationStatus', {sessionToken:token,clientOperationId:record.id}, 15000));
     }
-    const actionNames = {syncPayrollMonth:'薪資同步與試算',savePersonalAppearance:'個人化配色儲存',prepareActivityArrival:'勾選獎品到館',saveActivityInventory:'庫存提醒設定',saveActivityTemplate:'保存活動草稿',createPracticeBooking:'自主練習登記',confirmStudentPracticeQualification:'自主練習資格確認',issueInvoiceBatch:'發票開立',syncInvoicePurchases:'發票購課同步',confirmRaffleImport:'同步領獎資料',mutateRaffleClaim:'獎品到館／領取',sendRaffleMailBatch:'抽獎邀請通知',sendRaffleReadyMailBatch:'領獎通知',executeNextDayClosures:'關課作業'};
+    const actionNames = {importAnnualIncome:'年度所得匯入',correctAnnualIncome:'年度匯入金額更正',saveAnnualIncomeAdmin:'年度核對設定',reviewMyAnnualIncome:'年度所得回覆',
+      syncPayrollMonth:'薪資同步與試算',savePersonalAppearance:'個人化配色儲存',prepareActivityArrival:'勾選獎品到館',saveActivityInventory:'庫存提醒設定',saveActivityTemplate:'保存活動草稿',createPracticeBooking:'自主練習登記',confirmStudentPracticeQualification:'自主練習資格確認',issueInvoiceBatch:'發票開立',syncInvoicePurchases:'發票購課同步',confirmRaffleImport:'同步領獎資料',mutateRaffleClaim:'獎品到館／領取',sendRaffleMailBatch:'抽獎邀請通知',sendRaffleReadyMailBatch:'領獎通知',executeNextDayClosures:'關課作業'};
     function recordLabel(record){
       const action=actionNames[record.action]||'先前系統操作';
       const at=parseInt(String(record.id).split('_')[0],36);

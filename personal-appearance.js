@@ -1,6 +1,7 @@
 (function(root) {
   'use strict';
   const palettes = Object.freeze([
+    {id:'spring',label:'新春棗紅',primary:'#873f3b',secondary:'#f0dfcc',surface:'#fffcf6',page:'#f7f1e8',nav:'#f2e6d6',ink:'#482e2d',muted:'#705851',line:'#e1ceba',edge:'#c8a474',strong:'#6c2b26'},
     {id:'blue',label:'霧藍 × 珍珠灰',primary:'#707c83',secondary:'#dfe5e8',surface:'#fafbfc',page:'#eef1f2',nav:'#e3e8eb',ink:'#3d4246',muted:'#6a7379',line:'#cdd5d9',edge:'#9aaeb7',strong:'#53656f'},
     {id:'original',label:'原本配色',primary:'#786c64',secondary:'#eee0dc',surface:'#fffdf9',page:'#f3f0eb',nav:'#ebe5dd',ink:'#403936',muted:'#776f68',line:'#d8d0c7',edge:'#ad8175',strong:'#665851'},
     {id:'rose',label:'藕粉 × 暖灰',primary:'#857377',secondary:'#e9dcdf',surface:'#fdfaf9',page:'#f3efee',nav:'#eae3e2',ink:'#443d3f',muted:'#756b6d',line:'#d9ced0',edge:'#b59b9f',strong:'#6e5b61'},
@@ -63,8 +64,8 @@
   }
   function storedPreference(value) {
     const pref=validate(value);
-    // Only map earlier server defaults on read. A new draft can still explicitly select either palette.
-    if (pref && pref.revision===0 && pref.mode==='preset' && ['original','christmas'].includes(pref.presetId)) return defaultPreference();
+    // Map previous defaults only on read. Users can still save each as an explicit preset.
+    if (pref && pref.revision===0 && pref.mode==='preset' && ['original','christmas','blue'].includes(pref.presetId)) return defaultPreference();
     return pref;
   }
   const sameContent = (a,b) => !!a && !!b && ['mode','presetId','primary','secondary'].every(k => a[k] === b[k]);
@@ -99,9 +100,10 @@
   }
   function themeTokens(value,scheme='light') {
     const p=validate(value) || defaultPreference(), base=palettes.find(b => b.id===p.presetId), original=base.id==='original';
+    const spring = base.id==='spring' && p.mode==='preset' && scheme!=='dark';
     const accents={
-      '--appearance-primary':p.primary,'--appearance-on-primary':foreground(p.primary,'#fffdf9'),
-      '--appearance-secondary':p.secondary,'--appearance-on-secondary':foreground(p.secondary,base.strong)
+      '--appearance-primary':p.primary,'--appearance-on-primary':foreground(p.primary,spring?base.surface:'#fffdf9'),
+      '--appearance-secondary':p.secondary,'--appearance-on-secondary':foreground(p.secondary,spring?'#682e2c':base.strong)
     };
     if (scheme === 'dark') {
       const page=mix('#141416',base.primary,.07), surface=mix('#1f2022',base.primary,.10);
@@ -120,16 +122,16 @@
       };
     }
     const {surface,page,nav}=base;
-    const soft=original?'#f7f3ee':mix(base.secondary,'#ffffff',.82);
+    const soft=spring?'#fbf5ec':original?'#f7f3ee':mix(base.secondary,'#ffffff',.82);
     const aqua100=p.mode==='preset'?p.secondary:mix(p.secondary,'#ffffff',.88);
-    const aqua50=original && p.mode==='preset'?'#f6efeb':mix(p.secondary,'#ffffff',.95);
+    const aqua50=spring?'#f9eee1':original && p.mode==='preset'?'#f6efeb':mix(p.secondary,'#ffffff',.95);
     const backgrounds=[surface,page,nav,soft,aqua100,aqua50];
     return {
       '--ink':base.ink,
       '--muted':readable(base.muted,backgrounds),
-      '--subtle':readable(original?'#938781':mix(base.muted,'#ffffff',.15),backgrounds),
+      '--subtle':readable(spring?'#786056':original?'#938781':mix(base.muted,'#ffffff',.15),backgrounds),
       '--line':base.line,
-      '--line-strong':original?'#bfb4aa':mix(base.primary,'#ffffff',.45),
+      '--line-strong':spring?'#c6a687':original?'#bfb4aa':mix(base.primary,'#ffffff',.45),
       '--surface':surface,'--page':page,'--soft':soft,
       '--sea-800':base.strong,
       '--sea-700':readable(p.primary,backgrounds),

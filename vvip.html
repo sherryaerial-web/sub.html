@@ -10,15 +10,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&amp;family=Noto+Sans+TC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <style>
-    :root { --ink:#3d4246; --muted:#6a7379; --sea:#707c83; --sea-dark:#53656f; --aqua:#dfe5e8; --line:#cdd5d9; --soft:#f4f6f7; --coral:#8f5f68; --coral-soft:#f4e6e8; --success:#657780; --radius:8px; --shadow:0 10px 28px rgba(61,66,70,.10); }
+    :root { --ink:#482E2D; --muted:#785A4E; --sea:#873F3B; --sea-dark:#873F3B; --aqua:#F0DFCC; --line:#E1CEBA; --soft:#F7F1E8; --coral:#8f5f68; --coral-soft:#f4e6e8; --success:#77551F; --radius:8px; --shadow:0 10px 28px rgba(72,46,45,.10); }
     * { box-sizing:border-box; }
-    body { margin:0; min-width:320px; background:#eef1f2; color:var(--ink); font-family:"DM Sans","Noto Sans TC","PingFang TC",-apple-system,BlinkMacSystemFont,sans-serif; line-height:1.5; }
+    body { margin:0; min-width:320px; background:#F7F1E8; color:var(--ink); font-family:"DM Sans","Noto Sans TC","PingFang TC",-apple-system,BlinkMacSystemFont,sans-serif; line-height:1.5; }
     button,input { font:inherit; }
     button { cursor:pointer; }
     button:disabled { cursor:not-allowed; opacity:.6; }
     .page { width:min(100%,960px); margin:0 auto; padding:38px 20px 56px; }
     .brand { display:flex; align-items:center; gap:12px; margin-bottom:28px; }
-    .brand-mark { display:grid; width:42px; height:42px; place-items:center; border:1px solid #b3c1c9; border-radius:8px; background:#f4f6f7; color:var(--sea-dark); font-size:22px; }
+    .brand-mark { display:grid; width:42px; height:42px; place-items:center; border:1px solid #E1CEBA; border-radius:8px; background:#F7F1E8; color:var(--sea-dark); font-size:22px; }
     .brand h1 { margin:0; font-size:16px; }
     .brand p { margin:1px 0 0; color:var(--muted); font-size:12px; }
     .headline { padding:0 0 22px; border-bottom:1px solid var(--line); }
@@ -30,33 +30,33 @@
     .notice { display:none; margin:18px 0 0; padding:11px 13px; border:1px solid var(--line); border-radius:var(--radius); background:var(--soft); color:var(--muted); }
     .notice.visible { display:block; }
     .notice.error { border-color:#d5aeb6; background:var(--coral-soft); color:var(--coral); }
-    .notice.success { border-color:#c2d0d4; background:#e7edef; color:var(--success); }
+    .notice.success { border-color:#E1CEBA; background:#F7F1E8; color:var(--success); }
     .member-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
     #vvip-lookup-turnstile { grid-column:1/-1; min-height:65px; }
     #vvip-submit-turnstile { min-height:65px; margin-top:14px; }
     label { display:block; color:var(--muted); font-size:12px; font-weight:700; }
-    input[type="text"],input[type="email"],input[type="search"] { width:100%; min-height:44px; margin-top:5px; padding:9px 11px; border:1px solid #b3c1c9; border-radius:6px; background:#fafbfc; color:var(--ink); outline:none; }
-    input:focus { border-color:#9aaeb7; box-shadow:0 0 0 3px rgba(154,174,183,.18); }
+    input[type="text"],input[type="email"],input[type="search"] { width:100%; min-height:44px; margin-top:5px; padding:9px 11px; border:1px solid #E1CEBA; border-radius:6px; background:#FFFCF6; color:var(--ink); outline:none; }
+    input:focus { border-color:#956A29; box-shadow:0 0 0 3px rgba(149,106,41,.18); }
     .button { display:inline-flex; min-height:44px; align-items:center; justify-content:center; gap:7px; padding:9px 15px; border:1px solid var(--sea); border-radius:6px; background:var(--sea); color:#fff; font-weight:700; }
     .button:hover:not(:disabled) { background:var(--sea-dark); }
-    .button.secondary { border-color:#b3c1c9; background:#fafbfc; color:var(--sea-dark); }
+    .button.secondary { border-color:#E1CEBA; background:#FFFCF6; color:var(--sea-dark); }
     .button.danger { border-color:#d5aeb6; background:var(--coral-soft); color:var(--coral); }
     .toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; }
     .toolbar input { width:min(100%,360px); margin:0; }
-    .counter { padding:7px 10px; border:1px solid #b3c1c9; border-radius:6px; background:var(--aqua); color:var(--sea-dark); font-size:13px; font-weight:800; }
+    .counter { padding:7px 10px; border:1px solid #E1CEBA; border-radius:6px; background:var(--aqua); color:var(--sea-dark); font-size:13px; font-weight:800; }
     .counter.full { border-color:#d5aeb6; background:var(--coral-soft); color:var(--coral); }
     .course-area { margin-top:14px; }
     .vvip-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:20px 0 0; padding:0 0 9px; border-bottom:1px solid var(--line); color:var(--sea-dark); font-size:16px; }
     .vvip-section-title span { color:var(--muted); font-size:12px; }
     .vvip-special-course { padding-top:8px; }
     .vvip-special-date { padding:8px 4px 0; color:var(--sea-dark); font-size:12px; font-weight:800; }
-    .vvip-date-group { margin-top:10px; border:1px solid var(--line); border-radius:var(--radius); background:#fafbfc; overflow:hidden; }
+    .vvip-date-group { margin-top:10px; border:1px solid var(--line); border-radius:var(--radius); background:#FFFCF6; overflow:hidden; }
     .vvip-date-toggle { display:flex; width:100%; min-height:50px; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; border:0; background:transparent; color:var(--sea-dark); text-align:left; font-weight:800; }
     .vvip-date-toggle:hover { background:var(--soft); }
     .vvip-date-toggle::after { content:"＋"; color:var(--muted); font-size:18px; font-weight:500; }
     .vvip-date-toggle[aria-expanded="true"]::after { content:"−"; }
     .vvip-date-content { padding:0 14px 4px; border-top:1px solid var(--line); }
-    .course-item { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:11px; align-items:center; min-height:67px; padding:10px 0; border-top:1px solid #e3e8eb; }
+    .course-item { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:11px; align-items:center; min-height:67px; padding:10px 0; border-top:1px solid #F0DFCC; }
     .course-item:first-of-type { border-top:0; }
     .course-item input { width:18px; height:18px; accent-color:var(--sea); }
     .course-time { color:var(--sea-dark); font-size:13px; font-weight:800; }
@@ -70,32 +70,38 @@
     .summary-list { margin:9px 0 0; padding:0; list-style:none; }
     .summary-list li { padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
     .summary-actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:14px; }
-    .state { margin-top:16px; padding:24px 14px; border:1px dashed #b3c1c9; border-radius:var(--radius); background:rgba(250,251,252,.72); color:var(--muted); text-align:center; }
+    .state { margin-top:16px; padding:24px 14px; border:1px dashed #E1CEBA; border-radius:var(--radius); background:rgba(255,252,246,.72); color:var(--muted); text-align:center; }
     .state.error { border-style:solid; border-color:#d5aeb6; background:var(--coral-soft); color:var(--coral); }
     .helper { margin:8px 0 0; color:var(--muted); font-size:12px; }
     [hidden] { display:none !important; }
     @media (max-width:620px) { .page { padding:22px 14px 38px; } h2 { font-size:23px; } .member-form { grid-template-columns:1fr; } .member-form .button { width:100%; } #vvip-lookup-turnstile { overflow:hidden; } .toolbar { align-items:stretch; } .toolbar input { width:100%; } .course-item { grid-template-columns:auto minmax(0,1fr); } .course-badge { grid-column:2; max-width:none; text-align:left; } }
-    :root { --ink:#3d4246; --muted:#6a7379; --sea:#707c83; --sea-dark:#53656f; --aqua:#dfe5e8; --line:#cdd5d9; --soft:#f4f6f7; --coral:#8f5f68; --coral-soft:#f4e6e8; --success:#657780; --shadow:0 18px 48px rgba(61,66,70,.11); }
-    body { background:#eef1f2; font-family:"DM Sans","Noto Sans TC","PingFang TC",-apple-system,BlinkMacSystemFont,sans-serif; }
+    :root { --ink:#482E2D; --muted:#785A4E; --sea:#873F3B; --sea-dark:#873F3B; --aqua:#F0DFCC; --line:#E1CEBA; --soft:#F7F1E8; --coral:#8f5f68; --coral-soft:#f4e6e8; --success:#77551F; --shadow:0 18px 48px rgba(72,46,45,.11); }
+    body { background:#F7F1E8; font-family:"DM Sans","Noto Sans TC","PingFang TC",-apple-system,BlinkMacSystemFont,sans-serif; }
     .page { width:min(100%,1000px); }
-    .brand { position:relative; margin-bottom:34px; padding:19px 22px; border-bottom:2px solid #9aaeb7; background:#707c83; color:#fafbfc; }
+    .brand { position:relative; margin-bottom:34px; padding:19px 22px; border-bottom:2px solid #956A29; background:#873F3B; color:#FFFCF6; }
     .brand h1 { font-family:"DM Sans","Noto Sans TC","PingFang TC",sans-serif; font-size:19px; font-weight:700; }
-    .brand p { color:#e3e8eb; }
-    .headline { padding-bottom:26px; border-color:#cdd5d9; }
-    .eyebrow { color:#53656f; letter-spacing:0; }
+    .brand p { color:#F0DFCC; }
+    .headline { padding-bottom:26px; border-color:#E1CEBA; }
+    .eyebrow { color:#956A29; letter-spacing:0; }
     h2 { font-family:"DM Sans","Noto Sans TC","PingFang TC",sans-serif; font-size:31px; font-weight:700; }
-    .lead { color:#6a7379; }
-    .panel { border-color:#cdd5d9; border-top:3px solid #9aaeb7; background:#fafbfc; box-shadow:var(--shadow); }
-    .button { background:#707c83; border-color:#707c83; }
-    .button:hover:not(:disabled) { background:#53656f; }
-    .button.secondary { border-color:#b3c1c9; color:#53656f; }
-    input[type="text"],input[type="email"],input[type="search"] { border-color:#b3c1c9; }
-    .counter { border-color:#b3c1c9; background:#dfe5e8; color:#53656f; }
+    .lead { color:#785A4E; }
+    .panel { border-color:#E1CEBA; border-top:3px solid #956A29; background:#FFFCF6; box-shadow:var(--shadow); }
+    .button { background:#873F3B; border-color:#873F3B; }
+    .button:hover:not(:disabled) { background:#873F3B; }
+    .button.secondary { border-color:#E1CEBA; color:#873F3B; }
+    input[type="text"],input[type="email"],input[type="search"] { border-color:#E1CEBA; }
+    .counter { border-color:#E1CEBA; background:#F0DFCC; color:#873F3B; }
     .course-item { padding:13px 4px; }
-    .course-time,.vvip-section-title,.vvip-special-date,.vvip-date-toggle { color:#53656f; }
-    .course-name { color:#3d4246; }
-    .state { border-color:#b3c1c9; color:#6a7379; }
+    .course-time,.vvip-section-title,.vvip-special-date,.vvip-date-toggle { color:#873F3B; }
+    .course-name { color:#482E2D; }
+    .state { border-color:#E1CEBA; color:#785A4E; }
     @media (max-width:620px) { .brand { margin-right:-14px; margin-left:-14px; padding-right:18px; padding-left:18px; } h2 { font-size:26px; } }
+    header.brand {
+      background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22122%22%20height%3D%22106%22%20viewBox%3D%220%200%20122%20106%22%20fill%3D%22none%22%3E%0A%3Cg%20stroke%3D%22%23F1CB8C%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M128%2086%20Q109%2060%2096%2060%20T63%2042%20Q52%2036%2045%2013M97%2060Q93%2039%20106%2022M74%2050Q50%2055%2021%2039M96%2058Q77%2043%2079%2023%22%20stroke-width%3D%221.65%22%2F%3E%3Cpath%20d%3D%22M105%2022L102%2011M22%2040L9%2041M51%2030L32%2023M54%2049L44%2059M80%2039L88%2029%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(45%2C15)%20rotate(0)%20scale(1.05)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(79%2C22)%20rotate(41)%20scale(0.77)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(106%2C22)%20rotate(82)%20scale(0.55)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(22%2C39)%20rotate(123)%20scale(0.95)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(51%2C46)%20rotate(164)%20scale(1.3)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(94%2C60)%20rotate(205)%20scale(0.95)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(65%2C39)%20rotate(246)%20scale(0.45)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(43%2C59)%20rotate(287)%20scale(0.48)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(12%2C41)%20rotate(328)%20scale(0.36)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F5DAD1%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(34%2C23)%20rotate(369)%20scale(0.38)%22%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(0)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(72)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(144)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(216)%22%2F%3E%3Cpath%20d%3D%22M0%200C-9%20-5%20-3%20-13%200%20-10C4%20-12%208%20-6%200%200Z%22%20fill%3D%22%23F4D399%22%20transform%3D%22rotate(288)%22%2F%3E%3Ccircle%20r%3D%222.2%22%20fill%3D%22%239C4C40%22%2F%3E%3Ccircle%20r%3D%22.95%22%20fill%3D%22%23FFF1C7%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22%23EDC78C%22%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2271%22%20r%3D%221.6%22%2F%3E%3Ccircle%20cx%3D%2274%22%20cy%3D%2268%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%2215%22%20cy%3D%2219%22%20r%3D%221.25%22%2F%3E%3Cpath%20d%3D%22M65%206q0%205%204%205q-4%200%20-4%205q0%20-5%20-4%20-5q4%200%204%20-5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 80px auto;
+    }
   </style>
 </head>
 <body>

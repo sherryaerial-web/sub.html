@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="zh-TW" data-palette="christmas">
+<html lang="zh-TW" data-palette="blue">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f4f2ea">
+  <meta name="theme-color" content="#eef1f2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="教室管理">
   <title>Sherry Aerial | 教室管理</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./assets/holiday/app-icon-180.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="./assets/holiday/app-icon-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="./assets/holiday/app-icon-512.png">
+  <link rel="apple-touch-icon" href="./assets/app-icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./assets/app-icon-512.png">
   <link rel="stylesheet" href="./main-assurance-ui.css?v=20261109">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1166,6 +1166,25 @@
     .admin-date-group-title svg { width: 17px; height: 17px; }
     .admin-date-group-count { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
     .admin-date-group-body { display: grid; gap: 8px; padding: 10px; border-top: 1px solid var(--line); background: var(--soft); }
+    .invite-tracker { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+    .invite-tracker .invite-track-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 8px; margin: 12px 0; }
+    .invite-tracker .text-input { width: 100%; min-width: 0; min-height: 42px; }
+    .invite-tracker .invite-track-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .invite-tracker .compact-button[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
+    .invite-tracker .invite-track-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 13px 0; border-top: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+    .invite-tracker .invite-track-row > div { flex: 1 1 260px; min-width: 0; }
+    .invite-tracker .invite-track-row:last-child { padding-bottom: 0; }
+    .invite-tracker .invite-track-flag { display: inline-block; background: var(--warm-soft); color: var(--warm); padding: 3px 7px; border-radius: 5px; font-size: 12px; font-weight: 700; }
+    .invite-tracker .invite-track-flag.check { color: var(--danger); background: var(--danger-soft); }
+    .invite-tracker .invite-track-flag.viewed { color: var(--success); background: var(--success-soft); }
+    .invite-tracker .invite-issues { color: var(--danger); margin-top: 4px; font-size: 13px; }
+    @media (max-width: 580px) {
+      .invite-tracker { padding: 12px; }
+      .invite-tracker .invite-track-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .invite-tracker button { min-height: 42px; }
+      .invite-tracker .text-input { font-size: 16px; }
+    }
+
     .invite-teacher-panel { margin: 0 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
     .invite-teacher-panel summary { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; color: var(--ink); cursor: pointer; font-size: 13px; font-weight: 750; list-style: none; }
     .invite-teacher-panel summary::-webkit-details-marker { display: none; }
@@ -2248,7 +2267,7 @@
     .raffle-prize { border-top: 1px solid var(--line, #ddd4ca); padding: 14px 0 4px; margin-top: 10px; overflow-wrap: anywhere; }
     .raffle-prize .status-pill { margin-left: 10px; }
   </style>
-  <link rel="stylesheet" href="./workspace-navigation.css?v=20261201-winter-pine">
+  <link rel="stylesheet" href="./workspace-navigation.css?v=20261226-mist-blue">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -2256,7 +2275,7 @@
   <section id="auth-shell" class="auth-shell">
     <div class="login-panel">
       <div class="login-brand">
-        <img class="app-icon-mark" src="./assets/holiday/app-icon-180.png" alt="">
+        <img class="app-icon-mark" src="./assets/app-icon-180.png" alt="">
         <div>
           <h1>Sherry Aerial Studio</h1>
           <p>教室管理系統</p>
@@ -2752,8 +2771,8 @@
         <div id="appearance-presets" class="appearance-presets" role="group" aria-label="預設配色"></div>
         <div class="appearance-custom-heading"><h4>自訂配色</h4><button id="appearance-reset" class="icon-button" type="button" aria-label="恢復預設配色" title="恢復預設配色"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button></div>
         <div class="appearance-colors">
-          <label for="appearance-primary">主色<span><input id="appearance-primary" type="color" value="#567365"><output id="appearance-primary-value" for="appearance-primary">#567365</output></span></label>
-          <label for="appearance-secondary">輔色<span><input id="appearance-secondary" type="color" value="#e5cfcb"><output id="appearance-secondary-value" for="appearance-secondary">#e5cfcb</output></span></label>
+          <label for="appearance-primary">主色<span><input id="appearance-primary" type="color" value="#707c83"><output id="appearance-primary-value" for="appearance-primary">#707c83</output></span></label>
+          <label for="appearance-secondary">輔色<span><input id="appearance-secondary" type="color" value="#dfe5e8"><output id="appearance-secondary-value" for="appearance-secondary">#dfe5e8</output></span></label>
         </div>
       </div>
       <div class="appearance-footer">
@@ -2940,8 +2959,8 @@
     <p role="status" aria-live="polite"></p>
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261226-pay-review">
-  <script src="classroom-course-tools.js?v=20261226-four-rooms"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261226-handoff">
+  <script src="classroom-course-tools.js?v=20261226-handoff"></script>
   <script src="classroom-finance-tools.js?v=20261226-pay-review"></script>
   <script src="classroom-personal-tools.js?v=20261201"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -2953,8 +2972,8 @@
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
   <script src="admin-transport.js?v=20261225-annual"></script>
-  <script src="main-assurance-ui.js?v=workbench-bundle-20261110-2"></script>
-  <script src="personal-appearance.js?v=appearance-save-recovery-20261201"></script>
+  <script src="main-assurance-ui.js?v=20261226-monthly-tasks"></script>
+  <script src="personal-appearance.js?v=20261226-mist-blue"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
     const LEAVE_BATCH_SIZE = 25;
@@ -4723,6 +4742,8 @@
     }
 
     function monthlyOperationStatusLabel(item) {
+      if (item.reviewOnly) return "階段已結束，請核對紀錄";
+      if (item.recordOnly) return "請假已關閉，月流程待補登";
       if (item.needsSync) return "需同步確認";
       if (item.status === "completed" && item.notificationPending) return "操作完成，通知待重試";
       if (item.status === "completed") return "已完成";
@@ -4763,34 +4784,76 @@
       return match ? match[1] : "";
     }
 
+    function monthlyNeedsReview(item) {
+      return Boolean(item.lastError || item.needsSync || item.status === "failed" || item.owner || item.followAt);
+    }
+
     function monthlyWorkList(monthly) {
       const rows = monthly?.operations || [];
-      const done = id => rows.some(row => row.id === id && row.status === "completed");
-      const retired = item => item.retired || (["open_leave", "send_leave_deadline"].includes(item.id) && done("close_leave")) ||
-        (item.id === "open_substitute" && done("close_substitute"));
+      const system = monthly?.systemState || {};
+      const today = monthlyOperationDate(monthly?.now);
+      const month = invitationMonth(monthly?.month) || today.slice(0, 7);
+      const done = id => rows.some(row => row.id === id && row.status === "completed" &&
+        (!month || !monthlyOperationDate(row.recommendedAt) || monthlyOperationDate(row.recommendedAt).slice(0, 7) === month));
+      // A pause can carry over from the previous month. Only use it after this round actually opened.
+      const target = month && new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5)), 1)).toISOString().slice(0, 7);
+      const locked = Boolean(target && system.substituteChangeMonth === target && system.substituteChangesLocked === true);
+      const substituteEnded = done("close_substitute") || locked;
+      const advanced = substituteEnded || done("open_substitute");
+      const pausedHere = system.leavePaused === true && done("open_leave");
+      const leaveEnded = done("close_leave") || advanced || pausedHere;
+      const expiredDeadline = item => item.id === "send_leave_deadline" && today &&
+        monthlyOperationDate(item.recommendedAt) && monthlyOperationDate(item.recommendedAt) < today;
+      const retired = item => item.retired || expiredDeadline(item) ||
+        (["open_leave", "send_leave_deadline"].includes(item.id) && leaveEnded) ||
+        (item.id === "close_leave" && advanced && item.status !== "completed") ||
+        (item.id === "open_substitute" && substituteEnded) ||
+        (item.id === "close_substitute" && locked && item.status === "pending" &&
+          system.claimsPaused !== false && !(Number(system.openInvitationCount) > 0));
       const pending = [], history = [];
       for (const item of rows) {
-        if (retired(item) || (item.status === "completed" && !item.notificationPending && !item.needsSync && !item.lastError)) {
+        // Closing from Tools sets the switch but does not record the prerequisite for opening substitutes.
+        if (item.id === "close_leave" && pausedHere && !advanced && !item.retired &&
+            item.status === "pending" && !monthlyNeedsReview(item)) {
+          pending.push({ ...item, recordOnly: true, label: "確認已結束請假" });
+          continue;
+        }
+        if (retired(item)) {
+          // A superseded opening naturally disagrees with the closed switch. Keep real failures for review only.
+          const superseded = (item.id === "open_leave" && pausedHere) || (item.id === "open_substitute" && substituteEnded && system.claimsPaused === true);
+          if (monthlyNeedsReview(superseded ? { ...item, needsSync: false } : item)) {
+            pending.push({ ...item, reviewOnly: true, canExecute: false });
+          } else history.push(item);
+        } else if (item.status === "completed" && !item.notificationPending && !monthlyNeedsReview(item)) {
           history.push(item);
         } else pending.push(item);
       }
-      return { pending, history };
+      const reminders = [], pastReminders = [];
+      for (const item of monthly?.automaticReminders || []) {
+        const obsolete = (leaveEnded && ["leave_open_admin", "leave_deadline_admin", "leave_close_admin"].includes(item.id)) ||
+          (item.id === "leave_open_admin" && done("open_leave")) ||
+          (item.id === "leave_deadline_admin" && (done("send_leave_deadline") || expiredDeadline({id: "send_leave_deadline", recommendedAt: item.scheduledAt})));
+        if (["sent", "skipped"].includes(item.status) || (obsolete && !monthlyNeedsReview(item))) pastReminders.push(item);
+        else reminders.push(item);
+      }
+      return { pending, history, reminders, pastReminders };
     }
 
     function renderMonthlyOperationsPanel(data) {
       const monthly = data && data.monthlyOperations;
       if (!monthly) return "";
       const system = monthly.systemState || {};
-      const { pending: operations, history } = monthlyWorkList(monthly);
+      const { pending: operations, history, reminders, pastReminders } = monthlyWorkList(monthly);
       const renderOperationRow = (item) => {
         const completed = item.status === "completed";
         const retryNotification = completed && item.notificationPending;
         const enabled = Boolean(item.canExecute) && (!completed || retryNotification);
-        const buttonLabel = retryNotification ? "重試通知" : (completed ? "已完成" : item.label);
+        const buttonLabel = item.reviewOnly ? "僅供核對" : retryNotification ? "重試通知" : (completed ? "已完成" : item.label);
         return `
           <article class="monthly-operation-row${completed ? " is-completed" : ""}${!item.canExecute ? " is-blocked" : ""}">
             <div>
               <strong>${escapeHtml(item.label)}</strong>
+              ${item.recordOnly ? '<div class="item-meta">請假已從系統工具關閉。確認後可繼續開放代課，不會發通知。</div>' : ""}
               ${item.id === "close_substitute" ? '<div class="item-meta">同時鎖定對應課程月份的取消／退出申請；臨時異動改由管理者處理。</div>' : ""}
               <div class="item-meta">建議時間：${escapeHtml(formatMonthlyOperationsAt(item.recommendedAt))}</div>
               <div class="monthly-operation-status">
@@ -4808,7 +4871,7 @@
       const notificationRetry = operations.find((item) => item.status === "completed" && item.notificationPending && item.canExecute);
       const upcomingOperations = operations
         .map((item, index) => ({ item, index, date: monthlyOperationDate(item.recommendedAt) }))
-        .filter(({ item, date }) => item.status !== "completed" && (!currentDate || !date || date >= currentDate))
+        .filter(({ item, date }) => !item.reviewOnly && item.status !== "completed" && (item.recordOnly || !currentDate || !date || date >= currentDate))
         .sort((a, b) => {
           if (a.date && b.date && a.date !== b.date) return a.date.localeCompare(b.date);
           if (a.date !== b.date) return a.date ? -1 : 1;
@@ -4831,8 +4894,7 @@
         </article>` : `
         <article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理操作</h3></div></article>`;
       const operationRows = operations.map(renderOperationRow).join("");
-      const reminders = monthly.automaticReminders || [];
-      const archived = history.concat(reminders.filter(item => ["skipped", "sent"].includes(item.status)));
+      const archived = history.concat(pastReminders);
       const archiveRows = archived.map(item => {
         const completed = item.status === "completed";
         const status = item.automaticCutoffOnly ? "自動截止，未發通知" :
@@ -4841,7 +4903,7 @@
           ? '<button type="button" class="compact-button" data-admin-action="execute-monthly-operation" data-operation-id="close_substitute">預覽截止通知</button>' : "";
         return `<div class="monthly-automatic-row"><div><strong>${escapeHtml(item.label)}</strong><div class="item-meta">${escapeHtml([item.completedAt || item.sentAt, item.actor, item.lastError].filter(Boolean).join("｜"))}</div></div><span class="status-pill">${status}</span>${optionalNotice}</div>`;
       }).join("");
-      const automaticRows = reminders.filter(item => !["sent", "skipped"].includes(item.status)).map((item) => `
+      const automaticRows = reminders.map((item) => `
         <div class="monthly-automatic-row">
           <div><strong>${escapeHtml(item.label)}</strong><div class="item-meta">${escapeHtml(formatMonthlyOperationsAt(item.scheduledAt))}｜${escapeHtml(notificationAudienceLabel(item.audienceMode))}</div></div>
           <span class="status-pill">${escapeHtml(monthlyAutomaticStatusLabel(item.status))}</span>
@@ -7651,6 +7713,11 @@
           .localeCompare(`${b["日期"]} ${b["時段"]} ${b["原老師"]}`));
         renderAvailableSubstitutes();
         if (pendingLeaves.length) byId("claim-submit").disabled = true;
+        if (current() && activeViewId === "view-claim" && !acting && data?.state === "active" && Array.isArray(data.items)) {
+          void callPostApi("recordInvitationFirstView").catch((error) => {
+            console.warn("首次查看時間記錄失敗，不影響代課清單使用。", error);
+          });
+        }
       } catch (error) {
         if (!current()) return;
         if (!hasClaimSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
@@ -7658,11 +7725,6 @@
         byId("claim-submit").disabled = true;
       } finally {
         endReadRefresh(list, refreshOwner);
-        if (current() && !authState.actingTeacherName && !(preselectionState && claimPageState !== "active")) {
-          void callPostApi("recordInvitationFirstView").catch((error) => {
-            console.warn("首次查看時間記錄失敗，不影響代課清單使用。", error);
-          });
-        }
       }
     }
 
@@ -9983,6 +10045,23 @@
       return items;
     }
 
+    function isMonthlyHomeTask(item, now) {
+      if (item.recordOnly || item.permissionDenied || (item.requiredCapability &&
+          !authState.managementCapabilities.includes(item.requiredCapability))) return false;
+      if (monthlyNeedsReview(item)) return true;
+      if (!item.canExecute || item.status === "running") return false;
+      if (item.status === "completed") return Boolean(item.notificationPending);
+      // Before execution, notificationPending is also set on every future unsent message.
+      if (!Array.isArray(item.notificationIds) || !item.notificationIds.length) return false;
+      const date = monthlyOperationDate(item.recommendedAt);
+      const today = monthlyOperationDate(now);
+      if (!date || !today || date > today || date.slice(0, 7) !== today.slice(0, 7)) return false;
+      if (date < today) return true;
+      const clock = value => String(value || "").match(/[ T]([01]\d:[0-5]\d|2[0-3]:[0-5]\d)/)?.[1] || "";
+      const due = clock(item.recommendedAt);
+      return due && clock(now) ? due <= clock(now) : item.early === false;
+    }
+
     function buildAdminHomeTasks() {
       const tasks = new Map();
       const course = adminDashboard || {};
@@ -9999,24 +10078,24 @@
             const targetId = item.substituteId || item.specialGroupId || item.groupId || item.adjustmentId || item.requestId || item.invitationId || item.id || "";
             add({ key: `${tab}:${targetId || index}`, targetId, tab,
               label: item.actualCourse || item.courseName || item.originalCourse || item.teacherName || "待處理事項",
-              date: item.date || "", time: item.time || "", urgency: "待處理" });
+              courseMonth: invitationMonth(item.courseMonth), owner: item.owner, followAt: item.followAt,
+              date: item.date || "", time: item.time || "", urgency: item.urgency || "待處理" });
           });
         });
         ((studentPracticeAdminDashboard && studentPracticeAdminDashboard.requests) || []).filter(item => item.status === "待確認資格" ||
           item.status === "時段異動待處理" || item.changeStatus === "時段異動待處理").forEach(item => {
           add({ key: `practice:${item.participantId}`, targetId: item.participantId, tab: "practice", label: item.appName || "學生自主練習",
-            date: item.date || "", time: item.startTime || "", urgency: "待處理" });
+            date: item.date || "", time: item.startTime || "", owner: item.owner, followAt: item.followAt, urgency: item.urgency || "待處理" });
         });
         const discountCount = Number(getMonthlyDiscountSnapshot()?.pendingCount);
         if (Number.isSafeInteger(discountCount) && discountCount > 0) add({ key: "summary:monthlyDiscount", tab: "monthlyDiscount", summaryOnly: true, summaryCount: discountCount });
         const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
-        const today = monthlyOperationDate(monthly && monthly.now) || getTaipeiToday().replaceAll("/", "-");
-        monthlyWorkList(monthly).pending.filter(item => {
-          const date = monthlyOperationDate(item.recommendedAt);
-          return item.canExecute && (item.status === "completed" && item.notificationPending || Array.isArray(item.notificationIds) && item.notificationIds.length &&
-            item.status !== "completed" && date && date.slice(0, 7) === today.slice(0, 7) && date <= today);
-        }).forEach(item => add({ key: `notifications:${item.id}`, targetId: item.id, tab: "notifications", label: item.label,
-          date: monthlyOperationDate(item.recommendedAt), urgency: "待處理" }));
+        const now = monthly?.now || getTaipeiToday().replaceAll("/", "-");
+        monthlyWorkList(monthly).pending.filter(item => isMonthlyHomeTask(item, now)).forEach(item => add({
+          key: `notifications:${item.id}`, targetId: item.id, tab: "notifications", monthlyOperation: true,
+          label: item.label, date: monthlyOperationDate(item.recommendedAt), owner: item.owner, followAt: item.followAt,
+          time: String(item.recommendedAt || "").slice(11,16), urgency: monthlyNeedsReview(item) ? "需核對" : "待處理"
+        }));
       }
       if (authState.managementCapabilities.includes("vvip_admin")) {
         const count = Number(vvipDashboard && vvipDashboard.metrics && vvipDashboard.metrics.pendingSelections);
@@ -10123,7 +10202,7 @@
 
     function getMonthlyHomeNextStep(monthly) {
       if (!monthly) return null;
-      const operations = monthlyWorkList(monthly).pending;
+      const operations = monthlyWorkList(monthly).pending.filter(item => !item.recordOnly && !item.reviewOnly);
       const currentDate = monthlyOperationDate(monthly.now);
       const notificationRetry = operations.find((item) => item.status === "completed" && item.notificationPending && item.canExecute);
       if (notificationRetry) return { kind: "operation", item: notificationRetry, sortDate: currentDate, sortOrder: -1 };
@@ -10340,7 +10419,8 @@
         </div>
       </article>` : `<article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理流程</h3></div></article>`;
       const mainOperations = adminDashboard && adminDashboard.operations;
-      const taskOptions = () => ({ pages: mainAssuranceState.pages, today: getTaipeiToday() });
+      const taskOptions = () => ({ pages: mainAssuranceState.pages, today: getTaipeiToday(),
+        invitationCourseMonth: invitationMonth(adminDashboard?.invitationCourseMonth) });
       const tasks = buildAdminHomeTasks();
       const taskUi = window.SherryMainAssurance;
       if (taskUi) {
@@ -10885,12 +10965,13 @@
       if (roomWork) {
         const show = activeAdminSection === "courses" && visible("course_admin") && courseTools &&
           ["pendingInvitations","closureManagement","courseAdjustments","obWork"].includes(activeAdminTab);
-        const session = show && authState.sessionToken;
+        const session = visible("course_admin") && courseTools && authState.sessionToken;
         if (!session || session !== roomWorkSession) {
           roomWork.innerHTML = session ? courseTools.adminPanel("roomRentalPlan") : "";
           roomWorkSession = session || null;
         }
-        roomWork.hidden = !session;
+        if (!show) roomWork.querySelector?.("dialog[open]")?.close();
+        roomWork.hidden = !session || !show;
       }
       const titles = window.ClassroomPersonalTools?.titles || {};
       host.innerHTML = panels + entries.map(key => '<button type="button" class="compact-button" data-classroom-open="' + key + '">' + escapeHtml(titles[key] || key) + '</button>').join(" ");
@@ -11222,10 +11303,9 @@
           <div class="admin-control"><strong>最近關課紀錄</strong><div class="item-meta">顯示最近 20 筆隔天關課檢核結果。</div></div>
           ${logRows || '<div class="state">目前尚無關課紀錄</div>'}`;
       } else if (activeAdminTab === "activeInvitees") {
-        const activeInvitees = data.activeInvitees || [];
         content.innerHTML = `
-          <div class="admin-control"><strong>全域狀態：${data.paused ? "已暫停領取" : "開放中"}</strong><div class="item-meta">各月份的領取截止時間可在「關課管理」查看。</div><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="toggle-pause"><i data-lucide="${data.paused ? "play" : "pause"}"></i>${data.paused ? "恢復全部領取" : "暫停全部領取"}</button></div></div>
-          ${activeInvitees.map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}</div><div class="item-meta">${item.courseMonth ? escapeHtml(formatAdminMonthLabel(item.courseMonth)) + "代課｜" : ""}開放：${escapeHtml(item.openedAt)}｜首次查看：${escapeHtml(item.viewedAt || "尚未查看")}</div><div class="admin-item-actions"><button class="danger-button" type="button" data-admin-action="close-invitation" data-teacher-name="${escapeHtml(item.teacherName)}" data-course-month="${escapeHtml(item.courseMonth || "")}"><i data-lucide="user-x"></i>關閉邀請</button></div></div></article>`).join("") || '<div class="state">目前沒有邀請中的老師</div>'}`;
+          <div class="admin-control"><strong>全域狀態：${typeof data.paused !== "boolean" ? "請更新資料" : data.paused ? "已暫停領取" : "開放中"}</strong><div class="item-meta">各月份的領取截止時間可在「關課管理」查看。</div><div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="toggle-pause" ${typeof data.paused === "boolean" ? "" : "disabled"}><i data-lucide="${data.paused ? "play" : "pause"}"></i>${data.paused ? "恢復全部領取" : "暫停全部領取"}</button></div></div>
+          ${renderAdminInviteTracker(data)}`;
       } else if (activeAdminTab === "obWork" || activeAdminTab === "exceptions") {
         const items = data[activeAdminTab] || [];
         const batchPanel = renderObBatchPanel();
@@ -11850,6 +11930,129 @@
       return normalized;
     }
 
+    // A close action operates on the exact teacher and course month, never an alias or a guessed month.
+    function invitationMonth(value) {
+      return typeof value === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) ? value : "";
+    }
+
+    function invitationViewTimeValid(text) {
+      // The service returns local display timestamps or stringified Sheets dates.
+      const parts = /^(\d{4})[-/](\d\d?)[-/](\d\d?) (\d\d?):([0-5]\d)(?::([0-5]\d))?$/.exec(text);
+      if (!parts) return /^(?:[A-Z][a-z]{2} [A-Z][a-z]{2} |\d{4}-\d\d-\d\dT)/.test(text) && Number.isFinite(Date.parse(text));
+      const [, year, month, day, hour] = parts.map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day, hour));
+      return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+    }
+
+    function buildAdminInviteTracker(data) {
+      const target = invitationMonth(data.invitationCourseMonth);
+      const roster = Array.isArray(data.teachers) ? new Set(data.teachers) : null;
+      const months = new Map();
+      function groupFor(month) {
+        if (!months.has(month)) months.set(month, { month, count: 0, entries: [] });
+        return months.get(month);
+      }
+      if (target) groupFor(target);
+      for (const row of Array.isArray(data.activeInvitees) ? data.activeInvitees : []) {
+        const month = invitationMonth(row?.courseMonth);
+        const name = typeof row?.teacherName === "string" ? row.teacherName.trim() : "";
+        const group = groupFor(month);
+        group.count++;
+        const existing = name && month && group.entries.find(item => item.name === name);
+        if (existing) existing.rows.push(row);
+        else group.entries.push({ name, rows: [row || {}] });
+      }
+      const groups = [...months.values()].sort((a, b) =>
+        Number(b.month === target && !!target) - Number(a.month === target && !!target) || b.month.localeCompare(a.month));
+      for (const group of groups) {
+        for (const entry of group.entries) {
+          const issues = [];
+          if (!group.month) issues.push("月份待核對");
+          if (!entry.name) issues.push("姓名待核對");
+          else if (roster?.size && !roster.has(entry.name)) issues.push("未列在職名單");
+          if (entry.rows.length > 1) issues.push(`同月重複 ${entry.rows.length} 筆`);
+          if (entry.rows.some(row => row.viewedAt == null || typeof row.viewedAt !== "string" ||
+                (row.viewedAt !== "" && !invitationViewTimeValid(row.viewedAt)))) issues.push("查看時間待核對");
+          entry.issues = issues;
+          entry.state = issues.length ? "check" : entry.rows[0].viewedAt ? "viewed" : "unseen";
+        }
+        const order = {check:0, unseen:1, viewed:2};
+        group.entries.sort((a,b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name,"zh-TW"));
+      }
+      return { target, groups };
+    }
+
+    function renderInviteTrackerRows(group, filter, query) {
+      const needle = query.trim().normalize("NFKC").toLowerCase();
+      const items = group.entries.filter(entry => (filter === "all" || entry.state === filter) &&
+        entry.name.normalize("NFKC").toLowerCase().includes(needle));
+      const labels = { viewed:"有查看紀錄", unseen:"無查看紀錄", check:"待核對" };
+      const shown = items.reduce((n, item) => n + item.rows.length, 0);
+      const summary = `<p class="item-meta" role="status">顯示 ${shown} / ${group.count} 筆邀請，同月同名合併顯示。</p>`;
+      if (!items.length) return summary + `<div class="state">${group.count ? "沒有符合條件的邀請" : "這個月份目前沒有開放的邀請"}</div>`;
+      return summary + items.map(entry => {
+        const name = escapeHtml(entry.name);
+        const records = entry.rows.map(row => `<div class="item-meta">開放 ${escapeHtml(row.openedAt || "未記錄")}　首次查看 ${escapeHtml(row.viewedAt === "" ? "無紀錄" : row.viewedAt ?? "待核對")}</div>`).join("");
+        const issues = entry.issues.length ? `<div class="invite-issues">${entry.issues.join(" · ")}</div>` : "";
+        const close = group.month && entry.name ?
+          `<button class="danger-button" type="button" data-admin-action="close-invitation" data-teacher-name="${name}" data-course-month="${group.month}">${entry.rows.length > 1 ? `關閉同月 ${entry.rows.length} 筆` : "關閉邀請"}</button>` : "";
+        return `<article class="invite-track-row"><div><strong>${name || "姓名未記錄"}</strong>
+          <span class="invite-track-flag ${entry.state}">${labels[entry.state]}</span>${issues}${records}</div>${close}</article>`;
+      }).join("");
+    }
+
+    function renderInviteTrackerMonth(group, filter = "all", query = "") {
+      const counts = {all:group.entries.length, check:0, viewed:0, unseen:0};
+      group.entries.forEach(item => counts[item.state]++);
+      const filters = [["all","全部"],["unseen","無查看紀錄"],["viewed","有查看紀錄"],["check","待核對"]]
+        .map(([key,label])=>`<button type="button" class="compact-button" data-admin-action="filter-invites" data-invite-filter="${key}" aria-pressed="${key === filter}">${label} ${counts[key]}</button>`).join("");
+      return `<div class="invite-track-filters" role="group" aria-label="依查看紀錄篩選">${filters}</div>
+        <div id="invite-tracker-results">${renderInviteTrackerRows(group, filter, query)}</div>`;
+    }
+
+    function renderAdminInviteTracker(data) {
+      if (!Array.isArray(data.activeInvitees)) return '<div class="state">尚未取得邀請資料，請更新資料。</div>';
+      const {target,groups} = buildAdminInviteTracker(data);
+      if (!groups.length) return '<div class="state">目前沒有邀請中的老師</div>';
+      const selected = byId("admin-tab-content").querySelector?.("#invite-tracker-month")?.value;
+      const shown = groups.find(group => group.month === selected) || groups[0];
+      const months = groups.map(group => {
+        const label = group.month ? formatAdminMonthLabel(group.month) : "月份待核對";
+        const relative = !target || !group.month ? "" : group.month === target ? "本輪 · " : group.month < target ? "先前 · " : "後續 · ";
+        return `<option value="${group.month}"${group === shown ? " selected" : ""}>${relative}${label}（${group.count} 筆）</option>`;
+      }).join("");
+      const other = groups.length > 1 ? `<span class="item-meta">所有月份共 ${data.activeInvitees.length} 筆，可切換月份查看。</span>` : "";
+      return `<section class="invite-tracker" aria-label="代課邀請追蹤">
+        <strong>代課邀請追蹤</strong> ${other}
+        <p class="item-meta">查看紀錄只代表系統曾記錄開啟領課頁，無法確認推播送達或老師意願。</p>
+        <div class="invite-track-fields">
+          <select id="invite-tracker-month" aria-label="代課月份" class="text-input">${months}</select>
+          <input id="invite-tracker-search" type="search" class="text-input" autocomplete="off" aria-label="搜尋邀請老師" placeholder="搜尋老師">
+        </div>
+        <div id="invite-tracker-month-body">${renderInviteTrackerMonth(shown)}</div>
+      </section>`;
+    }
+
+    function filterAdminInviteTracker(action) {
+      const select = byId("invite-tracker-month");
+      if (!select || !adminDashboard || activeAdminTab !== "activeInvitees") return;
+      const group = buildAdminInviteTracker(adminDashboard).groups.find(item => item.month === select.value);
+      if (!group) return;
+      const search = byId("invite-tracker-search");
+      const body = byId("invite-tracker-month-body");
+      if (action === "month") {
+        search.value = "";
+        body.innerHTML = renderInviteTrackerMonth(group);
+        return;
+      }
+      const pressed = body.querySelector('[data-invite-filter][aria-pressed="true"]');
+      const filter = action || pressed?.dataset.inviteFilter || "all";
+      body.querySelectorAll("[data-invite-filter]").forEach(button => {
+        button.setAttribute("aria-pressed",String(button.dataset.inviteFilter === filter));
+      });
+      byId("invite-tracker-results").innerHTML = renderInviteTrackerRows(group,filter,search.value);
+    }
+
     function buildAdminInvitationRounds(teachers, activeInvitees) {
       const activeKeys = new Set((Array.isArray(activeInvitees) ? activeInvitees : [])
         .map((item) => adminTeacherRosterKey(item && item.teacherName))
@@ -12065,18 +12268,46 @@
       return renderAdminItem(item, detail, renderObPlanChanges(item));
     }
 
-    async function openAdminInvitations() {
+    async function openAdminInvitations(button) {
       const teacherNames = [...document.querySelectorAll(".admin-teacher-checkbox:checked")].map((input) => input.value);
       if (!teacherNames.length) throw new Error("請至少勾選一位老師。");
-      await callPostApi("openInvitations", { teacherNames });
-      setNotice(`已開放給 ${teacherNames.length} 位老師。`);
-      await fetchAdminDashboard();
+      if (button?.disabled) return;
+      if (button) setButtonBusy(button, true, "開放中…");
+      try {
+        const result = await callPostApi("openInvitations", { teacherNames });
+        const {opened, alreadyOpen, requested} = result || {};
+        if ([opened,alreadyOpen,requested].every(n => Number.isSafeInteger(n) && n >= 0) &&
+            requested === new Set(teacherNames).size && opened + alreadyOpen === requested) {
+          setNotice(`新開放 ${opened} 位，已有 ${alreadyOpen} 位在邀請中。`);
+        } else {
+          setNotice("無法確認開放人數，請先核對邀請中名單。", "error");
+        }
+        await fetchAdminDashboard();
+      } finally {
+        if (button?.isConnected) setButtonBusy(button, false, "");
+      }
     }
 
-    async function closeAdminInvitation(teacherName, courseMonth) {
-      await callPostApi("closeInvitations", { teacherNames: [teacherName], courseMonth: courseMonth || "" });
-      setNotice("邀請已關閉。");
-      await fetchAdminDashboard();
+    async function closeAdminInvitation(teacherName, courseMonth, button) {
+      if (button?.disabled) return;
+      const month = invitationMonth(courseMonth);
+      const group = month && buildAdminInviteTracker(adminDashboard || {}).groups.find(item => item.month === month);
+      const entry = group && group.entries.find(item => item.name === teacherName);
+      if (!teacherName || !entry) throw new Error("請更新資料並核對老師與邀請月份。");
+      const label = formatAdminMonthLabel(month);
+      if (!window.confirm(`確定關閉 ${teacherName} 在 ${label} 的 ${entry.rows.length} 筆代課邀請？其他月份不受影響。`)) return;
+      if (button) setButtonBusy(button, true, "關閉中…");
+      try {
+        const result = await callPostApi("closeInvitations", { teacherNames: [teacherName], courseMonth: month });
+        if (result?.closed === 1 && result.requested === 1 && result.notOpen === 0) {
+          setNotice(`已關閉 ${teacherName} 在 ${label} 的代課邀請。`);
+        } else {
+          setNotice("未確認有關閉邀請，請更新資料並核對。", "error");
+        }
+        await fetchAdminDashboard();
+      } finally {
+        if (button?.isConnected) setButtonBusy(button, false, "");
+      }
     }
 
     async function endAdminInvitationRound(button) {
@@ -12846,6 +13077,16 @@ https://sherryaerial-web.github.io/sub.html/
       const sectionLink = event.target.closest ? event.target.closest("[data-admin-go-section]") : null;
       if (sectionLink) {
         openAdminSection(sectionLink.dataset.adminGoSection);
+        if (sectionLink.dataset.adminGoSection === "operations" && sectionLink.dataset.mainTargetId &&
+            activeAdminSection === "operations" && !authState.actingTeacherName) {
+          const flow = byId("admin-tab-content").querySelector(".monthly-flow-details");
+          const target = flow && Array.from(flow.querySelectorAll("[data-operation-id]"))
+            .find(button => button.dataset.operationId === sectionLink.dataset.mainTargetId);
+          if (target) {
+            flow.open = true;
+            target.closest(".monthly-operation-row")?.scrollIntoView({ block: "center" });
+          }
+        }
         return;
       }
       const button = event.target.closest ? event.target.closest("[data-admin-action]") : null;
@@ -13138,9 +13379,10 @@ https://sherryaerial-web.github.io/sub.html/
           }
           return;
         }
-        if (action === "open-invitations") await openAdminInvitations();
+        if (action === "filter-invites") return filterAdminInviteTracker(button.dataset.inviteFilter);
+        if (action === "open-invitations") await openAdminInvitations(button);
         if (action === "copy-invitation") await copyInvitationMessage();
-        if (action === "close-invitation") await closeAdminInvitation(button.dataset.teacherName, button.dataset.courseMonth);
+        if (action === "close-invitation") await closeAdminInvitation(button.dataset.teacherName, button.dataset.courseMonth, button);
         if (action === "end-invitation-round") {
           await endAdminInvitationRound(button);
           return;
@@ -13292,6 +13534,7 @@ https://sherryaerial-web.github.io/sub.html/
     });
     byId("admin-tab-content").addEventListener("change", (event) => {
       if (!event.target.matches) return;
+      if (event.target.id === "invite-tracker-month") return filterAdminInviteTracker("month");
       if (event.target.id === "payroll-roster-filter") {
         filterPayrollTeachers(byId("payroll-teacher-search"));
         return;
@@ -13334,6 +13577,7 @@ https://sherryaerial-web.github.io/sub.html/
       if (event.target.name === "schedule-recipient") syncNotificationRecipientPicker("schedule");
     });
     byId("admin-tab-content").addEventListener("input", (event) => {
+      if (event.target.id === "invite-tracker-search") return filterAdminInviteTracker();
       if (event.target.id === "payroll-teacher-search") filterPayrollTeachers(event.target);
       if (event.target.closest("#payroll-noshow-form")) invalidatePayrollNoShow();
       if (event.target.id === "manual-recipient-search") filterNotificationRecipients("manual", event.target.value);

@@ -242,9 +242,9 @@
     const renderPage = (key, items) => {
       const page = paginate(items, options.pages && options.pages[key], options.home && key === 'operations-tasks' ? 6 : 20);
       const rows = page.items.map(item => `<li><div><strong>${escape(item.label || '待處理事項')}</strong> <span class="status-pill">${escape(item.urgency || '待處理')}</span>
-        ${meta([[item.date, item.time].filter(Boolean).join(' ') || '日期未取得', item.owner ? `負責：${item.owner}` : ''].filter(Boolean).join('｜'))}
+        ${meta([[item.date, item.time].filter(Boolean).join(' ') || item.courseMonth || '日期未取得', item.owner ? `負責：${item.owner}` : ''].filter(Boolean).join('｜'))}
         ${item.followAt ? meta(`追蹤：${item.followAt}`) : ''}</div>
-        <button type="button" class="compact-button" data-admin-go-tab="${escape(item.tab || 'mainOperations')}" data-main-target-id="${escape(item.targetId || '')}"><i data-lucide="arrow-right"></i>前往</button></li>`).join('');
+        <button type="button" class="compact-button" ${item.tab === 'notifications' && item.monthlyOperation === true ? 'data-admin-go-section="operations"' : `data-admin-go-tab="${escape(item.tab || 'mainOperations')}"`} data-main-target-id="${escape(item.targetId || '')}"><i data-lucide="arrow-right"></i>前往</button></li>`).join('');
       return `<div data-main-list="${key}">${rows ? `<ul class="main-tasks">${rows}</ul>` : state('近期沒有待辦事項。')}${renderPager(key, page)}</div>`;
     };
     if (options.taskList === 'operations-earlier-tasks') return renderPage(options.taskList, earlier);
@@ -274,11 +274,14 @@
       seen.add(identity);
       const item = { ...source, tab };
       const date = String(item.date || '').replaceAll('/', '-');
-      const oldCourse = validQueryDate(today) && validQueryDate(date) && date < today &&
-        ['obWork', 'changeRequests', 'pendingInvitations', 'courseAdjustments', 'missingObCancellations'].includes(tab) &&
-        !item.owner && !item.followAt && !['critical', 'urgent', 'high', '緊急', '高'].includes(item.urgency);
-      if (oldCourse) {
-        const month = date.slice(0, 7);
+      const oldDate = validQueryDate(today) && validQueryDate(date) && date < today &&
+        ['obWork', 'changeRequests', 'pendingInvitations', 'courseAdjustments', 'missingObCancellations', 'practice'].includes(tab);
+      const oldInvitation = ['activeInvitees', 'pendingInvitations'].includes(tab) &&
+        validQueryDate(`${item.courseMonth}-01`) && validQueryDate(`${options.invitationCourseMonth}-01`) &&
+        item.courseMonth < options.invitationCourseMonth;
+      const tracked = item.owner || item.followAt || ['critical', 'urgent', 'high', '緊急', '高'].includes(item.urgency);
+      if ((oldDate || oldInvitation) && !tracked) {
+        const month = oldInvitation ? item.courseMonth : date.slice(0, 7);
         if (!history.has(month)) history.set(month, []);
         history.get(month).push(item);
       } else current.push(item);

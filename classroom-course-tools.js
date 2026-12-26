@@ -473,7 +473,8 @@
     const signature=JSON.stringify([report.date,report.proposal,report.blocks,report.schedule,report.sameVenueMinutes,report.crossVenueMinutes]);
     const old=work.days.get(report.date);
     const unchanged=old && old.signature===signature;
-    const state={report,signature,values:{...values},choices:unchanged?old.choices:Object.create(null),
+    const checked=!!(unchanged&&old.checked&&!old.needsReload);
+    const state={report,signature,checked,checks:checked?old.checks:null,checkedAt:checked?old.checkedAt:'',values:{...values},choices:unchanged?old.choices:Object.create(null),
       past:unchanged?old.past:[],view:'after',filter:'all',readAt:new Date().toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit'}),
       note:old&&!unchanged&&Object.keys(old.choices).length?'課表或包場條件有變動，已重新試排。上次的手動選擇未套用。':''};
     work.active=state;
@@ -596,7 +597,7 @@
         <div><div class="four-date">${html(fourDate(report.date,true))}<small>${report.demo?'範例':'查詢於 '+html(state.readAt)} · 草案</small></div>
         <div class="four-blocks">${blocks.length?fourIcon('clock')+blocks.join(''):'當日未查到已登記包場'}</div></div>
         <div class="four-buttons">${fourBtn('undo','上一步','undo',past.length?'':'disabled')}
-          ${fourBtn('handoff','整理交接','list','class="four-primary"')}</div>
+          ${fourBtn('handoff','當日交接','list')}${fourBtn('bundle','多日交接','list','class="four-primary"')}</div>
       </div>
       ${alerts.filter(Boolean).map(a=>`<div class="four-alert">${html(a)}</div>`).join('')}
       <div class="four-tools"><div role="group" aria-label="依試排結果篩選" class="four-filters">${bar}</div>
@@ -706,12 +707,332 @@
     link.click();
     root.setTimeout(()=>root.URL.revokeObjectURL(link.href),30000);
   }
+  // Create copyable drafts only. Never infer that an OB change was made or that anyone was notified.
+  function buildFourHandoff(states) {
+    const clean=value=>String(value??'').replace(/[\r\n\t]+/g,' ').trim();
+    const sensitive=t=>/(?:https?:\/\/|[\w.+-]+@[\w.-]+\.\w+|[A-Z][12]\d{8}|(?:\d[\s()-]*){8}|身分證|電話|住址|編號|(?:class|calendar)\s*id)/i.test(t);
+    const teacherName=t=>t&&!sensitive(t)&&!/[、,，|｜\n\r]|請假|待代|待定|待確認|待核對|未定|未指派|未指定|未安排|未確認|未確定|未知|不明|^老師$|^代課$|^自主練習$|^[-—?？]+$|^(?:null|undefined|tba|tbd|n\/a|\d+)$/i.test(t);
+    const decisionDays=[], overview=[], notes=new Map();
+    const byDate=new Map();
+    for(const state of states||[]) {
+      if(!state?.report?.date || !state.plan?.rows) continue;
+      byDate.set(state.report.date.replaceAll('-','/'),state);
+    }
+    const ordered=[...byDate.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,s])=>s);
+    const sample=ordered.some(s=>s.report.demo)?'【範例】':'';
+    const days=ordered.map(state=>{
+      const {report,plan,checks}=state;
+      const date=report.date, heading=sample+fourDate(date,true);
+      const blocks=fourPreviewBlocks(report).map(b=>fourLocation(b.room)+(b.temporary?' 試排包場 ':' 包場 ')+fourTime(b)+'，'+fourNext(b.endTime));
+      const warnings=[...new Set([state.note,...(plan.warnings||[])].filter(Boolean).map(clean))];
+      const readAt=clean(state.readAt), checkedAt=clean(state.checkedAt);
+      const changes=fourChanges(state);
+      const attempted=!!state.checked||!!checkedAt||Array.isArray(checks);
+      const complete=Array.isArray(checks)&&checks.length===changes.length;
+      if(attempted&&!complete) warnings.push('核對結果不完整，請重新核對 OB。');
+      if(state.recalled&&!attempted) warnings.push('這是先前查詢的草案，請核對最新課表。');
+      const decisions=[], summary=[];
+      const rows=changes.map((r,i)=>{
+        const {action}=r, practice=action==='practice';
+        const source=(r.teachers||[]).length?r.teachers:[r.substituteTeacher||(!r.teacherPending&&r.originalTeacher)||''];
+        const names=source.filter(t=>!(r.teacherPending||r.substituteTeacher)||clean(t)!==clean(r.originalTeacher)||clean(t)===clean(r.substituteTeacher));
+        const people=[...new Set(names.map(clean).filter(teacherName))];
+        const time=fourTime(r), route=fourMove(r), teacher=fourTeacher(r);
+        const title=fourTitle(r), students=['course','fixed','special'].includes(r.kind)?fourStudents(r):'';
+        const reason=clean(r.message||r.reason);
+        const result=complete?checks[i]:null;
+        const check=clean(result?.text)||(attempted?'需重新核對':'尚未核對 OB');
+        const decision=action==='stop'||(action==='review'&&['course','special','fixed'].includes(r.kind)&&!r.reason);
+        const hasPractice=!!r.practiceConflicts?.length;
+        const validTeam=people.length>0&&names.every(t=>teacherName(clean(t)))&&!r.teacherPending;
+        const movable=action==='move'&&r.kind==='course'&&!hasPractice&&!!r.target&&r.room!==r.target;
+        const match=movable&&validTeam&&result?.match===true;
+        const pending=!match;
+        const line=[time,teacher,title,route,students,reason,check].filter(Boolean);
+        summary.push('【'+fourActions[action]+'】'+line.join('｜'));
+        // Only include purpose-specific fields in each message. Free-form notes and OB details stay internal.
+        const publicTitle=sensitive(title)||/[\r\n]|人數|預約|候補|內部|備註/.test(title)||
+          [...people,clean(r.originalTeacher)].some(t=>t&&title.includes(t))?'課程':title;
+        if(decision) {
+          const display=people.length?people.join('、')+(r.substituteTeacher?' 代課':''):'';
+          const absent=clean(r.originalTeacher);
+          const staff=r.teacherPending?[display,teacherName(absent)?absent+' 請假':'','待代課'].filter(Boolean).join('、'):display;
+          const choice=action==='stop'?'擬停這一堂':r.kind!=='course'?'需另行安排':
+            !r.options?.length?'課程安排待確認':r.options.some(o=>o.allowed)?'請確認保留或停一次':'原時段無空教室，請確認是否停這一堂';
+          decisions.push([time,route,staff,publicTitle,students,choice].filter(Boolean).join('｜'));
+        }
+        if(validTeam&&!r.reason&&((movable&&(!attempted||match))||(practice&&r.kind==='practice'&&!r.waitlisted))) {
+          const text=practice?fourDate(date)+' '+time+' '+route+' 的自主練習碰到排課，預計需要調整，後續安排會再通知。':
+            fourDate(date)+' '+time+' '+publicTitle+' 預計由'+fourLocation(r.room)+'改到'+fourLocation(r.target)+'，時間不變。';
+          for(const name of people) {
+            if(!notes.has(name)) notes.set(name,[]);
+            notes.get(name).push(text);
+          }
+        }
+        return {action,teacher,time,title,route,students,reason,check,match,pending,decision,practice,people};
+      });
+      if(decisions.length) decisionDays.push([fourDate(date,true),...blocks,...decisions].join('\n'));
+      const audit=[readAt?'查詢 '+readAt:'',checkedAt?'核對 '+checkedAt:''].filter(Boolean).join('，');
+      overview.push([heading+' 調課草案',audit,...blocks,...warnings,...(summary.length?summary:['當日沒有列入調整的場次。'])].filter(Boolean).join('\n'));
+      return {date,heading,blocks,warnings,readAt,checkedAt,rows};
+    });
+    const decisionText=decisionDays.length?sample+'雪莉，這幾堂想請妳確認怎麼安排。\n\n'+decisionDays.join('\n\n'):'';
+    const teacherDrafts=[...notes].map(([name,lines])=>({name,count:lines.length,
+      text:sample+name+(name.endsWith('老師')?'':' 老師')+'好，先跟你說一下預計的調整。\n'+lines.join('\n')}));
+    const overviewText=overview.length?overview.join('\n\n')+'\n\n以上為試排，尚未變更課表或通知老師。':'';
+    return {days,decisionText,teacherDrafts,overviewText};
+  }
+
+
+  // Render the selected in-memory drafts only. Inline strings never become formula cells.
+  async function buildFourWorkbook(states,model) {
+    if(!root.JSZip) throw new Error('Excel 元件尚未載入，請重新整理後再試。');
+    const key=date=>String(date||'').replaceAll('/','-');
+    const byDate=new Map(states.map(s=>[key(s.report.date),s]));
+    const days=[...(model.days||[])].sort((a,b)=>key(a.date).localeCompare(key(b.date)));
+    if(!days.length||byDate.size!==states.length||days.length!==states.length||
+      new Set(days.map(d=>key(d.date))).size!==days.length||
+      days.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(key(d.date))||!byDate.get(key(d.date))?.plan?.rows)) {
+      throw new Error('交接日期不完整，請重新選擇要匯出的日期。');
+    }
+    const zip=new root.JSZip();
+    const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const pkg='http://schemas.openxmlformats.org/package/2006';
+    const write=(name,xml)=>zip.file(name,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+xml);
+    const cellText=value=>{
+      const str=String(value??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu,' ');
+      if(str.length>32767) throw new Error('單格交接內容過長，請分日檢查。');
+      return html(str.replace(/_x(?=[0-9a-f]{4}_)/gi,'_x005F_x'));
+    };
+    const names=['交接清單',...days.map(d=>key(d.date))];
+    const list=(make)=>names.map((name,i)=>make(name,i+1)).join('');
+    const sheetPath=i=>`worksheets/sheet${i}.xml`;
+    const link=(i,type,target)=>`<Relationship Id="rId${i}" Type="${rel}/${type}" Target="${target}"/>`;
+    write('_rels/.rels',`<Relationships xmlns="${pkg}/relationships">${link(1,'officeDocument','xl/workbook.xml')}</Relationships>`);
+    write('xl/_rels/workbook.xml.rels',`<Relationships xmlns="${pkg}/relationships">`+
+      list((_,i)=>link(i,'worksheet',sheetPath(i)))+link(names.length+1,'styles','styles.xml')+'</Relationships>');
+    const part=(file,type)=>`<Override PartName="/xl/${file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${type}+xml"/>`;
+    write('[Content_Types].xml',`<Types xmlns="${pkg}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`+
+      '<Default Extension="xml" ContentType="application/xml"/>'+part('workbook.xml','sheet.main')+part('styles.xml','styles')+
+      list((_,i)=>part(sheetPath(i),'worksheet'))+'</Types>');
+    write('xl/workbook.xml',`<workbook xmlns="${ns}" xmlns:r="${rel}"><bookViews><workbookView/></bookViews><sheets>`+
+      list((name,i)=>`<sheet name="${name}" sheetId="${i}" r:id="rId${i}"/>`)+'</sheets><definedNames>'+
+      list((name,i)=>`<definedName name="_xlnm.Print_Titles" localSheetId="${i-1}">'${name}'!$1:$3</definedName>`)+
+      '</definedNames></workbook>');
+    // Fonts, fills and alignment for ordinary rows, headings and each type of change.
+    const styles=[
+      ['34493F','FFFFFF'],['FFFFFF','486557',15],['52665A','F3F5F0'],['304D40','DDE9E0',11,true],
+      ['3C5F50','F0F5F1',11,true],['175A49','DCF1E8',10],['873C46','F8E4E6',10],['875011','FFF0D5',10],
+      ['664A81','F0E9F8',10],['75552A','F5EADA',10],['34493F','F8F9F7']
+    ];
+    const actionStyle={move:5,stop:6,review:7,practice:8,block:9};
+    const fonts=styles.map(([color,,bold])=>`<font>${bold?'<b/>':''}<sz val="${bold||10}"/><color rgb="FF${color}"/><name val="Microsoft JhengHei"/></font>`);
+    const fills=styles.map(([,fill])=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${fill}"/><bgColor indexed="64"/></patternFill></fill>`);
+    const cells=styles.map((s,i)=>`<xf numFmtId="0" fontId="${i}" fillId="${i+2}" borderId="1" xfId="0" applyFont="1" applyFill="1" applyAlignment="1" applyBorder="1">`+
+      `<alignment vertical="center" horizontal="${s[3]?'center':'left'}" wrapText="1" indent="${s[3]?0:1}"/></xf>`);
+    const borders=['left','right','top','bottom'].map(k=>`<${k} style="thin"><color rgb="FFDDDED8"/></${k}>`).join('');
+    write('xl/styles.xml',`<styleSheet xmlns="${ns}"><fonts count="${fonts.length}">${fonts.join('')}</fonts>`+
+      `<fills count="${fills.length+2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.join('')}</fills>`+
+      `<borders count="2"><border/><border>${borders}<diagonal/></border></borders>`+
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+      `<cellXfs count="${cells.length}">${cells.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+
+    function sheet(number,widths,title,note,headers,items) {
+      const last=String.fromCharCode(64+widths.length), merges=[];
+      const cols=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
+      const rows=[[[title,1]],[[note,2]],headers.map(s=>[s,3]),...items];
+      const data=rows.map((fields,index)=>{
+        const n=index+1,merged=fields.length===1;
+        if(merged) merges.push(`<mergeCell ref="A${n}:${last}${n}"/>`);
+        let lines=1;
+        const content=fields.map(([text,style],j)=>{
+          const width=(merged?widths.reduce((a,b)=>a+b):widths[j])-4;
+          const wrap=String(text||'').split('\n').reduce((k,line)=>k+Math.max(1,
+            Math.ceil(line.replace(/[^\x00-\x7f]/g,'xx').length/width)),0);
+          lines=Math.max(lines,wrap);
+          return `<c r="${String.fromCharCode(65+j)}${n}" s="${style??(n%2?10:0)}" t="inlineStr"><is><t xml:space="preserve">${cellText(text)}</t></is></c>`;
+        }).join('');
+        return `<row r="${n}" ht="${n===1?35:Math.min(409,Math.max(28,lines*16+10))}" customHeight="1">${content}</row>`;
+      }).join('');
+      const filter=number===1&&items.length&&items[0].length>1?`<autoFilter ref="A3:${last}${rows.length}"/>`:'';
+      write('xl/'+sheetPath(number),`<worksheet xmlns="${ns}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`+
+        `<dimension ref="A1:${last}${rows.length}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0">`+
+        '<pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
+        `<cols>${cols}</cols><sheetData>${data}</sheetData>${filter}<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>`+
+        '<printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'+
+        '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'+
+        '<headerFooter><oddFooter>&amp;LSherry Aerial　調課草案&amp;R&amp;P / &amp;N</oddFooter></headerFooter></worksheet>');
+    }
+    const changes=[],demo=states.some(s=>s.report.demo)?'範例 · ':'';
+    days.forEach((day,index)=>{
+      const state=byDate.get(key(day.date)), entries=new Map(),loose=[];
+      const dayTitle=fourDate(day.date,true);
+      for(const r of day.rows) {
+        const stage=r.practice?'練習待協調':fourActions[r.action]+(r.decision?' · 待裁決':r.pending?' · 待核對':' · 已核對');
+        changes.push([[dayTitle],[r.time],[stage,actionStyle[r.action]],[r.teacher],[r.title],[r.route],
+          [r.students],[r.check||'尚未核對',r.match?5:7],[r.reason]]);
+      }
+      const add=(item,room,text,style)=>{
+        const a=fourStartTime(item.startTime),b=fourStartTime(item.endTime);
+        if(!fourRooms.includes(room)||a===null||b===null||b<=a){
+          loose.push([[['待核對',fourLocation(room),text].join('　'),7]]);
+          return;
+        }
+        if(!entries.has(item.startTime)) entries.set(item.startTime,[[],[],[],[]]);
+        entries.get(item.startTime)[fourRooms.indexOf(room)].push([text,style]);
+      };
+      for(const b of fourPreviewBlocks(state.report)) {
+        add(b,b.room,[b.temporary?'包場試排':'已登記包場',fourTime(b),fourNext(b.endTime)].join('\n'),9);
+      }
+      for(const r of [...state.plan.rows].sort(fourSort)) {
+        const move=r.action==='move';
+        const tag=move?'移課 · 原'+fourLocation(r.room):r.action==='stay'?'':fourActions[r.action];
+        const parts=[tag,fourTime(r),fourTitle(r),fourTeacher(r)];
+        if(['course','special','fixed'].includes(r.kind)) parts.push(fourStudents(r));
+        if(r.practiceConflicts?.length) parts.push('先協調自主練習');
+        if(r.action==='review'||r.action==='stop') parts.push(r.message);
+        add(r,move?r.target:r.room,parts.filter(Boolean).join('\n'),actionStyle[r.action]);
+      }
+      const rows=[];
+      for(const time of [...entries.keys()].sort()) {
+        const columns=entries.get(time);
+        for(let n=0;n<Math.max(...columns.map(c=>c.length));n++) {
+          rows.push([[time,4],...columns.map(c=>c[n]||[''])]);
+        }
+      }
+      rows.push(...loose);
+      if(!rows.length) rows.push([['當日無可列場次，請核對查詢結果。',7]]);
+      for(const warning of day.warnings||[]) rows.push([[warning,7]]);
+      sheet(index+2,[12,34,34,34,34],`${demo}四館調課草案　${dayTitle}`,
+        [day.readAt&&'查詢 '+day.readAt,day.checkedAt&&'OB 核對 '+day.checkedAt,'依開始時間列出。移課只列新教室，空白不代表可排課。'].filter(Boolean).join('　'),
+        ['開始',...fourRooms.map(fourLocation)],rows);
+    });
+    sheet(1,[23,17,16,19,24,23,23,29,28],`${demo}調課草案　交接清單　${days.length} 天 · ${changes.length} 筆異動`,
+      '僅供內部確認，未修改課表或通知老師。各日分頁為全日試排，請另核對器材、容額及練習安排。',
+      ['課程日期','時段','安排與待辦','授課或練習','課程','教室安排','預約及容額','OB 核對','備註'],
+      changes.length?changes:[[['目前草案無異動，請查看各日分頁。',2]]]);
+    return zip.generateAsync({type:'uint8array',compression:'DEFLATE'});
+  }
+
+
+  function fourCheckView(state) {
+    const diff=state.checks;
+    if(!state.checked) return '';
+    if(!Array.isArray(diff)) return '<p>尚無有效的核對結果，請重新核對 OB。</p>';
+    return `<h4>${state.report.demo?'範例比對':'核對結果'} · ${html(state.checkedAt)} · ${diff.filter(d=>d.match).length} / ${diff.length} 相符</h4>`+
+      diff.map(d=>`<div class="four-diff"><span>${html(d.label)}</span><strong class="${d.match?'is-matched':''}">${html(d.text)}</strong></div>`).join('')+
+      '<p>依原場次編號核對，不會修改資料。容額、器材及停課請另確認。</p>';
+  }
+
+  function fourBundle(panel,state) {
+    const days=[...fourState(panel).days.values()].filter(s=>!!s.report.demo===!!state.report.demo)
+      .sort((a,b)=>a.report.date.localeCompare(b.report.date));
+    const selected=new Set(days.filter(s=>!s.needsReload));
+    const dialog=fourOpen(panel,'多日交接',`<div class="four-pack">
+      <div class="four-buttons" role="group" aria-label="選擇交接日期">${days.map((s,i)=>
+        `<button type="button" data-batch-day="${i}" aria-pressed="${selected.has(s)}" ${s.needsReload?'disabled':''}>${html(fourDate(s.report.date))}${s.needsReload?' 請重查':''}</button>`).join('')}</div>
+      <p>只整理這次登入查過的日期。登出或重整前請先下載，草稿不會自動傳送。</p>
+      <div class="four-buttons four-sections" role="group" aria-label="交接內容">
+        <button type="button" data-batch-tab="days" aria-pressed="true">每日異動</button>
+        <button type="button" data-batch-tab="decision" aria-pressed="false">給雪莉</button>
+        <button type="button" data-batch-tab="teacher" aria-pressed="false">給各老師</button>
+      </div>
+      <div data-batch-view></div>
+      <div role="status" data-batch-status></div>
+      <div class="four-buttons four-pack-actions">
+        <button type="button" data-batch-copy>${fourIcon('copy')}複製文字</button>
+        <button type="button" class="four-primary" data-batch-xlsx>${fourIcon('download')}下載 Excel</button>
+      </div></div>`);
+    dialog.classList.add('four-bundle');
+    const get=sel=>dialog.querySelector(sel);
+    const view=get('[data-batch-view]'), status=get('[data-batch-status]');
+    const download=get('[data-batch-xlsx]'), copy=get('[data-batch-copy]');
+    let tab='days', teacher='', model, picked, text='', busy=false;
+    function render() {
+      status.textContent='';
+      picked=days.filter(s=>selected.has(s));
+      model=buildFourHandoff(picked);
+      const drafts=model.teacherDrafts;
+      const draft=drafts.find(d=>d.name===teacher)||drafts[0];
+      teacher=draft?.name||'';
+      text=tab==='decision'?model.decisionText:tab==='teacher'?draft?.text||'':model.overviewText;
+      copy.disabled=!text;
+      download.disabled=!picked.length||busy;
+      if(!picked.length) {view.textContent='請選擇至少一天。';return;}
+      if(tab==='days') {
+        view.innerHTML=model.days.map(day=>`<section>
+          <h4>${html(day.heading)}<small>${day.rows.length} 筆${day.checkedAt?' · '+html(day.checkedAt)+' 核對':''}</small></h4>
+          ${day.blocks.map(b=>`<p>${html(b)}</p>`).join('')}
+          ${day.warnings.map(w=>`<p class="four-alert">${html(w)}</p>`).join('')}
+          ${day.rows.map(r=>`<div class="four-entry">
+            <strong>${html(r.time)}</strong><div><b>${html([r.teacher,r.title].filter(Boolean).join(' · '))}</b>
+            <span>${html([r.students,r.reason].filter(Boolean).join(' · '))}</span></div>
+            <div><b>${html(fourActions[r.action]+' · '+r.route)}</b><span class="${r.match?'is-matched':''}">${html(r.check)}</span></div>
+          </div>`).join('')||'<p>當日沒有需要調整的場次。</p>'}</section>`).join('');
+      } else {
+        const people=tab==='teacher'&&draft?`<label>收件老師<select data-batch-person>${drafts.map((d,i)=>
+          `<option value="${i}" ${d===draft?'selected':''}>${html(d.name)}（${d.count} 筆）</option>`).join('')}</select></label>`:'';
+        view.innerHTML=text?people+`<textarea readonly aria-label="訊息草稿">${html(text)}</textarea>`:
+          tab==='teacher'?'目前沒有可整理的個別訊息。請先核對有疑問的場次。':'這幾天沒有需要雪莉決定的課。';
+      }
+    }
+    dialog.addEventListener('change',e=>{
+      if(e.target.matches('[data-batch-person]')) {
+        teacher=model.teacherDrafts[Number(e.target.value)]?.name;
+        render();get('[data-batch-person]')?.focus({preventScroll:true});
+      }
+    });
+    dialog.addEventListener('click',async e=>{
+      const btn=e.target.closest('button');
+      if(!btn||btn.disabled) return;
+      const {batchDay,batchTab}=btn.dataset;
+      if(batchDay!=null) {
+        const s=days[Number(batchDay)];
+        if(!s||s.needsReload) return;
+        if(selected.has(s)) selected.delete(s);else selected.add(s);
+        btn.setAttribute('aria-pressed',String(selected.has(s)));render();
+      } else if(batchTab) {
+        tab=batchTab;
+        for(const b of dialog.querySelectorAll('[data-batch-tab]')) b.setAttribute('aria-pressed',String(b===btn));
+        render();
+      } else if(btn===copy&&text) {
+        const value=text;
+        try {
+          await root.navigator.clipboard.writeText(value);
+          if(dialog.open&&value===text) status.textContent='已複製，尚未傳送。';
+        } catch {
+          if(!dialog.open||value!==text) return;
+          const box=get('textarea')||doc.createElement('textarea');
+          if(!box.isConnected) {box.readOnly=true;box.value=value;status.replaceChildren(box);}
+          box.focus();box.select();status.append('已選取全文，請按複製。');
+        }
+      } else if(btn===download&&picked.length&&!busy) {
+        busy=true;download.disabled=true;status.textContent='整理每日課表中…';
+        const pack=model;
+        try {
+          const bytes=await buildFourWorkbook(picked,pack);
+          if(!dialog.open||!dialog.isConnected||pack!==model||fourSnapshot(panel)!==state) return;
+          const link=doc.createElement('a');
+          const dates=pack.days.map(d=>d.date.replace(/\D/g,''));
+          link.href=root.URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+          link.download=(state.report.demo?'範例-':'')+'四館調課-'+dates[0]+(dates.length>1?'至'+dates.at(-1):'')+'.xlsx';
+          dialog.append(link);link.click();link.remove();
+          root.setTimeout(()=>root.URL.revokeObjectURL(link.href),30000);
+          status.textContent='已產生 '+dates.length+' 天的 Excel。';
+        } catch(error) {status.textContent=error.message||'無法產生 Excel，請稍後再試。';}
+        finally {busy=false;download.disabled=!picked.length;}
+      }
+    });
+    render();
+  }
+
   function fourHandoff(panel,state) {
     fourOpen(panel,'當日交接草案',`<p>包含當日所有變更，無論目前篩選哪一種。只供確認，不會傳送。</p>
       <textarea readonly aria-label="交接草案">${html(fourText(state))}</textarea>
       <div class="four-buttons">${fourBtn('copy','複製文字','copy','class="four-primary"')}${fourBtn('csv','下載全日 CSV','download')}
       ${fourBtn('compare',state.report.demo?'模擬核對 OB':'重新核對 OB','refresh',fourChanges(state).length?'':'disabled')}</div>
-      <div data-four-copy role="status"></div><div data-four-compare role="status"></div>`);
+      <div data-four-copy role="status"></div><div data-four-compare role="status">${fourCheckView(state)}</div>`);
   }
 
 
@@ -733,6 +1054,8 @@
       const actual={...now,courseName:now.obCourseName??now.courseName,teachers:now.obTeachers??now.teachers};
       if(row.action==='stop') return status('原場次仍在，請確認停課安排');
       const changed=[];
+      if([row,now].some(r=>!Number.isSafeInteger(r.capacity)||r.capacity<=0||
+        ![r.enrollmentCount,r.waitlistCount].every(n=>Number.isSafeInteger(n)&&n>=0))) changed.push('預約、候補或容額資料不完整');
       if(now.room!==row.target) changed.push('目前在'+fourLocation(now.room));
       const prefix=/^\s*([A-D])\s*(?:教室|館)?\s*[-－–—]/i.exec(actual.courseName||'');
       if(prefix&&prefix[1].toUpperCase()!==now.room) changed.push('課名與教室代號不同');
@@ -761,17 +1084,21 @@
   }
   async function fourCompare(panel,state,button,dialog) {
     const out=dialog.querySelector('[data-four-compare]');
+    state.checked=true;
+    state.checks=null;
+    state.checkedAt='';
+    fourRefresh(panel,state);
     out.textContent='讀取當日課表中…';
     button.disabled=true;
     try {
       const report=await api.callApi('getClassroomCourseTool',{tool:'roomRentalPlan',date:state.values.date});
       if(!dialog.open||!dialog.isConnected||fourSnapshot(panel)!==state) return;
       const diff=compareFourRooms(state,report);
-      state.checked=true;
+      state.note='';
+      state.checks=diff;
+      state.checkedAt=new Date().toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit'});
       fourRefresh(panel,state);
-      out.innerHTML=`<h4>${report.demo?'範例比對':'核對結果'} · ${diff.filter(d=>d.match).length} / ${diff.length} 相符</h4>`+
-        diff.map(d=>`<div class="four-diff"><span>${html(d.label)}</span><strong class="${d.match?'is-matched':''}">${html(d.text)}</strong></div>`).join('')+
-        '<p>依原場次編號核對，不會修改資料。容額、器材及停課請另確認。</p>';
+      out.innerHTML=fourCheckView(state);
     } catch(error) {
       out.textContent=error.message||'核對未完成，請稍後再試。';
     } finally {button.disabled=false;}
@@ -784,6 +1111,7 @@
     if(op==='day') {
       const next=work.days.get(button.dataset.date);
       if(!next||next===work.active) return;
+      if(next.needsReload) {fourNote(panel,'該日查詢未完成，請重新查詢。');return;}
       clearResult(panel);
       for(const input of panel.querySelectorAll('[data-course-field]')) input.value=next.values[input.dataset.courseField]||'';
       work.active=next;
@@ -798,6 +1126,7 @@
     const step=state.past;
     if(op==='venue') return fourScroll(panel,value);
     if(op==='detail') return fourDetail(panel,state,Number(button.dataset.index));
+    if(op==='bundle') return fourBundle(panel,state);
     if(op==='handoff') return fourHandoff(panel,state);
     if(op==='compare') return fourCompare(panel,state,button,dialog);
     if(op==='csv') return fourCsv(state);
@@ -833,7 +1162,9 @@
       } else return;
       state.view='after';
       state.filter='all';
-      state.note='';
+      state.note=state.checked?'試排已調整，請重新核對 OB。':'';
+      state.checks=null;
+      state.checkedAt='';
     }
     fourRefresh(panel,state,focus);
     if(focus && op==='choice') panel.querySelector(focus)?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -1036,7 +1367,13 @@
       results.set(panel,data);output.innerHTML=markup;status.textContent='';
       if(tool==='roomRentalPlan'&&Array.isArray(data.schedule)) fourStartView(panel,fourSnapshot(panel));
     } catch (error) {
-      if (panel.isConnected && requests.get(panel)===serial) status.textContent=error.message;
+      if (panel.isConnected && requests.get(panel)===serial) {
+        if(tool==='roomRentalPlan') {
+          const old=[...fourState(panel).days.values()].find(s=>s.values.date===values.date);
+          if(old) {old.needsReload=true;old.checks=null;old.checkedAt='';}
+        }
+        status.textContent=error.message;
+      }
     } finally {
       if (requests.get(panel)===serial) queryButton.disabled=false;
     }
@@ -1469,6 +1806,6 @@
     });
   }
 
-  root.ClassroomCourseTools={planFourRooms,compareFourRooms,bind,adminPanel,obPanel,applyPlan,resetTeacher,
+  root.ClassroomCourseTools={planFourRooms,compareFourRooms,buildFourHandoff,buildFourWorkbook,bind,adminPanel,obPanel,applyPlan,resetTeacher,
     ig:{pages:igPages, draw:igDraw, mount:mountIg}};
 })(typeof window==='undefined' ? globalThis : window);

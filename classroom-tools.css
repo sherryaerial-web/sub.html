@@ -376,3 +376,29 @@ details.four-work{
   .pay-review .pr-metrics span{font-size:12px}
 }
 @media(max-width:600px){.pay-review{padding:0 11px}}
+
+/* Multi-day handoff, scoped to the administrator's room planner. */
+.four-work .four-dialog.four-bundle{width:min(840px,94vw);margin:auto;max-height:90dvh;overscroll-behavior:contain;
+  --fr-ink:#243b4b;--fr-green:#375d75;--fr-line:#cbd7df;--fr-bg:#fdfdfb;--fr-soft:#516879;--fr-low:#edf3f6}
+.four-bundle .four-dialog-head{position:sticky;top:-22px;z-index:1;background:var(--fr-bg);padding:8px 0;border-bottom:1px solid var(--fr-line)}
+.four-pack{font-size:14px;padding-top:16px;line-height:1.6}
+.four-pack p{margin:6px 0 12px;color:var(--fr-soft)}
+.four-pack [data-batch-view]{margin:15px 0;max-width:100%}
+.four-pack label{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.four-pack select{flex:1;min-width:0;padding:8px;background:var(--fr-bg);border:1px solid var(--fr-line);border-radius:8px;color:var(--fr-ink);font:inherit}
+.four-work .four-pack section h4{background:var(--fr-low);display:flex;align-items:center;flex-wrap:wrap;gap:6px;justify-content:space-between;padding:8px 12px;border-radius:7px}
+.four-pack small{font-weight:500;color:var(--fr-soft)}
+.four-entry{display:grid;gap:8px;grid-template-columns:108px 1fr 1fr;padding:10px 0;border-top:1px solid var(--fr-line);font-variant-numeric:tabular-nums}
+.four-entry span{color:var(--fr-soft);font-size:13px;display:block}
+.four-work .four-pack-actions{justify-content:flex-end;border-top:1px solid var(--fr-line);margin-top:15px;padding-top:14px}
+.four-work .four-pack button{min-height:40px}
+@media (max-width:620px){
+  .four-work .four-dialog.four-bundle{padding:14px}
+  .four-bundle .four-dialog-head{top:-14px}
+  .four-entry{grid-template-columns:1fr;gap:2px}
+  .four-work .four-pack .four-buttons{gap:6px;justify-content:center}
+  .four-work .four-pack button{font-size:13px;padding:8px;min-height:44px}
+  .four-work .four-pack [aria-label="選擇交接日期"]{display:grid;grid-template-columns:1fr 1fr}
+  .four-pack .four-sections button{flex:1;padding-inline:2px}
+  .four-work .four-pack textarea,.four-pack select{font-size:16px}
+}

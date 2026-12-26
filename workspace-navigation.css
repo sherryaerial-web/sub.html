@@ -1,23 +1,23 @@
 :root {
-  --ink: #344137;
-  --muted: #4d5c52;
-  --subtle: #535e56;
-  --line: #d0d9cc;
-  --line-strong: #a2b2aa;
-  --surface: #fdfbf6;
-  --page: #f4f2ea;
-  --soft: #faf6f6;
-  --sea-800: #3d5d4d;
-  --sea-700: #435a4f;
-  --sea-600: #435a4f;
-  --aqua-100: #e5cfcb;
-  --aqua-50: #fefdfc;
-  --appearance-primary: #567365;
-  --appearance-on-primary: #fffdf9;
-  --appearance-secondary: #e5cfcb;
-  --appearance-on-secondary: #3d5d4d;
-  --appearance-nav: #e3ebe2;
-  --appearance-edge: #ac797c;
+  --ink: #3d4246;
+  --muted: #5a6266;
+  --subtle: #5c6265;
+  --line: #cdd5d9;
+  --line-strong: #b0b7bb;
+  --surface: #fafbfc;
+  --page: #eef1f2;
+  --soft: #f9fafb;
+  --sea-800: #53656f;
+  --sea-700: #576166;
+  --sea-600: #576166;
+  --aqua-100: #dfe5e8;
+  --aqua-50: #fdfefe;
+  --appearance-primary: #707c83;
+  --appearance-on-primary: #000000;
+  --appearance-secondary: #dfe5e8;
+  --appearance-on-secondary: #53656f;
+  --appearance-nav: #e3e8eb;
+  --appearance-edge: #9aaeb7;
 }
 
 .app-shell,
@@ -54,7 +54,6 @@ body > dialog {
 .app-shell[data-shell-mode] .brand-name { color: var(--appearance-on-primary); font-size: 16px; }
 .app-shell[data-shell-mode] .brand-subtitle { color: var(--appearance-on-primary); }
 .app-shell[data-shell-mode] .app-icon-mark { width: 36px; height: 36px; border-radius: 8px; box-shadow: none; }
-:root[data-palette="christmas"] #classroom-egg img { content: url("./assets/holiday/app-icon-180.png"); }
 .app-shell[data-shell-mode] .topbar-actions { gap: 12px; }
 .app-shell[data-shell-mode] .topbar .icon-button { color: var(--appearance-on-primary); border-color: transparent; background: transparent; }
 .app-shell[data-shell-mode] .current-user { color: var(--appearance-on-primary); background: none; }

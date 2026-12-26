@@ -1,11 +1,11 @@
 (function(root) {
   'use strict';
   const palettes = Object.freeze([
-    {id:'christmas',label:'冬日松綠',primary:'#567365',secondary:'#e5cfcb',surface:'#fdfbf6',page:'#f4f2ea',nav:'#e3ebe2',ink:'#344137',muted:'#5b6d61',line:'#d0d9cc',edge:'#ac797c',strong:'#3d5d4d'},
+    {id:'blue',label:'霧藍 × 珍珠灰',primary:'#707c83',secondary:'#dfe5e8',surface:'#fafbfc',page:'#eef1f2',nav:'#e3e8eb',ink:'#3d4246',muted:'#6a7379',line:'#cdd5d9',edge:'#9aaeb7',strong:'#53656f'},
     {id:'original',label:'原本配色',primary:'#786c64',secondary:'#eee0dc',surface:'#fffdf9',page:'#f3f0eb',nav:'#ebe5dd',ink:'#403936',muted:'#776f68',line:'#d8d0c7',edge:'#ad8175',strong:'#665851'},
     {id:'rose',label:'藕粉 × 暖灰',primary:'#857377',secondary:'#e9dcdf',surface:'#fdfaf9',page:'#f3efee',nav:'#eae3e2',ink:'#443d3f',muted:'#756b6d',line:'#d9ced0',edge:'#b59b9f',strong:'#6e5b61'},
     {id:'sage',label:'鼠尾草 × 米白',primary:'#717a70',secondary:'#dfe5dd',surface:'#fcfcf8',page:'#f0f1eb',nav:'#e5e8df',ink:'#3c433c',muted:'#6b7369',line:'#cfd5cb',edge:'#a1ad9c',strong:'#596753'},
-    {id:'blue',label:'霧藍 × 珍珠灰',primary:'#707c83',secondary:'#dfe5e8',surface:'#fafbfc',page:'#eef1f2',nav:'#e3e8eb',ink:'#3d4246',muted:'#6a7379',line:'#cdd5d9',edge:'#9aaeb7',strong:'#53656f'},
+    {id:'christmas',label:'冬日松綠',primary:'#567365',secondary:'#e5cfcb',surface:'#fdfbf6',page:'#f4f2ea',nav:'#e3ebe2',ink:'#344137',muted:'#5b6d61',line:'#d0d9cc',edge:'#ac797c',strong:'#3d5d4d'},
     {id:'lilac',label:'灰紫 × 淡藕',primary:'#7b7482',secondary:'#e5dfe9',surface:'#fcfafc',page:'#f1eef3',nav:'#e8e2ea',ink:'#423e46',muted:'#726b77',line:'#d5ceda',edge:'#ac9eb6',strong:'#65586e'},
     {id:'stone',label:'石灰 × 霧白',primary:'#737675',secondary:'#e2e5e3',surface:'#fbfbf9',page:'#f0f1ee',nav:'#e6e7e3',ink:'#3e4140',muted:'#6e736f',line:'#d1d5d1',edge:'#a3aca6',strong:'#59635c'}
   ].map(Object.freeze));
@@ -63,8 +63,8 @@
   }
   function storedPreference(value) {
     const pref=validate(value);
-    // Earlier versions returned revision-zero classic for accounts with no saved choice.
-    if (pref && pref.revision===0 && pref.mode==='preset' && pref.presetId==='original') return defaultPreference();
+    // Only map earlier server defaults on read. A new draft can still explicitly select either palette.
+    if (pref && pref.revision===0 && pref.mode==='preset' && ['original','christmas'].includes(pref.presetId)) return defaultPreference();
     return pref;
   }
   const sameContent = (a,b) => !!a && !!b && ['mode','presetId','primary','secondary'].every(k => a[k] === b[k]);

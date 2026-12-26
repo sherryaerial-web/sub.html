@@ -2655,6 +2655,7 @@
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="extraCosts" data-capability="payroll_admin"><i data-lucide="calculator"></i>額外費用</button>
               <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="vvip" data-capability="vvip_admin"><i data-lucide="crown"></i>VVIP 選課<span class="admin-tab-count" data-admin-count="vvip">—</span></button>
                 </div>
+                <div id="classroom-room-work" hidden></div>
                 <div id="classroom-admin-tools" hidden></div>
                 <div id="admin-tab-content" class="admin-tab-content"><div class="state">載入中...</div></div>
               </div>
@@ -2939,9 +2940,9 @@
     <p role="status" aria-live="polite"></p>
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261225-annual">
-  <script src="classroom-course-tools.js?v=20261223-ig-blue"></script>
-  <script src="classroom-finance-tools.js?v=20261225-annual"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261226-pay-review">
+  <script src="classroom-course-tools.js?v=20261226-four-rooms"></script>
+  <script src="classroom-finance-tools.js?v=20261226-pay-review"></script>
   <script src="classroom-personal-tools.js?v=20261201"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -5887,6 +5888,12 @@
 
     function clearSession() {
       window.classroomAnnualUi?.close();
+      const roomWork = byId("classroom-room-work");
+      if (roomWork) {
+        roomWork.innerHTML = "";
+        roomWork.hidden = true;
+      }
+      roomWorkSession = null;
       resetClaimPreselection();
       pendingSessionRestore = null;
       byId("session-restore").hidden = true;
@@ -10853,6 +10860,7 @@
       raffleCleanup = window.SherryRaffle.mount(root.firstElementChild, { api: callApi, mode });
     }
 
+    let roomWorkSession = null;
     function renderClassroomAdminTools() {
       const host = byId("classroom-admin-tools");
       if (!host) return;
@@ -10871,7 +10879,18 @@
       if (activeAdminSection === "courses" && visible("course_admin") && courseTools) {
         if (activeAdminTab === "closureManagement") panels = courseTools.adminPanel("closure",adminDashboard || {}) + courseTools.adminPanel("maintenance",adminDashboard || {});
         if (activeAdminTab === "pendingInvitations") panels = courseTools.adminPanel("eligibility",adminDashboard || {});
-        if (activeAdminTab === "pendingInvitations" || activeAdminTab === "closureManagement") panels = courseTools.adminPanel("roomRentalPlan",adminDashboard || {}) + panels;
+      }
+      // Re-rendering a dashboard must not discard an in-progress draft or share it between logins.
+      const roomWork = byId("classroom-room-work");
+      if (roomWork) {
+        const show = activeAdminSection === "courses" && visible("course_admin") && courseTools &&
+          ["pendingInvitations","closureManagement","courseAdjustments","obWork"].includes(activeAdminTab);
+        const session = show && authState.sessionToken;
+        if (!session || session !== roomWorkSession) {
+          roomWork.innerHTML = session ? courseTools.adminPanel("roomRentalPlan") : "";
+          roomWorkSession = session || null;
+        }
+        roomWork.hidden = !session;
       }
       const titles = window.ClassroomPersonalTools?.titles || {};
       host.innerHTML = panels + entries.map(key => '<button type="button" class="compact-button" data-classroom-open="' + key + '">' + escapeHtml(titles[key] || key) + '</button>').join(" ");
@@ -11693,10 +11712,48 @@
         </div>
         ${data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}
         ${issue ? "" : renderPayrollPaymentCheck(data, visible)}
+        ${!issue && owner && data.payrollAudit ? '<div id="payroll-audit-desk"></div>' : ""}
         <div class="admin-control payroll-roster-heading"><strong>月結名單</strong>${rosterSearch}</div>${bookmarkNav}
         <div class="payroll-admin-list">${summaries}</div>
         <div class="admin-control"><strong>薪資異議</strong></div>${disputes}`
         + (issue ? "" : (visible ? renderPayrollNoShowForm(data) : "") + renderPayrollDeductionRegistry(data, visible));
+      if (!issue && owner && data.payrollAudit && window.ClassroomFinanceTools?.mountPayrollAudit) {
+        const desk = byId("payroll-audit-desk");
+        const token = authState.sessionToken;
+        const current = () => !payrollReadIssue && token === authState.sessionToken && payrollDashboard === data &&
+          activeViewId === "view-admin" && activeAdminSection === "finance" && activeAdminTab === "payroll" &&
+          monthDeskOwner("payroll_admin") === owner && visible === payrollAmountsVisible() &&
+          byId("payroll-admin-month")?.value === data.month;
+        window.ClassroomFinanceTools.mountPayrollAudit(desk, data, {
+          visible, isCurrent: current,
+          jump: name => {
+            if (!visible || !current()) return;
+            const card = Array.from(content.querySelectorAll("[data-payroll-teacher]")).find(el => el.dataset.payrollTeacher === name);
+            if (!card) return;
+            if (card.hidden) {
+              byId("payroll-teacher-search").value = "";
+              byId("payroll-roster-filter").value = "all";
+              filterPayrollTeachers(byId("payroll-teacher-search"));
+            }
+            const detail = card.querySelector(".payroll-detail");
+            if (detail) detail.open = true;
+            content.querySelector(".pay-review-return")?.remove();
+            const back = document.createElement("button");
+            back.type = "button";
+            back.className = "compact-button pay-review-return";
+            back.textContent = "回到逐人核對";
+            back.addEventListener("click", () => {
+              if (!current()) return;
+              desk.scrollIntoView({ block: "center" });
+              desk.querySelector("summary")?.focus({ preventScroll:true });
+              back.remove();
+            });
+            card.append(back);
+            card.scrollIntoView({block:"center"});
+            card.focus({preventScroll:true});
+          }
+        });
+      }
       if (rosterSearch && (payrollTeacherQuery || payrollRosterFilter !== "all")) {
         byId("payroll-roster-filter").value = payrollRosterFilter;
         filterPayrollTeachers(byId("payroll-teacher-search"));

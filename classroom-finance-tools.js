@@ -272,6 +272,454 @@
   const caution = text => node('p',text,'annual-caution');
 
   // Only the prepared, masked format may leave this device, even for a preview.
+
+  // Compare the transfer sheet with the dashboard used to build the export.
+  // Ignore notes and all unrelated sheets. A cached formula value is never evidence of a payment.
+  const paymentSheetName = '給雪莉的格式';
+  const paymentSheetMaxRows = 2000;
+  function payrollFileSheetRows(sheet) {
+    if (!sheet || !sheet['!ref']) throw new Error('找不到「給雪莉的格式」工作表或內容為空。');
+    if ([0,1].some(i=>sheet['!cols']?.[i]?.hidden)) {
+      throw new Error('姓名欄或金額欄已隱藏，請取消隱藏後再核對。');
+    }
+    const hasFormula = cell => cell?.f != null || cell?.F != null;
+    const byRow = new Map();
+    for (const ref of [sheet['!ref'],sheet['!fullref']].filter(Boolean)) {
+      const end = /^([A-Z]{1,3})(\d+)$/.exec(String(ref).split(':').pop());
+      if (!end || Number(end[2]) > paymentSheetMaxRows) throw new Error('請使用最多 2,000 列的原始薪資表。');
+    }
+    for (const ref of Object.keys(sheet)) {
+      const match = /^([A-Z]+)(\d+)$/.exec(ref);
+      if (!match) continue;
+      const [,column,number] = match;
+      const i = Number(number);
+      if (!i || i > paymentSheetMaxRows) throw new Error('請使用最多 2,000 列的原始薪資表。');
+      if (column !== 'A' && column !== 'B') continue;
+      if (sheet['!rows']?.[i-1]?.hidden && (hasFormula(sheet[ref]) || String(sheet[ref]?.v??'').trim())) {
+        throw new Error('「給雪莉的格式」第 '+i+' 列已隱藏，請取消篩選或隱藏後再核對。');
+      }
+      if (!byRow.has(i)) byRow.set(i,{rowNumber:i});
+      const cell = sheet[ref], row = byRow.get(i);
+      if (column === 'A') {
+        row.name = String(cell?.v ?? '').trim();
+        row.invalidName = hasFormula(cell) || ['b','d','e'].includes(cell?.t);
+      } else {
+        row.amount = cell?.v;
+        row.invalidAmount = ['b','d','e'].includes(cell?.t);
+        row.formula = hasFormula(cell);
+      }
+    }
+    const rows = [...byRow.values()].sort((a,b)=>a.rowNumber-b.rowNumber);
+    if (!rows.some(r => r.name || r.amount != null && r.amount !== '')) {
+      throw new Error('找不到原表的姓名欄與金額欄，請確認檔案。');
+    }
+    return rows;
+  }
+
+  function comparePayrollFile(data, workbook, fileName) {
+    const month = data?.month;
+    if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month) || !data.version ||
+        !Array.isArray(data.sherryFormatRows) || !data.sherryFormatRows.length) {
+      throw new Error('請先查詢有結算資料的薪資月份。');
+    }
+    if (workbook?.Workbook?.Sheets?.some(s=>s.name===paymentSheetName && Number(s.Hidden)>0)) {
+      throw new Error('「給雪莉的格式」分頁已隱藏，請取消隱藏後再核對。');
+    }
+    const input = payrollFileSheetRows(workbook?.Sheets?.[paymentSheetName]);
+    const warnings = [];
+    const periods = String(fileName||'').match(/(?<!\d)20\d\d[-_/.年]?(?:0?[1-9]|1[0-2])(?!\d)/g) || [];
+    const months = periods.map(m => m.slice(0,4)+'-'+m.slice(4).replace(/\D/g,'').padStart(2,'0'));
+    if (!months.length) warnings.push('檔名沒有可辨識的月份，請另確認薪資月份。');
+    else if (months.some(m=>m!==month)) warnings.push('檔名月份與目前薪資月份不一致，請核對原檔。');
+    if (data.paymentCheck?.errors?.length) warnings.push('系統轉帳名單尚有差異，請先查明原因。');
+    const bankNames = new Set(['中國信託銀行','台新銀行','Linepay','國泰銀行','匯款方式待確認']);
+    const header = value => /^(?:金額|薪資|薪資金額|匯款金額|轉帳金額)$/.test(String(value??'').trim());
+    const total = name => /(?:小計|合計|總計|總額)$/.test(name);
+    const blank = value => value == null || String(value).trim()==='';
+    function bankHeading(name,value) {
+      if (!name || (!bankNames.has(name) && !/(?:銀行|信用合作社|農會|郵局|中華郵政)$/.test(name) && !header(value))) return null;
+      return /^(?:轉帳群組(?:[／/]銀行)?|銀行(?:名稱)?|匯款方式|付款方式|轉帳方式)$/.test(name)?'':name;
+    }
+    function amountOf(value) {
+      if (typeof value==='string') {
+        const text = value.trim();
+        if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return null;
+        value = Number(text.replace(/,/g,''));
+      }
+      if (!Number.isFinite(value)) return null;
+      const cents = Math.round(value*100);
+      return Number.isSafeInteger(cents) && cents/100===value ? value : null;
+    }
+    const due = new Map(), names = new Map(), totals = {expectedTotal:0,expectedCount:0,actualTotal:0,actualCount:0};
+    function remember(name,key) {
+      if (!names.has(key)) names.set(key,new Set());
+      names.get(key).add(name);
+    }
+    function accumulate(which,amount) {
+      if (!(amount>0)) return;
+      totals[which+'Count']++;
+      totals[which+'Total']+=Math.round(amount*100);
+      if (!Number.isSafeInteger(totals[which+'Total'])) throw new Error('金額超出可核對的範圍。');
+    }
+    let bank = '';
+    for (const raw of data.sherryFormatRows) {
+      const name=String(raw?.[0]??'').trim(), value=raw?.[1];
+      const group = bankHeading(name,value);
+      if (group!==null) {bank=group; continue;}
+      if (!name || total(name)) continue;
+      remember(name,name);
+      if (/^[=+\-@]/.test(name)) remember(name,"'"+name);
+      if (blank(value)) continue;
+      const expected=amountOf(value);
+      if (expected==null || expected<0) {warnings.push('系統轉帳表有非數字或負金額，請核對。');continue;}
+      if (expected===0) continue;
+      if (!due.has(name)) due.set(name,[]);
+      due.get(name).push({name,bank,expected});
+      accumulate('expected',expected);
+    }
+    const entries=[], empty=new Map(), duplicates=new Map();
+    bank='';
+    for (const record of input) {
+      const {rowNumber,amount,formula,invalidAmount,invalidName}=record;
+      const label = record.name || '';
+      const group = bankHeading(label,amount);
+      if (!invalidName && !formula && !invalidAmount && group!==null && (blank(amount)||header(amount))) {
+        bank=group;
+        continue;
+      }
+      if (group!==null && !header(amount)) bank=group;
+      if (!invalidName && total(label)) {
+        if (formula || !blank(amount)) warnings.push('第 '+rowNumber+' 列是小計或總額，請另核對。');
+        continue;
+      }
+      const matches = names.get(label);
+      const unique = !invalidName && matches?.size===1;
+      const name = unique ? matches.values().next().value : label;
+      const actual = formula || invalidAmount || blank(amount) ? null : amountOf(amount);
+      const flags=[];
+      if (invalidName) flags.push('姓名為公式或無效資料');
+      if (matches?.size>1) flags.push('姓名對應不唯一');
+      if (formula) flags.push('金額為公式');
+      else if (invalidAmount || (!blank(amount)&&actual===null)) flags.push('金額無效');
+      else if (actual<0) flags.push('金額為負數');
+      else if (actual>0 && typeof amount==='string') flags.push('金額為文字');
+      if (!flags.length && (actual===0 || blank(amount))) {
+        if (unique && due.has(name) && !empty.has(name)) empty.set(name,{actual,actualBank:bank,rowNumber});
+        continue;
+      }
+      if (!name) flags.push('缺少姓名');
+      if (group!==null) flags.push('銀行標題列含異常金額');
+      accumulate('actual',actual);
+      const key=unique && due.has(name)?name:null;
+      if (name) duplicates.set(name,(duplicates.get(name)||0)+1);
+      entries.push({name:name||'未具名',key,actual,actualBank:bank,rowNumber,flags});
+    }
+    const rows=[], seen=new Set();
+    for (const entry of entries) {
+      const {name,key,actual,actualBank,rowNumber,flags}=entry;
+      const expectedRows = due.get(key) || [];
+      const match = expectedRows.length===1 ? expectedRows[0] : null;
+      if (duplicates.get(name)>1) flags.push('檔案重複列名');
+      if (!expectedRows.length) flags.push('系統無對應應領列');
+      else if (!match) flags.push('系統同名多列');
+      else {
+        seen.add(name);
+        if (actual!=null && actual!==match.expected) flags.push(actual>match.expected?'檔案多列金額':'檔案少列金額');
+        if (match.bank!==actualBank) flags.push('匯款方式不同');
+      }
+      if (!actualBank || actualBank==='匯款方式待確認') flags.push('匯款方式待確認');
+      rows.push({name,bank:match?.bank||'',actualBank,expected:match?.expected??null,actual,rowNumber,flags});
+    }
+    for (const [name,items] of due) {
+      if (seen.has(name)) continue;
+      const zero=empty.get(name);
+      for (const item of items) {
+        const flag=items.length>1?'系統同名多列':zero?'缺少應領金額':'檔案漏列';
+        rows.push({...item,actualBank:'',actual:null,rowNumber:null,...zero,flags:[flag]});
+      }
+    }
+    if (!totals.expectedCount) warnings.push('系統轉帳表未列出正金額，請先核對本月結算。');
+    rows.sort((a,b)=>Number(!a.flags.length)-Number(!b.flags.length));
+    return {...totals,expectedTotal:totals.expectedTotal/100,actualTotal:totals.actualTotal/100,
+      warnings:[...new Set(warnings)],rows};
+  }
+
+  // Bound the compressed file and the contents declared in its ZIP directory before parsing.
+  function payrollFileWithinLimits(bytes) {
+    if (bytes.length<22 || bytes.length>2*1024*1024) return false;
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+    const u16=i=>view.getUint16(i,true), u32=i=>view.getUint32(i,true);
+    if (u32(0)!==0x04034b50) return false;
+    let end=bytes.length-22;
+    while(end>=0 && end>=bytes.length-65557 && u32(end)!==0x06054b50) end--;
+    if (end<0 || end<bytes.length-65557 || end+22+u16(end+20)!==bytes.length) return false;
+    const count=u16(end+10);
+    let offset=u32(end+16), total=0;
+    if (!count || count>256 || offset+u32(end+12)!==end) return false;
+    for (let n=0;n<count;n++) {
+      if (offset+46>end || u32(offset)!==0x02014b50 || (u16(offset+8)&1)) return false;
+      total+=u32(offset+24);
+      if (total>16*1024*1024) return false;
+      offset+=46+u16(offset+28)+u16(offset+30)+u16(offset+32);
+    }
+    return offset===end;
+  }
+  async function readPayrollFile(data,file) {
+    if (!file || !/\.xlsx$/i.test(file.name) || !Number.isSafeInteger(file.size) || file.size<1 || file.size>2*1024*1024) {
+      throw new Error('請選擇 2 MB 以內的 .xlsx 薪資檔。');
+    }
+    if (typeof root.XLSX?.read!=='function') throw new Error('Excel 元件尚未載入，請重新整理。');
+    let workbook;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length!==file.size || !payrollFileWithinLimits(bytes)) throw new Error();
+      workbook=root.XLSX.read(bytes,{type:'array',sheets:[paymentSheetName],sheetRows:paymentSheetMaxRows+1,
+        cellFormula:true,cellStyles:true,cellHTML:false,cellText:false,cellDates:true,sheetStubs:true,bookVBA:false});
+    } catch (_) {
+      throw new Error('無法讀取這份 Excel。請選擇未加密、保留原格式的薪資檔。');
+    }
+    return comparePayrollFile(data,workbook,file.name);
+  }
+
+
+  // This review is attached only to the currently displayed administrator snapshot.
+  // Local workbook data never leaves this view and cannot mutate the settlement.
+  function mountPayrollAudit(container,data,options={}) {
+    if(!container) return;
+    const audit=data?.payrollAudit;
+    const host=node('details',null,'pay-review');
+    container.replaceChildren();
+    if(!audit||!audit.version||audit.version!==data.version||audit.month!==data.month||!Array.isArray(audit.rows)) return;
+    const fresh=()=>host.isConnected && options.isCurrent?.()===true;
+    const amount=value=>typeof value==='number'&&Number.isFinite(value)
+      ?value.toLocaleString('zh-TW',{maximumFractionDigits:4}):'—';
+    const normalized=value=>String(value||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+    const rows=audit.rows;
+    const flags=r=>Array.isArray(r.flags)?r.flags:[];
+    const count=(items,fn)=>items.filter(fn).length;
+    const attention=r=>r.level==='check';
+    const previousOnly=r=>flags(r).includes('上月應領，本月未列');
+    const differs=r=>flags(r).some(t=>t!=='匯款方式待確認');
+    const waiting=r=>r.expected>0&&!r.finalized;
+    const added=r=>flags(r).includes('本月新增應領');
+    const monthLabel=String(audit.month).replace('-',' / ');
+    const nCheck=count(rows,attention);
+    const unavailable=!rows.length && !!audit.warnings?.length;
+    function button(label,action,css='') {
+      const b=node('button',label,css);
+      b.type='button';
+      b.addEventListener('click',()=>{if(fresh()) action();});
+      return b;
+    }
+    function message(text,kind='') { return node('p',text,'pr-message '+kind); }
+    function badge(text,kind) {return node('span',text,'pr-tag pr-'+kind);}
+    const title=node('summary',null,'pr-head');
+    title.append(node('strong','發薪前逐人核對'),badge(unavailable?'請先檢查提示':nCheck+' 筆要核對',unavailable||nCheck?'check':'neutral'),
+      node('span',monthLabel,'pr-month'));
+    host.append(title);
+    container.append(host);
+    if(!fresh()) {container.replaceChildren();return;}
+    if(!options.visible) {
+      host.append(message('金額已遮住。按上方「顯示金額」，即可逐人比對本月、上月及給雪莉的 Excel。'));
+      return;
+    }
+    if(unavailable) {
+      host.open=true;
+      showWarnings(host,audit.warnings);
+      return;
+    }
+    host.open=nCheck>0;
+    function metrics(items) {
+      const g=node('div',null,'pr-metrics');
+      for(const [label,value,hot] of items) {
+        const tile=node('div',null,hot?'pr-emphasis':'');
+        tile.append(node('span',label),node('strong',value));
+        g.append(tile);
+      }
+      return g;
+    }
+    const body=node('div',null,'pr-body');
+    const nav=node('div',null,'pr-nav');
+    const overview=node('div'), workbook=node('div');
+    const tabs=['系統名單','比對 Excel'].map((label,i)=>button(label,()=>activate(i)));
+    function activate(index) {
+      tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+      overview.hidden=index!==0;
+      workbook.hidden=index!==1;
+      host.open=true;
+    }
+    nav.append(...tabs);
+    body.append(nav,overview,workbook);
+    host.append(body);
+    activate(0);
+
+    function showWarnings(parent,warnings) {
+      const list=[...new Set((warnings||[]).filter(Boolean))];
+      if(!list.length) return;
+      const ul=node('ul',null,'pr-warnings');
+      list.forEach(text=>ul.append(node('li',text)));
+      parent.append(ul);
+    }
+    function stacked(a,b,css='') {
+      const part=node('div',null,'pr-stack '+css);
+      part.append(node('strong',a));
+      if(b) part.append(node('span',b));
+      return part;
+    }
+    function renderList(parent,items,file=false) {
+      const controls=node('div',null,'pr-controls');
+      const search=node('input');
+      search.type='search';search.autocomplete='off';search.placeholder='搜尋老師或銀行';
+      search.setAttribute('aria-label',search.placeholder);
+      const exceptions=file?differs:attention;
+      const filters=file?[['檔案差異',exceptions],['全部',()=>true]]:
+        [['要核對',attention],['上月有領，本月未列',previousOnly],['未結案',waiting],
+          ['本月新增',added],['全部',()=>true]];
+      const result=node('div',null,'pr-list');
+      const info=node('p',null,'pr-foot');
+      info.setAttribute('role','status');
+      let selected=items.some(exceptions)?0:filters.length-1;
+      const buttons=filters.map(([label,target],i)=>{
+        const n=count(items,target);
+        const b=button(label+' '+n,()=>{selected=i;update();});
+        b.disabled=!n;
+        return b;
+      });
+      function update() {
+        buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(selected===i)));
+        const needle=normalized(search.value);
+        const chosen=items.filter(filters[selected][1]).filter(row=>!needle||
+          [row.name,row.payee,row.bank,row.actualBank].some(v=>normalized(v).includes(needle)));
+        result.replaceChildren();
+        info.textContent='顯示 '+chosen.length+' / '+items.length+' 筆。'+(file?'列號對應所選 Excel 的「給雪莉的格式」。':'列號對應本月系統產生的「給雪莉的格式」。');
+        if(!chosen.length) {result.append(message('沒有符合的資料。'));return;}
+        const table=node('table');
+        table.setAttribute('aria-label',file?'給雪莉的格式檔案比對':'本月逐人核對');
+        const thead=node('thead'), head=node('tr');
+        const labels=file?['老師與檔案列號','系統應列','Excel 金額','差額','匯款方式','比對結果']:
+          ['老師與明細','上月應領','本月應領','轉帳表','確認狀態','核對事項'];
+        labels.forEach(label=>{const th=node('th',label);th.scope='col';head.append(th);});
+        thead.append(head);
+        const tbody=node('tbody');
+        for(const r of chosen) {
+          const tr=node('tr'), tag=flags(r);
+          if(exceptions(r)) tr.className='pr-needs';
+          function cell(value,css='') {
+            const td=node('td',null,css);
+            td.setAttribute('data-title',labels[tr.children.length]);
+            if(value?.nodeType) td.append(value);
+            else td.textContent=String(value??'—');
+            tr.append(td);
+          }
+          const location=r.rowNumber?'第 '+r.rowNumber+' 列':'';
+          const label=stacked(r.name||'未具名',file?location:
+            [r.courseCount!=null?r.courseCount+' 堂':'',r.payee&&r.payee!==r.name?'表列 '+r.payee:''].filter(Boolean).join(' · '));
+          if(!file && options.jump && (data.summaries||[]).filter(s=>s.teacherName===r.name).length===1) {
+            label.firstChild.replaceWith(button(r.name,()=>options.jump(r.name),'pr-link'));
+          }
+          cell(label,'pr-name');
+          if(file) {
+            cell(amount(r.expected),'pr-number');
+            cell(amount(r.actual),'pr-number');
+            const diff=Number.isFinite(r.expected)&&Number.isFinite(r.actual)?Math.round((r.actual-r.expected)*10000)/10000:null;
+            cell(diff==null?'—':(diff>0?'+':'')+amount(diff),'pr-number'+(diff?' pr-different':''));
+            cell(stacked(r.actualBank||'—',r.bank&&r.bank!==r.actualBank?'系統 '+r.bank:''));
+          } else {
+            cell(amount(r.previous),'pr-number');
+            cell(amount(r.expected),'pr-number pr-due');
+            cell(stacked(amount(r.listed),[r.bank,location].filter(Boolean).join(' · ')),'pr-number');
+            cell(r.status||(r.expected==null?'未列結算':'—'));
+          }
+          const tags=node('div',null,'pr-badges');
+          if(!tag.length) tags.append(badge(file?'欄位相符':'無差異','ok'));
+          else for(const t of tag) tags.append(badge(t,exceptions(r)?'check':'notice'));
+          cell(tags,'pr-reason');
+          tbody.append(tr);
+        }
+        table.append(thead,tbody);
+        result.append(table);
+      }
+      search.addEventListener('input',update);
+      controls.append(...buttons,search);
+      parent.append(controls,result,info);
+      update();
+    }
+    const payment=data.paymentCheck||{};
+    const issues=[...(audit.warnings||[]),...(payment.errors||[])];
+    overview.append(metrics([
+      ['本月應領人數',amount(payment.expectedCount)+' 位'],
+      ['應領合計（元）',amount(payment.total)],
+      ['上月有領，本月未列',count(rows,previousOnly)+' 位',count(rows,previousOnly)>0],
+      ['尚未結案',count(rows,waiting)+' 位']
+    ]));
+    if(!audit.previousAvailable&&!issues.some(v=>/上月/.test(v))) issues.push('上月資料不完整，本次不判定新增或上月有領、本月未列。');
+    showWarnings(overview,issues);
+    overview.append(message('點老師姓名可查本月明細。空白資料以「—」表示，明確零元顯示 0。此處核對名單，不代表已匯款。'));
+    renderList(overview,rows);
+    const banks=new Map();
+    for(const row of rows) {
+      if(!(row.expected>0)) continue;
+      const name=row.bank||'匯款方式待確認',group=banks.get(name)||{count:0,expected:0};
+      group.count++;group.expected+=row.expected;
+      banks.set(name,group);
+    }
+    if(banks.size) {
+      const totals=node('details',null,'pr-banks');
+      totals.append(node('summary','各匯款方式應領小計'));
+      totals.append(metrics([...banks].map(([name,g])=>[name+' · '+g.count+' 位',amount(g.expected)+' 元'])));
+      totals.append(message('只加總可辨識的正數應領金額，重複或缺資料的項目請另核對。'));
+      overview.append(totals);
+    }
+    const chooser=node('input');
+    chooser.type='file';chooser.accept='.xlsx';
+    chooser.setAttribute('aria-label','選擇給雪莉的薪資 Excel');
+    const pick=node('div',null,'pr-file');
+    pick.append(node('strong','核對準備交給雪莉的 Excel'),message('請選本月從系統匯出的 .xlsx。只讀取「給雪莉的格式」分頁，不上傳檔案。切換月份、隱藏金額或重新查詢會清除比對結果。'),chooser);
+    const output=node('div',null,'pr-output');
+    const state=node('p',null,'pr-message');
+    state.setAttribute('role','status');
+    let serial=0;
+    function reset() {
+      serial++; chooser.value=''; output.replaceChildren(); state.textContent=''; clear.hidden=true;
+    }
+    const clear=button('清除這次比對',reset);
+    clear.hidden=true;
+    pick.append(clear);
+    workbook.append(pick,state,output);
+    chooser.addEventListener('change',async()=>{
+      const file=chooser.files?.[0];
+      reset();
+      if(!file||!fresh()) return;
+      const request=serial;
+      const valid=()=>request===serial&&fresh();
+      activate(1);
+      state.textContent='正在本機比對…';
+      clear.hidden=false;
+      try {
+        const checked=await readPayrollFile(data,file);
+        if(!valid()) return;
+        const n=count(checked.rows,differs);
+        const problems=[...issues,...checked.warnings];
+        const pending=count(checked.rows,r=>flags(r).includes('匯款方式待確認'));
+        if(pending) problems.push(pending+' 筆匯款方式待確認。若兩邊都未指定，這一項不計入檔案差異。');
+        if(nCheck||count(rows,waiting)) problems.push('系統名單還有待核對或未結案項目。檔案與系統相符也不代表已完成付款。');
+        state.textContent=n?'檔案有 '+n+' 筆差異，請逐人核對。':
+          problems.length?'逐人比對未見金額差異，仍有事項待核對。':'逐人比對未見差異。';
+        output.append(metrics([
+          ['系統轉帳表（元）',amount(checked.expectedTotal)],['Excel 正金額（元）',amount(checked.actualTotal)],
+          ['Excel 正金額筆數',checked.actualCount+' 列'],['檔案差異',n+' 筆',n>0]
+        ]));
+        if(n && checked.expectedTotal===checked.actualTotal) output.append(message('總額相同，個別資料仍有差異。','pr-important'));
+        showWarnings(output,problems);
+        renderList(output,checked.rows,true);
+      } catch(error) {
+        if(!valid()) return;
+        output.replaceChildren();
+        state.textContent=error?.message||'無法比對這份 Excel，請重新選擇。';
+      }
+    });
+  }
+
   function annualPayload(text, year) {
     let pack;
     try { pack = JSON.parse(text.replace(/^\uFEFF/,'')); }
@@ -715,5 +1163,5 @@
     });
     return {close,checkSession};
   }
-  root.ClassroomFinanceTools = {mount, installAnnual};
+  root.ClassroomFinanceTools = {mount, installAnnual, mountPayrollAudit, comparePayrollFile, readPayrollFile};
 })(window);

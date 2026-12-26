@@ -982,7 +982,7 @@
     .monthly-template-row:last-child { border-bottom: 0; }
     .notification-preview-list { display: grid; gap: 12px; margin-top: 14px; }
     .notification-preview-message { display: grid; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
-    .notification-preview-audience { color: var(--sea-800); font-size: 12px; font-weight: 750; }
+    .notification-preview-audience { overflow-wrap: anywhere; line-height: 1.7; color: var(--sea-800); font-size: 12px; font-weight: 750; }
     .notification-preview-message textarea { min-height: 104px; resize: vertical; }
     .inbox-button { position: relative; flex: 0 0 auto; }
     .inbox-unread-badge,
@@ -1035,6 +1035,7 @@
       text-align: left;
       box-shadow: var(--shadow-sm);
     }
+    .inbox-target { outline: 3px solid var(--sea-800); outline-offset: -3px; scroll-margin-block: 140px 100px; }
     .inbox-message:hover { border-color: #bda79e; background: #fffaf5; }
     .inbox-message.unread { border-left: 3px solid #ad8175; background: #fffaf5; }
     .inbox-message-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 999px; background: transparent; }
@@ -1340,7 +1341,12 @@
       box-shadow: var(--shadow-md);
       backdrop-filter: blur(14px);
     }
-    .practice-waitlist-cart-copy { display: grid; min-width: 0; gap: 3px; }
+    .practice-waitlist-cart-copy { display: grid; flex: 1; min-width: 0; gap: 3px; }
+    .practice-waitlist-items { display: grid; max-height: min(28vh, 240px); overflow-y: auto; }
+    .practice-waitlist-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+    .practice-waitlist-item span { flex: 1; overflow-wrap: anywhere; }
+    .practice-waitlist-item button { flex-shrink: 0; min-height: 40px; }
+    #practice-dialog .dialog-actions { flex-wrap: wrap; }
     .practice-waitlist-cart-copy strong { font-size: 14px; }
     .practice-waitlist-errors { color: var(--danger); font-size: 11px; line-height: 1.45; white-space: pre-line; }
     .practice-waitlist-cart-actions { display: flex; flex: 0 0 auto; gap: 7px; }
@@ -2033,6 +2039,9 @@
     }
     [data-shell-mode="teacher"] .teacher-text-button svg { width: 15px; height: 15px; }
     [data-shell-mode="teacher"] .teacher-schedule-list,
+    #teacher-annual-pending { margin: 0 16px 10px; }
+    #teacher-annual-pending:not([hidden]) + #teacher-home-upcoming .teacher-home-empty { display:none; }
+    #annual-income-dialog [data-step][aria-pressed="true"] { background:var(--sea-800); color:var(--surface); }
     [data-shell-mode="teacher"] .teacher-upcoming-list { padding: 0 18px; }
     [data-shell-mode="teacher"] .teacher-schedule-row {
       display: grid;
@@ -2439,6 +2448,7 @@
             </section>
             <section class="teacher-home-panel">
               <div class="teacher-panel-heading"><strong>接下來</strong><span id="teacher-home-pending" class="teacher-panel-count"></span></div>
+              <button type="button" class="compact-button" id="teacher-annual-pending" data-annual-open="self" hidden></button>
               <div id="teacher-home-upcoming" class="teacher-upcoming-list"><div class="state">載入待辦中…</div></div>
             </section>
           </div>
@@ -2553,7 +2563,7 @@
           </div>
           <div id="practice-course-warning" class="practice-course-warning" hidden></div>
           <div id="practice-waitlist-cart" class="practice-waitlist-cart" hidden>
-            <div class="practice-waitlist-cart-copy"><strong id="practice-waitlist-count">已選 0 堂候補</strong><span id="practice-waitlist-errors" class="practice-waitlist-errors" aria-live="polite"></span></div>
+            <div class="practice-waitlist-cart-copy"><strong id="practice-waitlist-count">已選 0 堂候補</strong><div id="practice-waitlist-items" class="practice-waitlist-items"></div><span id="practice-waitlist-errors" class="practice-waitlist-errors" aria-live="polite"></span></div>
             <div class="practice-waitlist-cart-actions"><button id="practice-waitlist-clear" class="compact-button" type="button">清除</button><button id="practice-waitlist-submit" class="primary-button inline-button" type="button"><i data-lucide="check"></i>確認候補</button></div>
           </div>
           <div id="practice-calendar" class="practice-calendar" aria-live="polite"><div class="state">載入教室行程中...</div></div>
@@ -2920,6 +2930,7 @@
         <button id="rental-cancel-once" class="danger-button" type="button" hidden>取消這次租借</button>
         <button id="rental-cancel-future" class="danger-button" type="button" hidden>停止這次與之後</button>
         <button id="practice-dialog-cancel" class="compact-button" type="button"><i data-lucide="x"></i>返回</button>
+        <button id="practice-waitlist-add" class="compact-button" type="button" hidden>加入候補清單</button>
         <button id="practice-submit" class="primary-button" type="submit"><i data-lucide="check"></i>確認登記</button>
       </div>
     </form>
@@ -2961,8 +2972,8 @@
   </dialog>
   <link rel="stylesheet" href="classroom-tools.css?v=20261226-handoff">
   <script src="classroom-course-tools.js?v=20261226-handoff"></script>
-  <script src="classroom-finance-tools.js?v=20261226-pay-review"></script>
-  <script src="classroom-personal-tools.js?v=20261201"></script>
+  <script src="classroom-finance-tools.js?v=20261226-payment-status"></script>
+  <script src="classroom-personal-tools.js?v=20261226"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="assets/xlsx.full.min.js"></script>
@@ -2972,7 +2983,7 @@
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
   <script src="admin-transport.js?v=20261225-annual"></script>
-  <script src="main-assurance-ui.js?v=20261226-monthly-tasks"></script>
+  <script src="main-assurance-ui.js?v=20261226-task-links"></script>
   <script src="personal-appearance.js?v=20261226-spring"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
@@ -3004,6 +3015,7 @@
     let claimSimilarityConfirmation = "";
     let claimPageState = "notInvited";
     const expandedClaimDates = new Set();
+    const claimModeDrafts = new Map();
     let selectedLeaveDates = new Set();
     let selectedLeaveCourses = new Set();
     let adminDashboard = null;
@@ -3039,9 +3051,15 @@
     let notificationDashboard = null;
     let notificationInbox = null;
     let inboxFilter = "all";
+    let inboxNavigationId = 0, mySubsReadId = 0, practiceHistoryReadId = 0;
     let practiceAdminDashboard = null;
     let studentPracticeAdminDashboard = null;
-    let practiceState = { date: "", room: "A", data: null, editor: null, requestSerial: 0, dayCache: {}, dayCacheFetchedAt: {}, dayRequests: {}, allowPastDate: false, waitlistSelections: {}, waitlistErrors: {}, waitlistSubmitting: false };
+    function emptyPracticeState() {
+      return { date: "", room: "A", data: null, editor: null, requestSerial: 0, loading: false,
+        dayCache: {}, dayCacheFetchedAt: {}, dayRequests: {}, allowPastDate: false,
+        waitlistSelections: {}, waitlistErrors: {}, waitlistSubmitting: false };
+    }
+    let practiceState = emptyPracticeState();
     const RENTAL_CATALOG_MAX_AGE_MS = 5 * 60 * 1000;
     let rentalState = { catalog: null, catalogFetchedAt: 0, preview: null, previewSignature: "", loading: false };
     let activeViewId = "";
@@ -3986,6 +4004,7 @@
     }
 
     function resetTeacherHome() {
+      window.classroomAnnualUi?.clearReminder?.();
       teacherHomeLoadSerial++;
       teacherHomeDashboard = null;
       teacherHomeSelectedDate = "";
@@ -4017,6 +4036,7 @@
             typeof data.scheduleByDate !== "object" || Array.isArray(data.scheduleByDate) ||
             !Object.values(data.scheduleByDate).every(Array.isArray)) throw Error("課表資料暫時無法顯示。");
         renderTeacherHome(data);
+        window.classroomAnnualUi?.refreshReminder?.(data.today);
       } catch (error) {
         if (request !== teacherHomeLoadSerial) return;
         if (!teacherHomeDashboard) {
@@ -4117,20 +4137,58 @@
       try {
         const appHome = "https://sherryaerial-web.github.io/sub.html/";
         const url = new URL(String(item.url || ""), appHome);
+        if (url.origin + url.pathname !== appHome) return { viewId: "", adminTab: "" };
         if (item.type === "手動" && item.url && url.href === appHome) {
           const month = /^請核對 (\d{4}) 年 ([1-9]|1[0-2]) 月薪資$/.exec(item.heading || "");
           if (month) return { viewId: "view-payroll", adminTab: "", payrollMonth: `${month[1]}-${month[2].padStart(2, "0")}` };
         }
-        return getInitialAppRoute(url.search);
+        // Older course adjustment notices used view=records.
+        if (url.searchParams.get("view") === "records") url.searchParams.set("view", "mysubs");
+        const route = getInitialAppRoute(url.search);
+        if (route.viewId === "view-claim" && item.type === "代課預選") {
+          const batch = String(item.relatedId || "");
+          if (route.preselectionId === undefined) route.preselectionId = /^[A-Za-z0-9_-]{1,80}$/.test(batch) ? batch : "";
+          else if (batch && route.preselectionId !== batch) route.preselectionId = "";
+        }
+        if (["view-practice", "view-mysubs"].includes(route.viewId)) {
+          const legacyMonth = /\b(\d{4})[/-](0[1-9]|1[0-2])[/-]\d{2}\b/.exec(item.content || "");
+          const month = url.searchParams.get("month");
+          route.recordMonth = route.rentalMonth || (/^\d{4}-(0[1-9]|1[0-2])$/.test(month || "") ? month :
+            legacyMonth ? legacyMonth[1] + "-" + legacyMonth[2] : "");
+          route.recordIds = String(item.relatedId || "").split(",").filter(id => /^[a-z0-9_-]{1,128}$/i.test(id));
+        }
+        return route;
       } catch (error) {
         return { viewId: "", adminTab: "" };
       }
     }
 
+    function focusInboxTarget(node) {
+      if (!node) return;
+      node.setAttribute("tabindex", "-1");
+      node.classList.add("inbox-target");
+      node.addEventListener("blur", () => node.classList.remove("inbox-target"), { once: true });
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+
+    function locateInboxRecord(list, route) {
+      if (!route?.recordIds?.length || activeViewId !== route.viewId) return;
+      // Only match records from the signed-in teacher's response. Never use a message as a selector.
+      const rows = Array.from(list.querySelectorAll("[data-inbox-record]"));
+      const found = rows.find(row => row.dataset.inboxRecord.split(",").some(id => route.recordIds.includes(id)));
+      focusInboxTarget(found || list);
+      if (!found) setNotice("本月清單沒有這筆紀錄，可能已取消或異動。", "error");
+    }
+
     async function openInboxMessage(itemValue) {
+      if (authState.actingTeacherName) return setNotice("請切回自己的帳號再開啟通知。", "error");
       const item = itemValue || {};
+      const owner = authState.sessionToken, request = ++inboxNavigationId;
+      const current = () => owner === authState.sessionToken && !authState.actingTeacherName && request === inboxNavigationId;
       if (item.messageId && item.unread === true) {
         await callApi("markNotificationRead", { messageId: item.messageId });
+        if (!current()) return;
         item.unread = false;
         if (notificationInbox) {
           notificationInbox.unreadCount = Math.max(0, Number(notificationInbox.unreadCount || 0) - 1);
@@ -4139,7 +4197,8 @@
       }
       const route = getInboxMessageRoute(item);
       if (!route.viewId) return;
-      if (route.viewId === "view-admin" && !authState.managementCapabilities.length) {
+      if (route.viewId === "view-admin" && (!authState.managementCapabilities.length ||
+          (route.adminTab && !authState.managementCapabilities.includes(getAdminTabCapability(route.adminTab))))) {
         setNotice("這則訊息需要管理權限才能查看。", "error");
         return;
       }
@@ -4148,8 +4207,11 @@
         activeAdminSection = ADMIN_TAB_SECTIONS[route.adminTab] || "courses";
       }
       if (route.payrollMonth) byId("payroll-month").value = route.payrollMonth;
-      switchView(route.viewId);
-      if (route.viewId === "view-practice" && route.rentalMonth) openMyPracticeBookings(route.rentalMonth);
+      if (route.viewId === "view-mysubs") byId("my-subs-month").value = route.recordMonth || "";
+      switchView(route.viewId, route);
+      if (route.viewId === "view-practice" && (route.recordMonth || route.recordIds.length)) {
+        openMyPracticeBookings(route.recordMonth, route);
+      }
     }
 
     async function markAllInboxRead() {
@@ -4589,7 +4651,7 @@
     }
 
     function notificationAudienceLabel(mode, teacherNames = []) {
-      if (mode === "admins") return "冠蓉＋Tako 管理員";
+      if (mode === "admins") return "全體課務管理員";
       if (mode === "all") return "全部在職老師";
       return `${teacherNames.length} 位指定老師`;
     }
@@ -4621,11 +4683,33 @@
         </div>`;
     }
 
-    function notificationAudienceSummary(mode, teacherNames = []) {
-      if (mode !== "selected") return notificationAudienceLabel(mode, teacherNames);
-      return teacherNames.length
-        ? `${teacherNames.length} 位指定老師：${teacherNames.join("、")}`
-        : "尚未選擇指定老師";
+    function notificationPreviewNames(mode, selected = []) {
+      const active = notificationDashboard?.teachers || [];
+      const names = mode === "admins" ? notificationDashboard?.administrators || []
+        : mode === "all" ? active : selected.filter(name => active.includes(name));
+      const recipients = [...new Set(names.filter(Boolean))];
+      if (!recipients.length) throw new Error("目前沒有符合的收件人，請更新名單或重新選擇老師。");
+      return recipients;
+    }
+
+    function notificationAudienceSummary(mode, names) {
+      const label = mode === "selected" ? "指定老師" : notificationAudienceLabel(mode);
+      return label + " · " + names.length + " 位 · " + names.join("、");
+    }
+
+    function notificationChannelSummary(result) {
+      const inbox = result.inboxSaved === true ? "站內訊息已儲存" : "站內訊息未確認";
+      const push = {accepted:"手機推播已受理，裝置送達待確認", unknown:"手機推播結果待確認",
+        rejected:"手機推播未建立", not_sent:"手機推播未送出"}[result.pushStatus]
+        || (result.accepted ? "手機推播已受理" : "手機推播結果待確認");
+      return inbox + "｜" + push;
+    }
+
+    async function showNotificationDelivery(result) {
+      const complete = result.inboxSaved === true && result.accepted;
+      const warning = complete ? "" : "。請先核對發送紀錄，勿重複發送。";
+      setNotice("收件人 " + result.recipientCount + " 位｜" + notificationChannelSummary(result) + warning, complete ? "success" : "error");
+      await fetchNotificationAdminDashboard();
     }
 
     function renderInvitationOpeningPreview(preview) {
@@ -4712,7 +4796,7 @@
 
     async function confirmNotificationPreview(event) {
       if (event) event.preventDefault();
-      if (!notificationPreviewState || notificationPreviewState.closingRound) return;
+      if (!notificationPreviewState || notificationPreviewState.closingRound || notificationPreviewState.sending) return;
       const state = notificationPreviewState;
       const messages = state.messages.map((message, index) => {
         const heading = byId(`notification-preview-heading-${index}`).value.trim();
@@ -4722,11 +4806,16 @@
         return { ...message, heading, content };
       });
       const button = byId("notification-preview-confirm");
+      state.sending = true;
       setButtonBusy(button, true, "送出中...");
       try {
         await state.onConfirm(messages);
-        closeNotificationPreview();
+        if (notificationPreviewState === state) closeNotificationPreview();
+      } catch (error) {
+        if (notificationPreviewState === state) byId("invitation-opening-result").textContent = error.message;
+        throw error;
       } finally {
+        state.sending = false;
         setButtonBusy(button, false, "");
       }
     }
@@ -4977,7 +5066,7 @@
           <form id="manual-notification-form" class="notification-form-grid">
             <label class="notification-field full">通知標題<input id="manual-notification-heading" class="text-input" type="text" maxlength="80" required></label>
             <label class="notification-field full">通知內容<textarea id="manual-notification-content" class="text-input" maxlength="500" required></textarea></label>
-            <label class="notification-field full">收件方式<select id="manual-notification-audience" class="admin-select"><option value="admins">冠蓉＋Tako 管理員</option><option value="all">全部在職老師</option><option value="selected">指定老師</option></select></label>
+            <label class="notification-field full">收件方式<select id="manual-notification-audience" class="admin-select"><option value="admins">全體課務管理員</option><option value="all">全部在職老師</option><option value="selected">指定老師</option></select></label>
             ${renderNotificationRecipientPicker("manual", "admins")}
             <div class="admin-item-actions full"><button class="primary-button inline-button" type="submit"><i data-lucide="eye"></i>預覽並送出</button></div>
           </form>
@@ -4990,7 +5079,7 @@
             <label class="notification-field">排程名稱<input id="notification-schedule-name" class="text-input" type="text" maxlength="60" required></label>
             <label class="notification-field">每月日期<select id="notification-schedule-day" class="admin-select"><option value="last">月底</option>${Array.from({ length: 31 }, (_, index) => `<option value="${index + 1}">${index + 1} 日</option>`).join("")}</select></label>
             <label class="notification-field">時間<input id="notification-schedule-time" class="text-input" type="time" required></label>
-            <label class="notification-field">收件方式<select id="notification-schedule-audience" class="admin-select"><option value="admins">冠蓉＋Tako 管理員</option><option value="all">全部在職老師</option><option value="selected">指定老師</option></select></label>
+            <label class="notification-field">收件方式<select id="notification-schedule-audience" class="admin-select"><option value="admins">全體課務管理員</option><option value="all">全部在職老師</option><option value="selected">指定老師</option></select></label>
             <label class="notification-field full">通知標題<input id="notification-schedule-heading" class="text-input" type="text" maxlength="80" required></label>
             <label class="notification-field full">通知內容<textarea id="notification-schedule-content" class="text-input" maxlength="500" required></textarea></label>
             ${renderNotificationRecipientPicker("schedule", "admins")}
@@ -5069,6 +5158,10 @@
       let detail = null;
       try { detail = JSON.parse(item.detail || "{}"); } catch (ignore) {}
       let status = item.status;
+      if (detail && typeof detail.inboxSaved === "boolean" && detail.pushStatus) {
+        return { status: notificationChannelSummary(detail), error: detail.pushStatus === "unknown"
+          ? "請先核對推播紀錄，勿重複發送。" : detail.error || "" };
+      }
       if (status === "已送出") {
         status = detail && typeof detail.messageId === "string"
           ? detail.messageId.trim() ? "推播已建立" : "未建立推播"
@@ -5082,27 +5175,28 @@
       const content = byId("manual-notification-content").value.trim();
       const audienceMode = byId("manual-notification-audience").value;
       const teacherNames = selectedNotificationRecipients("manual");
+      const previewNames = notificationPreviewNames(audienceMode, teacherNames);
       openNotificationPreview({
         title: "預覽手動推播",
         messages: [{
           id: "manual",
           heading,
           content,
-          audienceLabel: notificationAudienceSummary(audienceMode, teacherNames)
+          audienceLabel: notificationAudienceSummary(audienceMode, previewNames)
         }],
         onConfirm: async ([message]) => {
           const result = await callApi("sendManualNotification", {
+            previewNames,
             notification: { heading: message.heading, content: message.content, audienceMode, teacherNames }
           });
-          if (!result.accepted) throw new Error(result.error || "通知送出失敗，請稍後重試。");
-          setNotice(`推播已建立；選定 ${result.recipientCount} 位老師，不代表全部已送達。`);
-          await fetchNotificationAdminDashboard();
+          await showNotificationDelivery(result);
         }
       });
     }
 
     function previewNotificationScheduleNow(schedule) {
       if (!schedule) throw new Error("找不到這筆通知排程。");
+      const previewNames = notificationPreviewNames(schedule.audienceMode, schedule.teacherNames || []);
       openNotificationPreview({
         title: `預覽「${schedule.name}」`,
         copy: "這次修改只影響立即送出的內容，不會覆蓋原排程。",
@@ -5110,16 +5204,15 @@
           id: schedule.id,
           heading: schedule.heading,
           content: schedule.content,
-          audienceLabel: notificationAudienceSummary(schedule.audienceMode, schedule.teacherNames || [])
+          audienceLabel: notificationAudienceSummary(schedule.audienceMode, previewNames)
         }],
         onConfirm: async ([message]) => {
           const result = await callApi("sendNotificationScheduleNow", {
+            previewNames,
             scheduleId: schedule.id,
             notificationOverride: { heading: message.heading, content: message.content }
           });
-          if (!result.accepted) throw new Error(result.error || "通知送出失敗，請稍後重試。");
-          setNotice(`推播已建立；選定 ${result.recipientCount} 位老師，不代表全部已送達。`);
-          await fetchNotificationAdminDashboard();
+          await showNotificationDelivery(result);
         }
       });
     }
@@ -5154,10 +5247,10 @@
           const notice = result.notifications.find(item => item.id === "payroll_review_open");
           setNotice(`薪資已發布。${payrollNotificationSummary(notice)}`, notice.error ? "error" : "success");
         } else {
-          const notificationFailures = (result.notifications || []).filter((item) => item.accepted !== true);
-          setNotice(notificationFailures.length
-            ? "階段操作已完成，但通知尚未成功；可按同一顆按鈕重試通知。"
-            : `${operation.label}已完成。`, notificationFailures.length ? "error" : "success");
+          const notifications = (result.notifications || []).filter(item => !item.skipped);
+          const partial = notifications.some(item => item.inboxSaved === false || !item.accepted);
+          const channels = notifications.map(notificationChannelSummary).join("。");
+          setNotice(operation.label + "已完成。" + channels + (partial ? "。請先核對發送紀錄，勿重複發送。" : ""), partial ? "error" : "success");
         }
         if (["open_substitute", "close_substitute"].includes(operation.id) && adminDashboard) {
           await fetchAdminDashboard(false, true);
@@ -5330,6 +5423,7 @@
       if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) resetClaimPreselection();
       window.classroomAnnualUi?.checkSession();
       if (previousAccount !== authState.teacherName) {
+        resetPracticeAndClaimDrafts();
         resetTeacherHome();
         getMainQueryPreferences();
         adminDashboard = null;
@@ -5416,6 +5510,32 @@
       }
     }
 
+    function resetClaimDrafts() {
+      claimModeDrafts.clear();
+      expandedClaimDates.clear();
+      resetClaimSimilarityConfirmation();
+      byId("pending-leaves-list").innerHTML = "";
+      for (const id of ["special-course-name", "special-course-difficulty", "special-course-note", "special-actual-start"]) {
+        byId(id).value = "";
+      }
+      byId("special-custom-duration").value = "90";
+      document.querySelectorAll('input[name="special-duration"], input[name="special-claim-mode"]').forEach(input => {
+        input.checked = input.defaultChecked;
+      });
+    }
+
+    function resetPracticeAndClaimDrafts() {
+      resetClaimDrafts();
+      pendingLeaves = [];
+      claimOptions = { capabilities: [], classes: [] };
+      hasClaimSnapshot = false;
+      if (practiceState.editor) closePracticeEditor();
+      practiceState = emptyPracticeState();
+      byId("practice-calendar").innerHTML = "";
+      setButtonBusy(byId("practice-waitlist-submit"), false, "");
+      renderPracticeWaitlistCart();
+    }
+
     function resetTeacherViewSnapshots() {
       resetClaimPreselection();
       clearRaffleWorkspace();
@@ -5436,7 +5556,7 @@
       mySubsRecordMonth = "";
       selectedLeaveDates = new Set();
       selectedLeaveCourses = new Set();
-      practiceState = { date: "", room: "A", data: null, editor: null, requestSerial: 0, dayCache: {}, dayCacheFetchedAt: {}, dayRequests: {}, allowPastDate: false, waitlistSelections: {}, waitlistErrors: {}, waitlistSubmitting: false };
+      resetPracticeAndClaimDrafts();
       rentalState = { catalog: null, catalogFetchedAt: 0, preview: null, previewSignature: "", loading: false };
     }
 
@@ -5505,12 +5625,16 @@
         admin: "view-admin"
       };
       const allowedAdminTabs = new Set(Object.keys(ADMIN_TAB_SECTIONS));
-      const viewId = viewMap[params.get("view")] || "";
+      const viewId = Object.prototype.hasOwnProperty.call(viewMap, params.get("view")) ? viewMap[params.get("view")] : "";
       const requestedTab = params.get("tab") || "";
       const route = {
         viewId: viewId,
         adminTab: viewId === "view-admin" && allowedAdminTabs.has(requestedTab) ? requestedTab : ""
       };
+      if (viewId === "view-claim" && params.has("preselection")) {
+        const batch = params.get("preselection");
+        route.preselectionId = /^[A-Za-z0-9_-]{1,80}$/.test(batch) ? batch : "";
+      }
       if (viewId === "view-practice") {
         route.rentalMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get("rentalMonth") || "")
           ? params.get("rentalMonth") : "";
@@ -5940,7 +6064,7 @@
         syncMobileTabState(targetView);
         byId("back-button").classList.toggle("visible", !["view-home", "view-account", "view-admin"].includes(targetView));
       } else {
-        switchView(targetView);
+        switchView(targetView, route);
       }
       if (targetView === "view-practice" && route.rentalMonth) openMyPracticeBookings(route.rentalMonth);
       refreshIcons();
@@ -5957,6 +6081,7 @@
       }
       roomWorkSession = null;
       resetClaimPreselection();
+      resetPracticeAndClaimDrafts();
       pendingSessionRestore = null;
       byId("session-restore").hidden = true;
       resetAdminVerification();
@@ -6230,7 +6355,8 @@
       }
     }
 
-    function switchView(viewId) {
+    function switchView(viewId, inboxRoute = null) {
+      inboxNavigationId++;
       window.classroomAnnualUi?.close();
       const annualButton = byId("my-annual-income");
       if (annualButton) annualButton.hidden = Boolean(authState.actingTeacherName);
@@ -6268,8 +6394,8 @@
       if (viewId === "view-home") loadTeacherHome();
       if (viewId === "view-leave") loadMyCourses();
       if (viewId === "view-myleaves") fetchMyLeaves();
-      if (viewId === "view-claim") fetchAvailableSubstitutes();
-      if (viewId === "view-mysubs") fetchMySubs();
+      if (viewId === "view-claim") fetchAvailableSubstitutes(inboxRoute?.preselectionId);
+      if (viewId === "view-mysubs") fetchMySubs(inboxRoute?.recordMonth || "", inboxRoute);
       if (viewId === "view-practice") loadPracticeDay(practiceState.date || getTaipeiToday());
       if (viewId === "view-payroll") fetchMyPayroll();
       if (viewId === "view-inbox") fetchNotificationInbox();
@@ -6325,40 +6451,61 @@
     }
 
     async function loadPracticeDay(dateValue, options = {}) {
+      const state = practiceState;
+      const serial = ++state.requestSerial;
       const allowPast = options.allowPast === true;
       const date = getSafePracticeDate(dateValue, getTaipeiToday(), allowPast);
-      const cached = practiceState.dayCache?.[date] || null;
-      const cachedAt = Number(practiceState.dayCacheFetchedAt?.[date] || 0);
-      const cacheIsFresh = !!cached && Date.now() - cachedAt < PRACTICE_DAY_CACHE_MS;
-      practiceState.date = date;
-      practiceState.allowPastDate = allowPast && date < getTaipeiToday();
-      renderPracticeDateStrip();
-      if (cacheIsFresh && options.forceRefresh !== true) {
-        renderPracticeView(cached);
-        return;
-      }
+      const current = () => practiceState === state && state.requestSerial === serial && state.date === date;
       const calendar = byId("practice-calendar");
-      if (cached) renderPracticeView(cached);
-      beginReadRefresh(calendar, !!cached, '<div class="state">載入教室行程中...</div>');
-      let request = practiceState.dayRequests?.[date];
-      if (!request || options.forceRefresh === true) {
-        request = callPostApi("getPracticeDay", { date });
-        practiceState.dayRequests[date] = request;
-        request.finally(() => {
-          if (practiceState.dayRequests[date] === request) delete practiceState.dayRequests[date];
-        }).catch(() => {});
+      const cached = state.dayCache[date] || null;
+      const cachedAt = Number(state.dayCacheFetchedAt[date] || 0);
+      state.date = date;
+      state.allowPastDate = allowPast && date < getTaipeiToday();
+      renderPracticeDateStrip();
+      if (cached && Date.now() - cachedAt < PRACTICE_DAY_CACHE_MS &&
+          !state.dayRequests[date] && !options.forceRefresh) {
+        endReadRefresh(calendar);
+        state.loading = false;
+        renderPracticeView(cached);
+        return true;
       }
+      state.loading = true;
+      state.data = null;
+      byId("practice-new").disabled = true;
+      if (cached) renderPracticeView(cached);
+      else byId("practice-course-warning").hidden = true;
+      const owner = beginReadRefresh(calendar, !!cached, '<div class="state">載入教室行程中...</div>');
+      let request = state.dayRequests[date];
       try {
+        if (!request || options.forceRefresh) {
+          request = options.refreshOb ? callPostApi("refreshPracticeDay", { date }) : callPostApi("getPracticeDay", { date });
+          state.dayRequests[date] = request;
+        }
         const data = await request;
-        practiceState.dayCache[date] = data;
-        practiceState.dayCacheFetchedAt[date] = Date.now();
-        if (practiceState.date === date) renderPracticeView(data);
+        if (!current() || state.dayRequests[date] !== request) return false;
+        if (String(data?.date || "").replace(/-/g, "/") !== date || !Array.isArray(data.rooms)) {
+          throw new Error("課表日期不符，請重新載入。");
+        }
+        state.dayCache[date] = data;
+        state.dayCacheFetchedAt[date] = Date.now();
+        state.loading = false;
+        renderPracticeView(data);
+        return true;
       } catch (error) {
-        if (practiceState.date !== date) return;
-        if (!cached) calendar.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
-        else setNotice(`自主練習更新失敗：${error.message}`, "error");
+        if (!current()) return false;
+        state.data = null;
+        delete state.dayCache[date];
+        delete state.dayCacheFetchedAt[date];
+        calendar.innerHTML = `<div class="state error">${escapeHtml(error.message)} 請重新選擇日期。</div>`;
+        if (options.refreshOb) throw error;
+        return false;
       } finally {
-        if (practiceState.date === date) endReadRefresh(calendar);
+        if (state.dayRequests[date] === request && (current() || state.date !== date)) delete state.dayRequests[date];
+        if (current()) {
+          state.loading = false;
+          endReadRefresh(calendar, owner);
+          if (state.editor) syncPracticeEditorAvailability();
+        }
       }
     }
 
@@ -6377,6 +6524,7 @@
 
     function renderPracticeView(data) {
       practiceState.data = data || { rooms: [] };
+      byId("practice-new").disabled = !!practiceState.loading;
       practiceState.date = String(data?.date || practiceState.date || getTaipeiToday()).replace(/-/g, "/");
       if (!(data?.rooms || []).some((room) => room.room === practiceState.room)) practiceState.room = "A";
       renderPracticeDateStrip();
@@ -6414,6 +6562,13 @@
         const reason = practiceState.waitlistErrors?.[selection.key];
         return reason ? `${selection.label}：${reason}` : "";
       }).filter(Boolean);
+      byId("practice-waitlist-items").innerHTML = selections.map((item) => {
+        const details = `${item.date} · ${item.room} 教室 · ${item.startTime}–${item.endTime} · ${item.recurrence === "weekly" ? "每週循環" : "單次"}`;
+        return `<div class="practice-waitlist-item"><span>${escapeHtml(details)}</span>
+          <button type="button" class="compact-button" data-remove-waitlist="${escapeHtml(item.key)}"
+            aria-label="移除 ${escapeHtml(details)}" ${practiceState.waitlistSubmitting ? "disabled" : ""}>移除</button></div>`;
+      }).join("");
+      byId("practice-waitlist-clear").disabled = practiceState.waitlistSubmitting;
       byId("practice-waitlist-errors").textContent = errors.join("\n");
       byId("practice-waitlist-submit").disabled = practiceState.waitlistSubmitting || selections.length === 0;
     }
@@ -6428,6 +6583,8 @@
         practiceState.waitlistSelections[key] = {
           key,
           calendarId: block.calendarId || "",
+          sourceStartTime: block.startTime,
+          sourceEndTime: block.endTime,
           date: String(block.date || practiceState.date).replace(/-/g, "/"),
           room: block.room || practiceState.room,
           startTime: block.startTime,
@@ -6447,6 +6604,8 @@
       practiceState.waitlistSelections[key] = {
         key,
         calendarId: block.calendarId || "",
+        sourceStartTime: block.startTime,
+        sourceEndTime: block.endTime,
         date: String(block.date || practiceState.date).replace(/-/g, "/"),
         room: block.room || practiceState.room,
         startTime,
@@ -6461,7 +6620,27 @@
       refreshIcons();
     }
 
+    function stagePracticeWaitlist() {
+      const editor = practiceState.editor;
+      if (editor?.mode !== "waitlist" || editor.submitting || practiceState.waitlistSubmitting) return;
+      syncPracticeEditorAvailability();
+      if (byId("practice-editor-warning").dataset.blocking === "true") return;
+      savePracticeWaitlistSelection(editor.block, byId("practice-editor-start").value,
+        byId("practice-editor-end").value, byId("practice-editor-weekly").checked ? "weekly" : "once");
+      closePracticeEditor();
+      setNotice("已加入清單，按「確認候補」後才會送出。");
+    }
+
+    function removePracticeWaitlistSelection(key) {
+      if (!key || practiceState.waitlistSubmitting) return;
+      delete practiceState.waitlistSelections[key];
+      delete practiceState.waitlistErrors[key];
+      renderPracticeCalendar();
+      renderPracticeWaitlistCart();
+    }
+
     function clearSelectedPracticeWaitlists() {
+      if (practiceState.waitlistSubmitting) return;
       practiceState.waitlistSelections = {};
       practiceState.waitlistErrors = {};
       renderPracticeCalendar();
@@ -6469,6 +6648,7 @@
     }
 
     async function submitSelectedPracticeWaitlists() {
+      const state = practiceState;
       const selections = getSelectedPracticeWaitlists();
       if (!selections.length || practiceState.waitlistSubmitting) return;
       const button = byId("practice-waitlist-submit");
@@ -6483,6 +6663,8 @@
           const result = await callPostApi("createPracticeWaitlist", {
             practice: {
               calendarId: selection.calendarId,
+              sourceStartTime: selection.sourceStartTime,
+              sourceEndTime: selection.sourceEndTime,
               date: selection.date,
               room: selection.room,
               startTime: selection.startTime,
@@ -6491,6 +6673,7 @@
               scope: selection.recurrence === "weekly" ? "future" : "once"
             }
           });
+          if (practiceState !== state) return;
           if (result?.alreadyRegistered) existingCount += 1;
           else successCount += 1;
           delete practiceState.waitlistSelections[selection.key];
@@ -6501,6 +6684,7 @@
             practiceState.dayCacheFetchedAt = {};
           }
         } catch (error) {
+          if (practiceState !== state) return;
           practiceState.waitlistErrors[selection.key] = error.message || "候補登記失敗";
         }
       }
@@ -6569,7 +6753,8 @@
 
     function getPracticeEditorSlotState(startMinutes, duration, excludeBookingId = "", roomName = practiceState.room) {
       const conflicts = getPracticeSlotConflicts(startMinutes, duration, excludeBookingId, roomName);
-      const hardConflict = conflicts.find((block) => block.type === "rental" || block.type === "practice" || block.type === "series-reservation");
+      const hardConflict = conflicts.find((block) =>
+        ["rental", "practice", "series-reservation", "student-practice"].includes(block.type));
       if (hardConflict) return { kind: "blocked", conflict: hardConflict, course: null, courses: [] };
       const courses = conflicts.filter((block, index, all) => block.type === "course" &&
         all.findIndex((candidate) => candidate.type === "course" && candidate.calendarId === block.calendarId) === index);
@@ -6613,6 +6798,7 @@
     }
 
     function renderPracticeCalendar() {
+      if (!practiceState.data) return;
       const room = getPracticeSelectedRoom();
       const rows = groupPracticeBlocksIntoLanes(room.blocks || []).map((group) => {
         const lanes = group.lanes.map((lane) => `<div class="practice-card-lane">${lane.blocks.map(practiceBlockHtml).join("")}</div>`).join("");
@@ -6861,13 +7047,45 @@
       return alternatives.sort((left, right) => left - right).map(practiceMinutesToTime);
     }
 
+    async function changePracticeEditorDate() {
+      const editor = practiceState.editor;
+      if (editor?.mode !== "create" || editor.submitting) return;
+      const date = byId("practice-editor-date").value.replace(/-/g, "/");
+      syncPracticeEditorAvailability();
+      if (!date || date < getTaipeiToday()) return;
+      await loadPracticeDay(date);
+      if (practiceState.editor === editor) syncPracticeEditorAvailability();
+    }
+
     function syncPracticeEditorAvailability() {
       if (!practiceState.editor) return;
       const start = practiceTimeToMinutes(byId("practice-editor-start").value);
       const end = practiceTimeToMinutes(byId("practice-editor-end").value);
       const duration = end - start;
       const editor = practiceState.editor;
-      const roomName = byId("practice-editor-room").value || practiceState.room;
+      const roomName = byId("practice-editor-room").value;
+      const date = byId("practice-editor-date").value.replace(/-/g, "/");
+      const editable = ["create", "join", "waitlist"].includes(editor.mode);
+      if (editable) {
+        const summary = `${date} ｜ ${roomName} 教室 ｜ ${byId("practice-editor-start").value}–${byId("practice-editor-end").value}`;
+        byId("practice-editor-summary").textContent = summary +
+          (byId("practice-editor-weekly").checked ? " ｜ 每週循環" : " ｜ 單次");
+        const selectedRoom = practiceState.data?.rooms?.find(room => room.room === roomName);
+        const day = String(practiceState.data?.date || practiceState.date).replace(/-/g, "/");
+        const wrongSlot = editor.block && (date !== editor.date || roomName !== editor.room);
+        if (!date || date < getTaipeiToday() || practiceState.loading || day !== date ||
+            practiceState.date !== date || !Array.isArray(selectedRoom?.blocks) || wrongSlot) {
+          const warning = byId("practice-editor-warning");
+          warning.textContent = !date || date < getTaipeiToday() ? "請選擇今天或之後的日期。" :
+            practiceState.loading ? "正在核對所選日期的課表…" : "尚未取得這個日期和教室的課表，請重新選擇日期。";
+          warning.dataset.level = practiceState.loading ? "" : "error";
+          warning.dataset.blocking = "true";
+          byId("practice-submit").disabled = true;
+          byId("practice-waitlist-add").disabled = true;
+          document.querySelectorAll("[data-practice-duration]").forEach(button => { button.disabled = true; });
+          return;
+        }
+      }
       const excludeBookingId = editor.mode === "join"
         ? (practiceState.editor.block?.bookingId || "")
         : "";
@@ -6920,7 +7138,8 @@
       warningElement.textContent = warning;
       warningElement.dataset.level = warning ? level : "";
       warningElement.dataset.blocking = blocking ? "true" : "false";
-      byId("practice-submit").disabled = blocking || editor.mode === "rental" || editor.mode === "rental-own" || editor.mode === "mine";
+      byId("practice-submit").disabled = blocking || !editable || !!editor.submitting || practiceState.waitlistSubmitting;
+      byId("practice-waitlist-add").disabled = byId("practice-submit").disabled;
     }
 
     function openPracticeEditor(context = {}) {
@@ -6931,7 +7150,8 @@
         : null;
       const startTime = context.startTime || waitlistSelection?.startTime || block?.startTime || "14:00";
       const endTime = waitlistSelection?.endTime || block?.endTime || practiceMinutesToTime(practiceTimeToMinutes(startTime) + 60);
-      practiceState.editor = { mode, block };
+      practiceState.editor = { mode, block, date: String(block?.date || practiceState.date).replace(/-/g, "/"),
+        room: block?.room || practiceState.room };
       const lateRental = mode === "rental-own" && isRentalWithinCancelCutoff(block?.date || practiceState.date, block?.startTime);
       byId("practice-dialog-title").textContent = mode === "waitlist" ? "登記候補自主練習" : mode === "join" ? "加入一起練習" : mode === "mine" ? "自主練習詳情" : mode === "rental-own" ? "我的教室租借" : mode === "rental" ? "這個時段已場租" : "登記自主練習";
       byId("practice-dialog-copy").textContent = mode === "waitlist" ? "已帶入課程時間，可用 5 分鐘為單位調整；課程取消後會自動補入。" : mode === "rental-own" ? lateRental ? "距開始不足 6 小時，不能從系統取消或異動；請聯絡管理員。" : "租借不能直接編輯；要改時間請先取消，再重新登記。" : mode === "rental" ? "場地租借優先於自主練習，請改選其他空檔。" : mode === "mine" ? "要改時間請先取消，再重新登記。" : mode === "join" ? "每位老師可保留自己的開始與結束時間；仍需與這筆練習重疊。" : "保留課前課後 15 分鐘，時間可以 5 分鐘為單位調整。";
@@ -6942,12 +7162,11 @@
       byId("practice-editor-room").value = practiceState.room;
       byId("practice-editor-start").value = startTime;
       byId("practice-editor-end").value = endTime;
-      byId("practice-editor-date").disabled = false;
-      byId("practice-editor-room").disabled = false;
-      if (mode === "waitlist") {
-        byId("practice-editor-date").disabled = true;
-        byId("practice-editor-room").disabled = true;
-      }
+      byId("practice-editor-date").disabled = mode !== "create";
+      byId("practice-editor-room").disabled = mode !== "create";
+      byId("practice-dialog-cancel").disabled = false;
+      byId("practice-waitlist-add").hidden = mode !== "waitlist";
+      byId("practice-waitlist-add").textContent = waitlistSelection ? "更新候補清單" : "加入候補清單";
       const editable = ["create", "join", "waitlist"].includes(mode);
       byId("practice-editor-fields").hidden = !editable;
       const seriesChoice = mode === "join" && !!block?.seriesId;
@@ -6957,7 +7176,8 @@
       byId("practice-editor-weekly").checked = waitlistSelection?.recurrence === "weekly";
       if (mode === "waitlist") byId("practice-dialog-copy").textContent += " 只需選第一個時段，勾選每週循環後即自動接續，不需逐週選取，直到你停止循環。有課候補、空堂成立；遇場租或其他自主練習會跳過。未公布課表的日期會等公布後再接續。";
       byId("practice-submit").hidden = mode === "rental" || mode === "rental-own" || mode === "mine";
-      byId("practice-submit").textContent = mode === "join" ? "確認加入" : "確認登記";
+      byId("practice-submit").textContent = mode === "join" ? "確認加入" : mode === "waitlist" ? "直接送出這堂" : "確認登記";
+      byId("practice-submit").dataset.defaultHtml = byId("practice-submit").textContent;
       byId("practice-leave").hidden = mode !== "mine";
       byId("practice-leave").textContent = block?.isCreator ? "只取消這次" : "只退出這次";
       byId("practice-leave-future").hidden = mode !== "mine" || !block?.seriesId;
@@ -6984,13 +7204,15 @@
     async function submitPracticeEditor(event) {
       event.preventDefault();
       const editor = practiceState.editor;
-      if (!editor || editor.submitting) return;
+      if (!editor || editor.submitting || practiceState.waitlistSubmitting || !["create","join","waitlist"].includes(editor.mode)) return;
       syncPracticeEditorAvailability();
       if (byId("practice-editor-warning").dataset.blocking === "true") return;
       const fixedWaitlist = editor.mode === "waitlist" && editor.block;
       const practice = {
         bookingId: editor.block?.bookingId || "",
         calendarId: editor.block?.calendarId || "",
+        sourceStartTime: editor.block?.startTime,
+        sourceEndTime: editor.block?.endTime,
         date: fixedWaitlist ? (editor.block.date || practiceState.date) : byId("practice-editor-date").value.replace(/-/g, "/"),
         room: fixedWaitlist ? (editor.block.room || practiceState.room) : byId("practice-editor-room").value,
         startTime: byId("practice-editor-start").value,
@@ -7000,12 +7222,15 @@
       };
       const button = byId("practice-submit");
       editor.submitting = true;
+      byId("practice-dialog-cancel").disabled = true;
+      byId("practice-waitlist-add").disabled = true;
       setButtonBusy(button, true, "處理中...");
       try {
         let result;
         if (editor.mode === "waitlist") result = await callPostApi("createPracticeWaitlist", { practice });
         else if (editor.mode === "join") result = await callPostApi("joinPracticeBooking", { practice });
         else result = await callPostApi("createPracticeBooking", { practice });
+        if (practiceState.editor !== editor) return;
         if (editor.mode === "waitlist") {
           const key = getPracticeWaitlistSelectionKey(editor.block);
           delete practiceState.waitlistSelections[key];
@@ -7027,10 +7252,14 @@
           : editor.mode === "waitlist" ? "已登記這次候補；課程取消後會自動補入。" : "自主練習已登記。");
         await loadPracticeDay(practiceState.date);
       } catch (error) {
-        setNotice(error.message, "error");
+        if (practiceState.editor === editor) setNotice(error.message, "error");
       } finally {
         editor.submitting = false;
-        setButtonBusy(button, false, "");
+        if (!practiceState.editor || practiceState.editor === editor) {
+          byId("practice-dialog-cancel").disabled = false;
+          setButtonBusy(button, false, "");
+          syncPracticeEditorAvailability();
+        }
       }
     }
 
@@ -7100,7 +7329,7 @@
       const practiceItems = Array.isArray(practiceData?.items) ? practiceData.items : [];
       const rentalItems = Array.isArray(data?.rentals?.items) ? data.rentals.items : [];
       const practiceMarkup = practiceItems.map((item) => `
-        <div class="practice-history-item">
+        <div class="practice-history-item" data-inbox-record="${escapeHtml(item.bookingId || "")}">
           <strong>${escapeHtml(item.date)} ｜ ${escapeHtml(item.room)} 教室 ｜ ${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</strong>
           <span class="practice-history-status">${escapeHtml(item.status || "")}</span>
           <small>${escapeHtml(item.role || "")}${item.seriesId ? "｜每週循環" : "｜單次"}${item.creatorName && item.role !== "建立者" ? `｜由 ${escapeHtml(item.creatorName)} 建立` : ""}</small>
@@ -7110,7 +7339,7 @@
       const isLateEstablishedRental = (item) => item.status === "已成立" &&
         isRentalWithinCancelCutoff(item.date, item.startTime);
       const rentalMarkup = rentalItems.map((item) => `
-        <div class="practice-history-item">
+        <div class="practice-history-item" data-inbox-record="${escapeHtml(item.requestId || "")}">
           <strong>${escapeHtml(item.date)} ｜ ${escapeHtml(item.room)} 教室 ｜ ${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</strong>
           <span class="practice-history-status">${escapeHtml(item.status || "")}</span>
           <small>教室租借｜${escapeHtml(item.className || "")}${item.seriesId ? "｜每週循環" : "｜單次"}</small>
@@ -7129,7 +7358,10 @@
       refreshIcons();
     }
 
-    async function fetchMyPracticeBookings() {
+    async function fetchMyPracticeBookings(route = null) {
+      const owner = authState.sessionToken, acting = authState.actingTeacherName, request = ++practiceHistoryReadId;
+      const current = () => owner === authState.sessionToken && acting === authState.actingTeacherName &&
+        request === practiceHistoryReadId && monthInput.value === month;
       const monthInput = byId("practice-history-month");
       const month = monthInput.value || getPracticeHistoryMonth();
       monthInput.value = month;
@@ -7140,16 +7372,19 @@
           callPostApi("getMyPracticeBookings", { month }),
           callPostApi("getMyRentalRequests", { month })
         ]);
+        if (!current()) return;
         renderMyPracticeBookings({ practice, rentals });
+        if (!byId("practice-history-panel").hidden) locateInboxRecord(list, route);
       } catch (error) {
+        if (!current()) return;
         list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
       }
     }
 
-    function openMyPracticeBookings(month = "") {
+    function openMyPracticeBookings(month = "", route = null) {
       byId("practice-history-panel").hidden = false;
       byId("practice-history-month").value = month || getPracticeHistoryMonth();
-      fetchMyPracticeBookings();
+      fetchMyPracticeBookings(route);
       refreshIcons();
     }
 
@@ -7541,10 +7776,15 @@
       if (!Array.isArray(reviews) || authState.actingTeacherName || !authState.managementCapabilities.includes("course_admin")) return "";
       return reviews.map(batch => {
         const chosen = new Map(batch.selections.map(row => [row.id, row.level]));
+        const status = !batch.submittedAt ? (batch.expired ? "已截止・未回覆" : "未回覆")
+          : (chosen.size || batch.removedCount ? "已選課" : "不接課") + (batch.expired ? "・已截止" : "");
+        const remind = batch.canRemind && !batch.expired && !batch.submittedAt
+          ? `<button type="button" class="compact-button" data-admin-action="remind-preselection" data-batch-id="${escapeHtml(batch.batchId)}">提醒 ${escapeHtml(batch.teacher)}</button>` : "";
         return `<section class="preselect-box preselect-review">
           <div class="preselect-head">
             <h3>${escapeHtml(batch.teacher)}｜${Number(batch.month.slice(-2))} 月代課預選</h3>
-            <p>${escapeHtml(preselectionSummary(batch))}　${escapeHtml(batch.submittedAt || ("截止 " + batch.deadline))}</p>
+            <p><span class="status-pill">${status}</span> ${batch.submittedAt && chosen.size ? escapeHtml(preselectionSummary(batch)) : ""}　${escapeHtml(batch.submittedAt || ("截止 " + batch.deadline))}</p>
+            ${remind}
             <p>這份回覆只記錄代課意願，確定開課前請再核對場地和 OB。</p>
           </div>
           ${batch.items.filter(item => chosen.has(item.id)).map(item => `<div class="preselect-row">
@@ -7556,6 +7796,30 @@
           </div>`).join("")}
         </section>`;
       }).join("");
+    }
+
+    async function remindPreselection(button) {
+      const batch = adminDashboard?.preselectionReviews?.find(b => b.batchId === button.dataset.batchId);
+      if (!batch?.canRemind || batch.expired || batch.submittedAt || button.disabled ||
+          authState.actingTeacherName || !authState.managementCapabilities.includes("course_admin")) return;
+      if (!window.confirm(`只提醒 ${batch.teacher} 回覆 ${Number(batch.month.slice(-2))} 月代課預選？\n截止時間 ${batch.deadline}\n會傳送站內訊息與手機推播，不會開課或發出一般代課邀請。`)) return;
+      const token = authState.sessionToken;
+      button.disabled = true;
+      try {
+        const result = await callPostApi("remindSubstitutePreselection", {
+          batchId:batch.batchId, version:batch.version, teacher:batch.teacher
+        });
+        if (token !== authState.sessionToken || authState.actingTeacherName) return;
+        batch.canRemind = false;
+        button.textContent = "今天已提醒";
+        setNotice(result.duplicate ? "今天已提醒過這位老師，未重送。" : notificationChannelSummary(result),
+          result.duplicate || result.accepted ? "success" : "error");
+      } catch (error) {
+        if (token === authState.sessionToken) {
+          button.textContent = "請更新後核對";
+          setNotice(error.message || "請先確認發送紀錄，避免重送。", "error");
+        }
+      }
     }
 
     function preselectionConflict(items, mark) {
@@ -7688,7 +7952,7 @@
       }
     }
 
-    async function fetchAvailableSubstitutes() {
+    async function fetchAvailableSubstitutes(preselectionId) {
       window.ClassroomCourseTools?.resetTeacher();
       if (preselectionState?.saving) return;
       resetClaimPreselection();
@@ -7704,7 +7968,11 @@
         const data = await callApi("getClaimPageData");
         if (!current()) return;
         claimPageState = data?.state || "notInvited";
-        if (data?.preselection) renderClaimPreselection(data.preselection);
+        const linked = preselectionId !== undefined;
+        // 通知僅定位本人目前可見的預選，舊提醒不可自動切到另一批。
+        if (data?.preselection && (!linked || preselectionId === data.preselection.batchId)) {
+          renderClaimPreselection(data.preselection);
+        }
         pendingLeaves = data?.items || [];
         claimOptions = data?.options || { capabilities: [], classes: [] };
         resetClaimSimilarityConfirmation();
@@ -7713,6 +7981,14 @@
           .localeCompare(`${b["日期"]} ${b["時段"]} ${b["原老師"]}`));
         renderAvailableSubstitutes();
         if (pendingLeaves.length) byId("claim-submit").disabled = true;
+        if (linked && activeViewId === "view-claim") {
+          if (preselectionState && preselectionState.batch.batchId === preselectionId) {
+            const panel = byId("claim-preselection");
+            focusInboxTarget(panel.querySelector(".preselect-head") || panel);
+          } else {
+            setNotice("這則提醒的預選目前無法開啟，請從「領取代課」查看最新預選。", "error");
+          }
+        }
         if (current() && activeViewId === "view-claim" && !acting && data?.state === "active" && Array.isArray(data.items)) {
           void callPostApi("recordInvitationFirstView").catch((error) => {
             console.warn("首次查看時間記錄失敗，不影響代課清單使用。", error);
@@ -8054,10 +8330,12 @@
       if (content) content.hidden = !expanded;
     }
 
-    function renderAvailableSubstitutes() {
+    function renderAvailableSubstitutes(switchingMode = false) {
+      if (!switchingMode) claimModeDrafts.clear();
       const list = byId("pending-leaves-list");
       const button = byId("claim-submit");
       const claimMode = getCurrentClaimMode();
+      list.dataset.claimMode = claimMode;
       const available = getAvailableClaimItems();
       if (!available.length) {
         expandedClaimDates.clear();
@@ -8630,8 +8908,22 @@
 
     function handleClaimModeChange() {
       resetClaimSimilarityConfirmation();
+      const list = byId("pending-leaves-list");
+      const previous = list.dataset.claimMode;
+      const next = getCurrentClaimMode();
+      if (previous === next) return;
+      // 把未送出的欄位留在記憶體，避免另一種模式的隱藏勾選被一起送出。
+      if (previous && list.querySelector(".claim-card")) {
+        claimModeDrafts.set(previous, { nodes: Array.from(list.childNodes), dates: [...expandedClaimDates] });
+      }
       expandedClaimDates.clear();
-      renderAvailableSubstitutes();
+      const saved = claimModeDrafts.get(next);
+      if (!saved) return renderAvailableSubstitutes(true);
+      claimModeDrafts.delete(next);
+      saved.dates.forEach(date => expandedClaimDates.add(date));
+      list.dataset.claimMode = next;
+      list.replaceChildren(...saved.nodes);
+      updateClaimMode();
     }
 
     function isInvitationStateClaimError(error) {
@@ -8662,6 +8954,7 @@
         if (!result || !occupiedSlotKeys.length || result.count !== occupiedSlotKeys.length) {
           throw new Error("特別課領取結果不完整，請重新整理後確認。");
         }
+        resetClaimDrafts();
         const claimedIds = new Set(returnedIds);
         pendingLeaves = pendingLeaves.filter((item) => !claimedIds.has(item["代課編號"]));
         renderAvailableSubstitutes();
@@ -8733,6 +9026,7 @@
         if (!result || result.count !== items.length) {
           throw new Error("領取結果與勾選堂數不一致，請重新整理確認。");
         }
+        resetClaimDrafts();
         const claimedIds = new Set([
           ...items.map((item) => item.substituteId),
           ...((result && result.occupiedSubstituteIds) || [])
@@ -8774,6 +9068,7 @@
     function renderMySubGroup(group) {
       const rows = group.items || [];
       const item = rows[0] || {};
+      const recordIds = [group.specialGroupId, ...rows.map(row => row["代課編號"])].filter(Boolean).join(",");
       const changeLockHint = item["異動鎖定提示"]
         ? `<div class="hint">${escapeHtml(item["異動鎖定提示"])}</div>`
         : "";
@@ -8781,7 +9076,7 @@
         const timeChange = Number(item["延後分鐘數"]) !== 0
           ? `<div class="item-meta">調整開始時間：${escapeHtml(item["時段"])} → ${escapeHtml(item["實際開始時間"])}</div>`
           : "";
-        return `<article class="list-item single-column"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["時段"])}</div><div class="item-course">${escapeHtml(item["課程"])}</div><div class="item-meta">原老師：${escapeHtml(item["原老師"])}</div>${timeChange}<div class="item-meta">處理方式：${escapeHtml(item["處理類型"] || "尚未填寫")}</div><div class="item-meta">實際課程：${escapeHtml(item["實際課程名稱"] || item["課程"])}</div>${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}<div class="item-meta">異動狀態：${escapeHtml(item["異動狀態"] || "無")}</div>${renderAuditHistory(item["異動紀錄"])}${changeLockHint}<div class="record-actions">${item["可申請退出"] ? `<button class="danger-button" type="button" data-sub-action="withdraw" data-substitute-id="${escapeHtml(item["代課編號"])}"><i data-lucide="log-out"></i>申請退出代課</button>` : ""}</div></div></article>`;
+        return `<article class="list-item single-column" data-inbox-record="${escapeHtml(recordIds)}"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["時段"])}</div><div class="item-course">${escapeHtml(item["課程"])}</div><div class="item-meta">原老師：${escapeHtml(item["原老師"])}</div>${timeChange}<div class="item-meta">處理方式：${escapeHtml(item["處理類型"] || "尚未填寫")}</div><div class="item-meta">實際課程：${escapeHtml(item["實際課程名稱"] || item["課程"])}</div>${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}<div class="item-meta">異動狀態：${escapeHtml(item["異動狀態"] || "無")}</div>${renderAuditHistory(item["異動紀錄"])}${changeLockHint}<div class="record-actions">${item["可申請退出"] ? `<button class="danger-button" type="button" data-sub-action="withdraw" data-substitute-id="${escapeHtml(item["代課編號"])}"><i data-lucide="log-out"></i>申請退出代課</button>` : ""}</div></div></article>`;
       }
 
       const isOwnCourseRequest = item["紀錄類型"] === "特別課安排";
@@ -8807,10 +9102,12 @@
           ? '<div class="hint">此筆取消後，請讓 A 教室 10/11 16:00–17:00 保持空堂，並保留 17:00–18:30 的另一堂特別課；完成 OB 核對前不會釋放時段。</div>'
           : '<div class="hint">取消需由管理員審核；OB 原課程回復核對前不會釋放時段。</div>'
         : '<div class="hint">若要退出，請依原始時段分別提出申請。</div>');
-      return `<article class="list-item single-column special-record-group"><div><div class="special-record-heading"><i data-lucide="sparkles"></i> 特別課群組｜${escapeHtml(item["特別課模式"] || "特別課")}</div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["特別課實際開始時間"] || item["時段"])}–${escapeHtml(item["特別課結束時間"] || "待確認")}</div><div class="item-course">${escapeHtml(item["實際課程名稱"] || item["課程"])}</div><div class="item-meta">課程長度：${escapeHtml(item["特別課分鐘數"] || "待確認")} 分鐘｜原始時段 ${sourceCount} 堂</div>${continuationRow}${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}${isOwnCourseRequest ? `<div class="item-meta">狀態：${escapeHtml(item["異動狀態"] || "待處理")}</div>` : ""}<details class="special-source-list"><summary>查看來源課程與編號（${sourceCount}）</summary>${sourceRows}</details>${exitHint}<div class="record-actions">${specialCancellationAction}${actions}</div></div></article>`;
+      return `<article class="list-item single-column special-record-group" data-inbox-record="${escapeHtml(recordIds)}"><div><div class="special-record-heading"><i data-lucide="sparkles"></i> 特別課群組｜${escapeHtml(item["特別課模式"] || "特別課")}</div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["特別課實際開始時間"] || item["時段"])}–${escapeHtml(item["特別課結束時間"] || "待確認")}</div><div class="item-course">${escapeHtml(item["實際課程名稱"] || item["課程"])}</div><div class="item-meta">課程長度：${escapeHtml(item["特別課分鐘數"] || "待確認")} 分鐘｜原始時段 ${sourceCount} 堂</div>${continuationRow}${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}${isOwnCourseRequest ? `<div class="item-meta">狀態：${escapeHtml(item["異動狀態"] || "待處理")}</div>` : ""}<details class="special-source-list"><summary>查看來源課程與編號（${sourceCount}）</summary>${sourceRows}</details>${exitHint}<div class="record-actions">${specialCancellationAction}${actions}</div></div></article>`;
     }
 
-    async function fetchMySubs(recordMonth = "") {
+    async function fetchMySubs(recordMonth = "", route = null) {
+      const owner = authState.sessionToken, acting = authState.actingTeacherName, request = ++mySubsReadId;
+      const current = () => owner === authState.sessionToken && acting === authState.actingTeacherName && request === mySubsReadId;
       const list = byId("my-subs-list");
       const normalizedMonth = String(recordMonth || "").trim();
       mySubsRecordMonth = normalizedMonth;
@@ -8819,6 +9116,7 @@
       beginReadRefresh(list, hadSnapshot, '<div class="state">查詢中...</div>');
       try {
         const items = await callApi("getMySubs", normalizedMonth ? { recordMonth: normalizedMonth } : {});
+        if (!current()) return;
         byId("my-subs-period-label").textContent = normalizedMonth
           ? `顯示 ${normalizedMonth.replace("-", " 年 ")} 月`
           : "顯示本月＋下個月";
@@ -8826,13 +9124,16 @@
           list.innerHTML = '<div class="state">目前沒有代課紀錄</div>';
           mySubsSnapshotHtml = list.innerHTML;
           mySubsSnapshotMonth = normalizedMonth;
+          locateInboxRecord(list, route);
           return;
         }
         list.innerHTML = groupSpecialCourseItems(items).map(renderMySubGroup).join("");
         mySubsSnapshotHtml = list.innerHTML;
         mySubsSnapshotMonth = normalizedMonth;
         refreshIcons();
+        locateInboxRecord(list, route);
       } catch (error) {
+        if (!current()) return;
         if (!hadSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
         else setNotice(`代課紀錄更新失敗：${error.message}`, "error");
       } finally {
@@ -9448,6 +9749,7 @@
 
     function stylePayrollPaymentSheetXml(xml, rows) {
       const groupStyles = {
+        "核對草稿｜請勿付款": { header: [22, 22, 22], body: [0, 0, 0] },
         "中國信託銀行": { header: [1, 2, 3], body: [4, 5, 6] },
         "台新銀行": { header: [10, 11, 12], body: [13, 14, 15] },
         "Linepay": { header: [16, 17, 18], body: [19, 20, 21] },
@@ -9494,8 +9796,8 @@
       sheets.forEach((sheet, index) => {
         const worksheet = window.XLSX.utils.aoa_to_sheet(sheet.rows);
         worksheet["!cols"] = index === 0
-          ? [{ wch: 18 }, { wch: 14 }, { wch: 16 }]
-          : [{ wch: 18 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 22 }];
+          ? [{ wch: 23 }, { wch: 14 }, { wch: 16 }, { wch: 18 }]
+          : [{ wch: 25 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 22 }];
         if (index === 1 && sheet.rows[0]?.length) {
           worksheet["!autofilter"] = { ref: window.XLSX.utils.encode_range({
             s: { r: 0, c: 0 }, e: { r: Math.max(sheet.rows.length - 1, 0), c: sheet.rows[0].length - 1 }
@@ -9548,12 +9850,32 @@
       return `${parts.year}-${parts.month}-${parts.day}`;
     }
 
+    function payrollPaymentReady(payroll) {
+      const policy = payroll?.payrollExport, check = payroll?.paymentCheck, audit = payroll?.payrollAudit;
+      const empty = value => Array.isArray(value) && value.length === 0;
+      if (!payroll?.version || policy?.mode !== "payment" || !empty(policy.reasons) ||
+          policy.month !== payroll.month || policy.version !== payroll.version ||
+          !empty(check?.errors) || !empty(check.pendingBank) || !empty(check.undatedFixedPay) ||
+          check.unfinalizedCount !== 0 || !(check.expectedCount > 0) || check.expectedCount !== check.listedCount ||
+          !Array.isArray(payroll.sherryFormatRows) || !payroll.sherryFormatRows.length ||
+          !Array.isArray(payroll.summaries) || !Array.isArray(payroll.disputes) ||
+          payroll.disputes.some(d => d.status === "待處理") || payroll.metrics?.errors || payroll.metrics?.openDisputes ||
+          audit?.version !== payroll.version || audit.month !== payroll.month || !Array.isArray(audit.rows) ||
+          audit.rows.some(r => r.level === "check")) return false;
+      return payroll.summaries.every(item => item.month === payroll.month && item.version === payroll.version &&
+          Number.isFinite(item.totalSalary) && item.totalSalary >= 0 &&
+          (item.status === "管理員已確認" || (item.totalSalary === 0 && item.status === "無需確認"))) &&
+        payroll.summaries.filter(item => item.totalSalary > 0).length === check.expectedCount &&
+        audit.rows.filter(r => r.expected > 0 && r.finalized && r.expected === r.listed).length === check.expectedCount;
+    }
+
     async function exportAdminExcel(scope = "all", triggerButton = null) {
       const exportScope = scope === "payroll" ? "payroll" : "all";
       const button = triggerButton || byId(exportScope === "payroll" ? "payroll-export" : "admin-export-all");
       setButtonBusy(button, true, "整理中...");
       try {
         if (!window.XLSX || !window.XLSX.utils) throw new Error("Excel 元件載入失敗，請重新整理後再試。");
+        const ownerToken = authState.sessionToken;
         const availableCapabilities = authState.managementCapabilities.slice();
         const capabilities = exportScope === "payroll"
           ? availableCapabilities.filter((capability) => capability === "payroll_admin")
@@ -9574,7 +9896,18 @@
         if (capabilities.includes("vvip_admin")) {
           requests.push(callApi("getVvipAdminDashboard", { email: "" }).then((data) => { payload.vvip = data; }));
         }
+        function checkDownload() {
+          if (!ownerToken || authState.sessionToken !== ownerToken || authState.actingTeacherName ||
+              !capabilities.every(cap => authState.managementCapabilities.includes(cap))) {
+            throw new Error("登入狀態或權限已變動，請重新查詢。");
+          }
+          const selected = byId("payroll-admin-month")?.value;
+          if (payrollMonth && (payload.payroll?.month !== payrollMonth || (selected && selected !== payrollMonth))) {
+            throw new Error("薪資月份已變動，請重新查詢。");
+          }
+        }
         await Promise.all(requests);
+        checkDownload();
 
         if (exportScope === "payroll") {
           const payroll = payload.payroll;
@@ -9584,16 +9917,34 @@
           if (payroll?.paymentCheck?.errors?.length) {
             throw new Error("請先核對薪資名單。" + payroll.paymentCheck.errors.join("。"));
           }
+          if (!payroll.version || !payroll.summaries?.length || !payroll.sherryFormatRows?.length) {
+            throw new Error("本月尚無完整薪資資料可匯出。");
+          }
         }
         const sheets = exportScope === "payroll"
           ? buildPayrollExecutiveExportSheets(payload.payroll || {})
           : buildAdminExportSheets(payload);
         if (!sheets.length) throw new Error("目前沒有可匯出的管理資料。");
+        // The button declares the most privileged version requested. A refresh may
+        // downgrade it to a draft, never silently upgrade a draft to a payment file.
+        const formal = exportScope === "payroll" && button?.dataset?.exportMode === "payment" &&
+          button.dataset.exportVersion === payload.payroll?.version && payrollPaymentReady(payload.payroll);
+        const label = formal ? "正式付款版" : "核對草稿";
+        if (exportScope === "payroll") {
+          if (!formal) sheets[0].rows.unshift(["核對草稿｜請勿付款", "", payrollMonth]);
+          else sheets[0].rows[0].push("正式付款版");
+          sheets[1].rows[0][0] = label + "｜老師姓名";
+        } else if (payload.payroll) {
+          for (const sheet of sheets) {
+            if (sheet.name.startsWith("薪資")) sheet.rows[0][0] = "核對用，勿付款｜" + sheet.rows[0][0];
+          }
+        }
         const filename = exportScope === "payroll"
-          ? `Sherry薪資_${payrollMonth}.xlsx`
-          : `Sherry教室管理_${getTaipeiDateStamp()}.xlsx`;
+          ? `Sherry薪資_${payrollMonth}_${label}.xlsx`
+          : `Sherry教室管理_${getTaipeiDateStamp()}${payload.payroll ? "_核對用" : ""}.xlsx`;
         if (exportScope === "payroll" && window.JSZip && typeof window.XLSX.write === "function") {
           const bytes = await buildPayrollWorkbookBytes(sheets);
+          checkDownload();
           downloadExcelBytes(bytes, filename);
         } else {
           const workbook = window.XLSX.utils.book_new();
@@ -9609,7 +9960,7 @@
           });
           window.XLSX.writeFile(workbook, filename, { compression: true });
         }
-        setNotice(`已匯出 ${sheets.length} 個工作表。`);
+        setNotice(exportScope === "payroll" ? (formal ? "已匯出正式付款版。" : "已匯出核對草稿，請勿用於付款。") : `已匯出 ${sheets.length} 個工作表。`);
       } finally {
         setButtonBusy(button, false, "");
       }
@@ -10065,21 +10416,55 @@
     function buildAdminHomeTasks() {
       const tasks = new Map();
       const course = adminDashboard || {};
-      const add = (item) => {
+      // Link the same leave across tabs by its stable ID. Distinct simultaneous classes
+      // and independent invitations keep their own identities.
+      const labels = {changeRequests:"異動待處理", missingObCancellations:"OB 已取消待關閉",
+        exceptions:"核對異常", obWork:"OB 待核對", pendingInvitations:"代課待安排"};
+      const priority = Object.keys(labels);
+      const groupByLeave = new Map();
+      for (const tab of priority) {
+        for (const row of course[tab] || []) {
+          if (!row.specialGroupId) continue;
+          if (row.substituteId) groupByLeave.set(row.substituteId, row.specialGroupId);
+          for (const slot of row.sourceSlots || []) {
+            if (slot.substituteId) groupByLeave.set(slot.substituteId, row.specialGroupId);
+          }
+        }
+      }
+      const add = (item, fromList = false) => {
         if (!item || !authState.managementCapabilities.includes(getAdminTabCapability(item.tab))) return;
-        const key = `${item.tab}:${item.targetId || item.key}`;
+        const isCourse = priority.includes(item.tab) && item.targetId;
+        const id = isCourse && (item.specialGroupId || groupByLeave.get(item.targetId) || item.targetId);
+        const key = isCourse ? "lesson:" + id : item.tab + ":" + (item.targetId || item.key);
         const existing = tasks.get(key);
-        tasks.set(key, existing ? { ...item, ...existing, date: existing.date || item.date, time: existing.time || item.time } : item);
+        const reasons = new Set(existing?.reasons || []);
+        if (isCourse) {
+          reasons.add(labels[item.tab]);
+          for (const reason of [item.reason, item.changeStatus, item.differenceReason]) {
+            if (reason && reason !== "無") reasons.add(String(reason));
+          }
+        }
+        const prefer = !existing || (isCourse && fromList &&
+          (!existing.hasRecord || priority.indexOf(item.tab) < priority.indexOf(existing.tab)));
+        const main = prefer ? item : existing;
+        const other = (prefer ? existing : item) || {};
+        const urgent = ["critical","urgent","已逾期","逾期","緊急","high","高","即將上課"];
+        const rank = value => urgent.includes(value) ? urgent.indexOf(value) : urgent.length;
+        tasks.set(key, {...main, reasons:[...reasons], hasRecord:fromList || existing?.hasRecord,
+          urgency:rank(other.urgency) < rank(main.urgency) ? other.urgency : main.urgency,
+          owner:main.owner || other.owner, followAt:main.followAt || other.followAt,
+          date:main.date || other.date, time:main.time || other.time, courseMonth:main.courseMonth || other.courseMonth});
       };
-      ((course.operations && course.operations.tasks) || []).forEach(add);
+      ((course.operations && course.operations.tasks) || []).forEach(item => add(item));
       if (authState.managementCapabilities.includes("course_admin")) {
         ["pendingInvitations", "activeInvitees", "obWork", "changeRequests", "courseAdjustments", "missingObCancellations", "exceptions"].forEach(tab => {
           (course[tab] || []).forEach((item, index) => {
             const targetId = item.substituteId || item.specialGroupId || item.groupId || item.adjustmentId || item.requestId || item.invitationId || item.id || "";
-            add({ key: `${tab}:${targetId || index}`, targetId, tab,
+            add({ key: `${tab}:${targetId || index}`, targetId, tab, specialGroupId:item.specialGroupId,
+              reason:item.reason, changeStatus:item.changeStatus, differenceReason:item.differenceReason,
               label: item.actualCourse || item.courseName || item.originalCourse || item.teacherName || "待處理事項",
               courseMonth: invitationMonth(item.courseMonth), owner: item.owner, followAt: item.followAt,
-              date: item.date || "", time: item.time || "", urgency: item.urgency || "待處理" });
+              date: item.date || "", time: item.specialActualStartTime || item.actualStartTime || item.time || "", urgency: item.urgency || "待處理" }, true);
           });
         });
         ((studentPracticeAdminDashboard && studentPracticeAdminDashboard.requests) || []).filter(item => item.status === "待確認資格" ||
@@ -10101,7 +10486,14 @@
         const count = Number(vvipDashboard && vvipDashboard.metrics && vvipDashboard.metrics.pendingSelections);
         if (Number.isSafeInteger(count) && count > 0) add({ key: "summary:vvip", tab: "vvip", summaryOnly: true, summaryCount: count });
       }
-      return [...tasks.values()];
+      // An assigned, resolved case can still need closure even when the lesson left the OB queue.
+      const cases = new Map((course.operations?.exceptions || []).map(item => [item.key, item]));
+      return [...tasks.values()].map(task => {
+        const record = !task.hasRecord && cases.get(task.key);
+        if (!record || !record.key || !priority.includes(task.tab)) return task;
+        return {...task, tab:"mainOperations", targetId:record.key,
+          reasons:record.resolved ? ["問題已排除，待結案"] : task.reasons};
+      });
     }
 
     function updateAdminTabCounts(data = adminDashboard || {}) {
@@ -11228,7 +11620,7 @@
               <button class="danger-button" type="button" data-admin-action="close-ob-cancellations" ${items.length ? "" : "disabled"}><i data-lucide="calendar-x-2"></i>關閉勾選課程</button>
             </div>
           </div>
-          ${items.map((item) => `<article class="list-item single-column"><label class="ob-cancellation-row"><input class="ob-cancellation-checkbox" type="checkbox" value="${escapeHtml(item.substituteId)}"><span><span class="item-course">${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.originalCourse)}</span><span class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜OB Calendar ID：${escapeHtml(item.replacementCalendarId || item.originalCalendarId || "—")}</span></span></label></article>`).join("") || '<div class="state">目前沒有已從 OB 取消、等待關閉的代課課程</div>'}`;
+          ${items.map((item) => `<article class="list-item single-column" data-task-record="${escapeHtml(item.substituteId)}"><label class="ob-cancellation-row"><input class="ob-cancellation-checkbox" type="checkbox" value="${escapeHtml(item.substituteId)}"><span><span class="item-course">${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.originalCourse)}</span><span class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜OB Calendar ID：${escapeHtml(item.replacementCalendarId || item.originalCalendarId || "—")}</span></span></label></article>`).join("") || '<div class="state">目前沒有已從 OB 取消、等待關閉的代課課程</div>'}`;
       } else if (activeAdminTab === "closureManagement") {
         const closure = data.courseClosure || {};
         const cutoff = closure.substituteCutoff;
@@ -11350,7 +11742,7 @@
     }
 
     function renderCourseAdjustmentCard(item) {
-      return `<article class="course-adjustment-card">
+      return `<article class="course-adjustment-card" data-task-record="${escapeHtml(item.groupId || item.adjustmentId || "")}">
         <div class="course-adjustment-head">
           <div><div class="item-date"><i data-lucide="calendar-days"></i>${escapeHtml(item.date)}｜${escapeHtml(item.roomPair)}</div><div class="item-meta">${escapeHtml(item.reason || "系統偵測到課程交叉調整")}</div></div>
           <span class="status-pill pending">${escapeHtml(item.status || "待確認")}</span>
@@ -11701,6 +12093,7 @@
       const canPublish = data?.version && data.summaries?.length && data.summaries.every(item => item.status === "草稿")
         && !data.metrics.errors && !data.deductionDraftError;
       const notice = data?.version && !canPublish && data.payrollNotification;
+      const formal = payrollPaymentReady(data);
       const visible = payrollAmountsVisible();
       const eye = monthDeskOwner("payroll_admin") && (data || payrollDashboard?.month === month)
         ? `<button id="payroll-visibility" class="compact-button" type="button" data-admin-action="toggle-payroll-amounts" aria-pressed="${visible}" aria-label="顯示薪資金額"><i data-lucide="${visible ? "eye-off" : "eye"}"></i>${visible ? "遮住金額" : "顯示金額"}</button>` : "";
@@ -11712,7 +12105,7 @@
         ${data ? '<button class="compact-button" type="button" data-admin-action="sync-payroll"><i data-lucide="refresh-cw"></i>同步並試算</button>' : ""}
         ${canPublish ? `<button class="primary-button inline-button" type="button" data-admin-action="publish-payroll" data-version="${escapeHtml(data.version)}"><i data-lucide="send"></i>發布薪資並通知老師</button>` : ""}
         ${notice?.canRetry ? `<button class="compact-button" type="button" data-admin-action="retry-payroll-notification" data-version="${escapeHtml(data.version)}"><i data-lucide="bell"></i>${notice.accepted ? "補建收件匣通知" : "補送薪資通知"}</button>` : ""}
-        ${data ? '<button id="payroll-export" class="compact-button payroll-export-button" type="button" data-admin-action="export-payroll"><i data-lucide="file-spreadsheet"></i>匯出本月薪資 Excel</button>' : ""}
+        ${data ? `<button id="payroll-export" class="compact-button payroll-export-button" type="button" data-admin-action="export-payroll" data-export-mode="${formal ? "payment" : "draft"}" data-export-version="${escapeHtml(data.version)}"${data.paymentCheck?.errors?.length || !data.version ? " disabled" : ""}><i data-lucide="file-spreadsheet"></i>匯出本月薪資 Excel｜${formal ? "正式付款版" : "核對草稿"}</button>` : ""}
       </div>${notice ? `<div class="main-state" role="status">${escapeHtml(payrollNotificationSummary(notice))}</div>` : ""}`;
     }
 
@@ -11725,6 +12118,7 @@
       return `<div class="admin-control"><strong>轉帳名單核對</strong>
         <div class="item-meta">應領 ${Number(check.expectedCount)} 位，已列 ${Number(check.listedCount)} 位${total}</div>
         ${check.unfinalizedCount ? `<div class="item-meta">含 ${Number(check.unfinalizedCount)} 位尚未結案的薪資。</div>` : ""}
+        ${!payrollPaymentReady(data) ? `<div class="item-meta"><strong>${check.errors?.length ? "請先處理名單差異再匯出。" : "僅供核對，請勿付款。"}</strong>${escapeHtml(data.payrollExport?.reasons?.join("、") || "")}</div>` : ""}
         ${list("需要核對", check.errors)}${list("匯款方式待確認", check.pendingBank)}${list("固定薪項適用月份待核對", check.undatedFixedPay)}${list("比上月新增的應領老師", check.newPayees)}${list("自動補列", check.added)}</div>`;
     }
 
@@ -11992,7 +12386,7 @@
       if (!items.length) return summary + `<div class="state">${group.count ? "沒有符合條件的邀請" : "這個月份目前沒有開放的邀請"}</div>`;
       return summary + items.map(entry => {
         const name = escapeHtml(entry.name);
-        const records = entry.rows.map(row => `<div class="item-meta">開放 ${escapeHtml(row.openedAt || "未記錄")}　首次查看 ${escapeHtml(row.viewedAt === "" ? "無紀錄" : row.viewedAt ?? "待核對")}</div>`).join("");
+        const records = entry.rows.map(row => `<div class="item-meta" data-task-record="${escapeHtml(row.invitationId || "")}">開放 ${escapeHtml(row.openedAt || "未記錄")}　首次查看 ${escapeHtml(row.viewedAt === "" ? "無紀錄" : row.viewedAt ?? "待核對")}</div>`).join("");
         const issues = entry.issues.length ? `<div class="invite-issues">${entry.issues.join(" · ")}</div>` : "";
         const close = group.month && entry.name ?
           `<button class="danger-button" type="button" data-admin-action="close-invitation" data-teacher-name="${name}" data-course-month="${group.month}">${entry.rows.length > 1 ? `關閉同月 ${entry.rows.length} 筆` : "關閉邀請"}</button>` : "";
@@ -12177,7 +12571,7 @@
       const completedReminder = item.verificationStatus === "已核對" &&
         (item.differenceReason || "").startsWith("提醒：")
         ? `<div class="item-meta">${escapeHtml(item.differenceReason)}</div>` : "";
-      return `<article class="list-item single-column"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(item.date)} ${escapeHtml(item.time)}</div><div class="item-course">${escapeHtml(item.originalCourse)}</div>${planChanges}<div class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜代課老師：${escapeHtml(item.substituteTeacher || "尚未領取")}</div>${timeChange}${delayOccupancy}<div class="item-meta">狀態：${escapeHtml(item.status)}｜異動：${escapeHtml(item.changeStatus || "無")}</div>${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}${completedReminder}${renderAuditHistory(item.auditHistory)}${extraHtml}${correctionAction}</div></article>`;
+      return `<article class="list-item single-column" data-task-record="${escapeHtml(item.substituteId || item.specialGroupId || "")}"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(item.date)} ${escapeHtml(item.time)}</div><div class="item-course">${escapeHtml(item.originalCourse)}</div>${planChanges}<div class="item-meta">原老師：${escapeHtml(item.originalTeacher)}｜代課老師：${escapeHtml(item.substituteTeacher || "尚未領取")}</div>${timeChange}${delayOccupancy}<div class="item-meta">狀態：${escapeHtml(item.status)}｜異動：${escapeHtml(item.changeStatus || "無")}</div>${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}${completedReminder}${renderAuditHistory(item.auditHistory)}${extraHtml}${correctionAction}</div></article>`;
     }
 
     function renderSpecialObAdoptionControl(item, options) {
@@ -12750,7 +13144,54 @@ https://sherryaerial-web.github.io/sub.html/
       setNotice("LINE 邀請文字已複製。");
     }
 
-    function openAdminTab(tab) {
+    async function openHomeTask(tab, targetId) {
+      const token = authState.sessionToken;
+      await openAdminTab(tab, targetId);
+      if (!targetId || activeAdminTab !== tab || authState.actingTeacherName || token !== authState.sessionToken ||
+          activeViewId !== "view-admin" || !authState.managementCapabilities.includes(getAdminTabCapability(tab))) return;
+      const host = byId("admin-tab-content");
+      if (tab === "mainOperations") {
+        const cases = adminDashboard?.operations?.exceptions || [];
+        const index = cases.findIndex(item => item.key === targetId);
+        if (index >= 0) {
+          mainAssuranceState.pages["operations-cases"] = 1 + Math.floor(index / 20);
+          renderMainOperationsTab();
+          const card = Array.from(host.querySelectorAll("[data-tracking-key]"))
+            .find(el => el.dataset.trackingKey === targetId);
+          if (card) return focusInboxTarget(card);
+        }
+        return setNotice("目前找不到這筆追蹤案件，請更新工作台。");
+      }
+      if (tab === "practice") {
+        const rows = (studentPracticeAdminDashboard?.requests || []).filter(row => row.status !== "已取消" &&
+          (row.status === "待確認資格" || row.status === "時段異動待處理" || row.changeStatus === "時段異動待處理"));
+        const index = rows.findIndex(row => row.participantId === targetId);
+        if (index >= 0) {
+          mainAssuranceState.pages["practice-students-review"] = 1 + Math.floor(index / 20);
+          renderPracticeAdminDashboard();
+        }
+      } else if (tab === "activeInvitees") {
+        const invite = (adminDashboard?.activeInvitees || []).find(row => row.invitationId === targetId);
+        const month = host.querySelector("#invite-tracker-month");
+        if (invite && month) {
+          month.value = invitationMonth(invite.courseMonth);
+          filterAdminInviteTracker("month");
+        }
+      }
+      const node = Array.from(host.querySelectorAll("[data-task-record],[data-special-group-id],[data-student-practice-participant]"))
+        .find(el => [el.dataset.taskRecord, el.dataset.specialGroupId, el.dataset.studentPracticeParticipant].includes(targetId));
+      if (!node) {
+        if (["pendingInvitations","activeInvitees","obWork","exceptions","changeRequests","courseAdjustments","missingObCancellations","practice"].includes(tab))
+          setNotice("這筆待辦已異動或已完成，請更新工作台。");
+        return;
+      }
+      for (let parent = node.parentElement; parent && parent !== host; parent = parent.parentElement) {
+        if (parent.tagName === "DETAILS") parent.open = true;
+      }
+      focusInboxTarget(node.closest("article,.special-record-group") || node);
+    }
+
+    function openAdminTab(tab, targetId = "") {
       if (!Object.prototype.hasOwnProperty.call(ADMIN_TAB_SECTIONS, tab) ||
           !authState.managementCapabilities.includes(getAdminTabCapability(tab)) || authState.actingTeacherName) {
         return setNotice("目前帳號沒有這個管理功能的權限。", "error");
@@ -12760,15 +13201,16 @@ https://sherryaerial-web.github.io/sub.html/
       activeAdminTab = tab;
       activeAdminSection = ADMIN_TAB_SECTIONS[tab] || "courses";
       requestMainWorkspaceRestore(tab);
+      if (targetId) mainAssuranceState.restoreTab = "";
       renderAdminDashboard();
       if (tab === "vvip") fetchVvipAdminDashboard();
       else if (tab === "payroll") fetchPayrollAdminDashboard(false, false);
       else if (tab === "notifications") fetchNotificationAdminDashboard();
-      else if (tab === "practice") fetchPracticeAdminDashboard(false, false);
+      else if (tab === "practice") return fetchPracticeAdminDashboard(false, false);
       else if (tab === "extraCosts") void loadExtraCosts(extraCostMonth, false, true);
       else if (tab === "invoices") fetchInvoiceAdminDashboard();
       else if (tab === "monthlyDiscount") fetchMonthlyDiscountAdminDashboard();
-      else if (tab === "mainOperations" || tab === "substituteIg") fetchAdminDashboard();
+      else if (tab === "mainOperations" || tab === "substituteIg") return fetchAdminDashboard();
     }
 
     function openAdminSection(section) {
@@ -13071,7 +13513,7 @@ https://sherryaerial-web.github.io/sub.html/
       }
       const tabLink = event.target.closest ? event.target.closest("[data-admin-go-tab]") : null;
       if (tabLink) {
-        openAdminTab(tabLink.dataset.adminGoTab);
+        await openHomeTask(tabLink.dataset.adminGoTab, tabLink.dataset.mainTargetId);
         return;
       }
       const sectionLink = event.target.closest ? event.target.closest("[data-admin-go-section]") : null;
@@ -13093,6 +13535,7 @@ https://sherryaerial-web.github.io/sub.html/
       if (!button) return;
       try {
         const action = button.dataset.adminAction;
+        if (action === "remind-preselection") return await remindPreselection(button);
         if (action === "toggle-ob-batch") return await toggleObBatchPanel();
         if (action === "refresh-ob-batch") return await refreshObBatchPreview();
         if (action === "copy-ob-batch-group") return await copyObBatchGroup(Number(button.dataset.groupIndex));
@@ -13705,7 +14148,11 @@ https://sherryaerial-web.github.io/sub.html/
       const button = event.target.closest ? event.target.closest("[data-practice-room]") : null;
       if (!button) return;
       practiceState.room = button.dataset.practiceRoom;
-      renderPracticeView(practiceState.data);
+      if (practiceState.data) renderPracticeView(practiceState.data);
+      else document.querySelectorAll("[data-practice-room]").forEach(tab => {
+        tab.classList.toggle("active", tab === button);
+        tab.setAttribute("aria-selected", String(tab === button));
+      });
     });
     byId("practice-calendar").addEventListener("click", (event) => {
       const blockButton = event.target.closest ? event.target.closest("[data-practice-block]") : null;
@@ -13714,6 +14161,11 @@ https://sherryaerial-web.github.io/sub.html/
         if (block) openPracticeEditor({ block });
         return;
       }
+    });
+    byId("practice-waitlist-add").addEventListener("click", stagePracticeWaitlist);
+    byId("practice-waitlist-items").addEventListener("click", event => {
+      const button = event.target.closest?.("[data-remove-waitlist]");
+      if (button) removePracticeWaitlistSelection(button.dataset.removeWaitlist);
     });
     byId("practice-waitlist-clear").addEventListener("click", clearSelectedPracticeWaitlists);
     byId("practice-waitlist-submit").addEventListener("click", submitSelectedPracticeWaitlists);
@@ -13731,10 +14183,7 @@ https://sherryaerial-web.github.io/sub.html/
       const date = practiceState.date || getTaipeiToday();
       setButtonBusy(button, true, "更新中...");
       try {
-        const data = await callPostApi("refreshPracticeDay", { date });
-        practiceState.dayCache[date] = data;
-        practiceState.dayCacheFetchedAt[date] = Date.now();
-        renderPracticeView(data);
+        if (!await loadPracticeDay(date, { forceRefresh:true, refreshOb:true, allowPast:practiceState.allowPastDate })) return;
         rentalState.catalog = null;
         rentalState.catalogFetchedAt = 0;
         await loadRentalCatalog(true);
@@ -13771,6 +14220,9 @@ https://sherryaerial-web.github.io/sub.html/
       if (!button || button.disabled) return;
       setPracticeEditorTime(byId("practice-editor-start").value, Number(button.dataset.practiceDuration));
     });
+    byId("practice-editor-date").addEventListener("input", syncPracticeEditorAvailability);
+    byId("practice-editor-date").addEventListener("change", changePracticeEditorDate);
+    byId("practice-editor-weekly").addEventListener("change", syncPracticeEditorAvailability);
     ["practice-editor-room", "practice-editor-end"].forEach((id) => {
       byId(id).addEventListener("input", syncPracticeEditorAvailability);
       byId(id).addEventListener("change", syncPracticeEditorAvailability);
@@ -13785,6 +14237,10 @@ https://sherryaerial-web.github.io/sub.html/
     byId("rental-cancel-once").addEventListener("click", () => cancelOwnRental(false));
     byId("rental-cancel-future").addEventListener("click", () => cancelOwnRental(true));
     byId("practice-dialog-cancel").addEventListener("click", closePracticeEditor);
+    byId("practice-dialog").addEventListener("cancel", (event) => {
+      if (practiceState.editor?.submitting) event.preventDefault();
+      else practiceState.editor = null;
+    });
     ["rental-date", "rental-room", "rental-start", "rental-duration", "rental-recurring", "rental-end-date", "rental-note"].forEach((id) => {
       byId(id).addEventListener("input", invalidateRentalPreview);
       byId(id).addEventListener("change", invalidateRentalPreview);

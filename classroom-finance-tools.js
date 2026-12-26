@@ -327,6 +327,9 @@
     }
     const input = payrollFileSheetRows(workbook?.Sheets?.[paymentSheetName]);
     const warnings = [];
+    if (String(fileName||'').includes('核對草稿') || input[0]?.name === '核對草稿｜請勿付款') {
+      warnings.push('這份檔案是核對草稿，請勿用於付款。');
+    }
     const periods = String(fileName||'').match(/(?<!\d)20\d\d[-_/.年]?(?:0?[1-9]|1[0-2])(?!\d)/g) || [];
     const months = periods.map(m => m.slice(0,4)+'-'+m.slice(4).replace(/\D/g,'').padStart(2,'0'));
     if (!months.length) warnings.push('檔名沒有可辨識的月份，請另確認薪資月份。');
@@ -797,6 +800,20 @@
     return dl;
   }
 
+  const annualSteps = [
+    ['incomeDue','未確認金額'],['profileDue','未確認資料'],['disputed','有異議'],['ready','可結案'],['hold','暫緩']
+  ];
+  function annualStepMatches(item,key) {
+    if (key === 'hold') return item.decision === 'hold';
+    if (item.decision === 'hold') return false;
+    if (key === 'disputed') return item.incomeStatus === 'disputed' || item.profileStatus === 'disputed';
+    if (item.decision !== 'open') return false;
+    if (key === 'ready') return item.ready === true;
+    if (key === 'incomeDue') return item.incomeStatus === 'pending';
+    if (key === 'profileDue') return item.profileStatus === 'pending';
+    return false;
+  }
+
   function installAnnual({api,context,notice}) {
     const dialog = document.getElementById('annual-income-dialog');
     if (!dialog?.showModal) return;
@@ -813,9 +830,38 @@
       if (dialog.open) dialog.close();
     }
     const allowed = (c,admin) => Boolean(c.teacher && c.token && !c.acting && (!admin || c.admin));
-    function checkSession() {
-      if (!session) return false;
+    // The January home badge fetches only an eligible year. Never cache a person's
+    // income, id or address in the home dashboard, browser storage or a notification.
+    const reminder = document.getElementById('teacher-annual-pending');
+    let reminderRead;
+    function clearReminder() {
+      reminderRead = null;
+      if (reminder) { reminder.hidden = true; reminder.textContent = ''; }
+    }
+    async function refreshReminder(today) {
+      if (!reminder) return;
       const c = context();
+      if (!allowed(c,false) || !/^20\d{2}[/-]01[/-]/.test(today)) return clearReminder();
+      if (reminderRead?.token === c.token && reminderRead.teacher === c.teacher &&
+          reminderRead.date === today && Date.now() - reminderRead.at < 300000) return;
+      clearReminder();
+      const owner = reminderRead = {teacher:c.teacher,token:c.token,date:today,at:Date.now()};
+      try {
+        const result = await api('getMyAnnualIncome',{year:String(c.year),mode:'pendingYear'});
+        const now = context();
+        if (owner !== reminderRead || !allowed(now,false) || now.teacher !== owner.teacher || now.token !== owner.token) return;
+        if (!/^20\d{2}$/.test(String(result?.pendingYear))) return;
+        reminder.textContent = result.pendingYear + ' 年所得待確認';
+        reminder.hidden = false;
+      } catch (_) {
+        // Optional home hint. An unavailable query must not hide the schedule or show stale data.
+        if (owner === reminderRead) clearReminder();
+      }
+    }
+    function checkSession() {
+      const c = context();
+      if (reminderRead && (reminderRead.teacher !== c.teacher || reminderRead.token !== c.token || c.acting)) clearReminder();
+      if (!session) return false;
       if (!allowed(c,session.admin) || session.token !== c.token || session.teacher !== c.teacher) {
         close();
         return false;
@@ -844,10 +890,13 @@
         catch (error) { if (current()) message(error.message || '無法核對，請重新讀取。',true); }
         finally { if (current()) content.disabled = busy = false; }
       }
-      async function load(feedback='') {
+      async function load(feedback='',auto=false) {
         resetView();
-        const data = await api(admin ? 'getAnnualIncomeAdmin' : 'getMyAnnualIncome',{year:year.value});
+        const params = {year:year.value};
+        if (!admin && auto) params.mode = 'auto';
+        const data = await api(admin ? 'getAnnualIncomeAdmin' : 'getMyAnnualIncome',params);
         if (!current()) return;
+        if (params.mode === 'auto' && /^20\d{2}$/.test(String(data.year))) year.value = String(data.year);
         if (String(data.year) !== year.value) throw Error('讀取年度不同，請重新查詢。');
         if (admin) adminView(data);
         else teacherView(data.item);
@@ -856,17 +905,29 @@
       function save(action,params,feedback) {
         return run('正在儲存…',async () => {
           await api(action,{year:year.value,...params});
+          // Invalidate a home read started before this save, even if the dialog has closed.
+          if (reminderRead?.token === owner.token && reminderRead.teacher === owner.teacher) {
+            const day = reminderRead.date;
+            clearReminder();
+            if (!admin && context().token === owner.token && context().teacher === owner.teacher) refreshReminder(day);
+          }
           if (!current()) return;
           try { await load(feedback); }
           catch (_) { if (current()) message('已儲存，但清單讀取失敗，請重新讀取。',true); }
         });
       }
       function teacherView(item) {
-        if (!item) return view.append(note('這個年度尚無開放核對的資料。'));
+        if (!item) {
+          if (reminder?.textContent.startsWith(year.value)) clearReminder();
+          return view.append(note('這個年度尚無開放核對的資料。'));
+        }
         if (item.teacherName !== owner.teacher || String(item.year) !== year.value || item.decision !== 'open') {
           throw Error('無法確認帳號與年度，請重新登入。');
         }
-        view.append(node('h3',owner.teacher + '　' + year.value + ' 年'),note('請分別核對金額與申報資料。回報錯誤時請勿填寫完整證號。'));
+        const due = [['income','所得金額'],['profile','申報資料']].filter(([key]) => item[key+'Status'] === 'pending').map(([,label]) => label);
+        if (reminder?.textContent.startsWith(year.value) && !due.length) clearReminder();
+        view.append(node('h3',owner.teacher + '　' + year.value + ' 年'),
+          note((due.length ? '請核對' + due.join('與') + '。' : '') + '回報錯誤時請勿填寫完整證號。'));
         [['income','所得金額'],['profile','申報資料']].forEach(([key,label]) => {
           const card = node('section',null,'annual-card'), state = item[key+'Status'];
           card.append(node('h4',label + '　' + reviewLabels[state]),key === 'income' ? monthGrid(item) : profileSummary(item.profile));
@@ -1042,7 +1103,7 @@
         const held = items.filter(i => i.decision === 'hold').length;
         const complete = items.filter(i => i.ready).length;
         const sum = preview ? '預覽小計　'+amount(data.total) : '內部小計　'+(revealed ? amount(total) : '••••');
-        overview.append(node('strong',sum),note(items.length+' 筆　暫緩 '+held+' 筆　兩項確認完成 '+complete+' 筆'));
+        overview.append(node('strong',sum),note(items.length+' 筆　暫緩 '+held+' 筆　可結案 '+complete+' 筆'));
         const gaps = months.filter(m => items.length && items.every(item => !hasAmount(item,m)) && items.some(item => !item.gapsConfirmed));
         if (gaps.length) overview.append(caution('全體均未列入 '+gaps.map(Number).join('、')+' 月，尚非完整年度。'));
         if (items.some(item => !item.gapsConfirmed && missing(item).some(m => !gaps.includes(m)))) {
@@ -1058,26 +1119,44 @@
           totals.append(monthGrid({months:monthTotals,total,gapsConfirmed:!gaps.length},true));
           overview.append(totals);
         }
-        box.append(overview,note('內部小計包含暫緩者。缺月或金額尚未選定的部分不計入。兩項確認完成僅供內部核對。'));
+        box.append(overview,note('內部小計包含暫緩者。缺月或金額尚未選定的部分不計入。老師確認金額和申報資料，且所有月份都已核對，才列為可結案。'));
         if (!items.length) { box.append(note('此年度尚無所得資料。')); return box; }
         const query = annualInput(search,80);
         query.type = 'search';
         query.placeholder = '輸入姓名或來源名稱';
-        const state = annualSelect([['all','全部資料'],...Object.entries(decisionLabels),['issues','缺漏或待處理'],['ready','兩項確認完成']],filter);
+        const state = annualSelect([['all','全部資料'],...Object.entries(decisionLabels),['issues','缺漏或待處理'],
+          ...annualSteps.filter(([key]) => key !== 'hold')],filter);
         const count = node('span');
+        const steps = node('div',null,'annual-toolbar');
+        if (!preview) {
+          steps.setAttribute('aria-label','年度申報進度');
+          steps.setAttribute('role','group');
+          for (const [key,label] of annualSteps) {
+            const size = items.filter(item => annualStepMatches(item,key)).length;
+            const action = annualButton(label+' '+size,() => {
+              search = query.value = '';
+              state.value = filter = filter === key ? 'all' : key;
+              renderRows();
+            });
+            action.dataset.step = key;
+            steps.append(action);
+          }
+          box.append(steps,note('未確認只列已開放的老師，兩項都待核對會分別列入。暫緩者另列。'));
+        }
         controls.append(field('搜尋老師',query),field('篩選',state),count);
         function renderRows() {
           list.replaceChildren();
           const key = search.trim().toLowerCase();
+          steps.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.step === filter)));
           const visible = items.filter(i => (!key || [sources(i),i.teacherName].join(' ').toLowerCase().includes(key)) &&
-            (filter === 'all' || filter === i.decision || filter === 'issues' && flag(i) || filter === 'ready' && i.ready));
+            (filter === 'all' || filter === i.decision || filter === 'issues' && flag(i) || annualStepMatches(i,filter)));
           count.textContent = '顯示 '+visible.length+' 筆';
           visible.forEach(item => {
             const row = node('details',null,'annual-person'), heading = node('summary'), body = node('div',null,'annual-detail');
             const name = node('strong',item.teacherName || item.sourceName);
             const line = node('span',null,'annual-review');
             line.append(node('span','所得 '+(reviewLabels[item.incomeStatus] || '待核對')),node('span','資料 '+(reviewLabels[item.profileStatus] || '待核對')));
-            heading.append(name,node('span',item.ready ? '兩項確認完成' : decisionLabels[item.decision] || '待確認'),line,
+            heading.append(name,node('span',item.ready ? '可結案' : decisionLabels[item.decision] || '待確認'),line,
               node('strong',preview || revealed ? amount(item.total) : '••••'));
             if (flag(item)) name.append(node('small','待處理','annual-caution'));
             row.append(heading,body);
@@ -1153,7 +1232,7 @@
       dialog.querySelector('h2').textContent = admin ? '年度所得核對' : '我的年度所得';
       content.replaceChildren(toolbar,view);
       dialog.showModal();
-      reload();
+      run('正在讀取年度所得…',() => load('',!admin));
     }
     dialog.querySelector('[data-annual-close]').addEventListener('click',close);
     dialog.addEventListener('close',() => { if (!dialog.open) close(); });
@@ -1161,7 +1240,7 @@
       const entry = event.target.closest('[data-annual-open]');
       if (entry) open(entry.dataset.annualOpen === 'admin');
     });
-    return {close,checkSession};
+    return {close,checkSession,refreshReminder,clearReminder};
   }
   root.ClassroomFinanceTools = {mount, installAnnual, mountPayrollAudit, comparePayrollFile, readPayrollFile};
 })(window);

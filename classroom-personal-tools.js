@@ -71,7 +71,8 @@
     function clear(){epoch++;if(cleanup)cleanup();cleanup=null;body.replaceChildren();status.textContent='';}
     function close(){if(dialog.open)dialog.close();clear();}
     dialog.querySelector('[data-tool-close]').addEventListener('click',close);
-    dialog.addEventListener('close',clear);
+    // A queued close from the last tool must not dispose a newly opened report or download.
+    dialog.addEventListener('close',()=>{if(!dialog.open)clear();});
     async function open(tool){
       if(!titles[tool])return;
       const owner=options.context();
@@ -104,11 +105,26 @@
         }
         message('讀取中…');
         if(tool==='reports'){
-          const list=element('div');body.append(list);
+          const list=element('div');body.append(element('p','更新處理進度只供管理端追蹤，不會傳送訊息給老師。'),list);
           let offset=0;const more=action('載入較早回報',async()=>load());
           async function load(){const data=await api('getClassroomScreenReports',{offset});
             data.items.forEach(r=>{const box=element('article',null,'classroom-row');box.append(element('strong',r.teacher+' · '+r.at),
-              element('p',r.message),element('small',[r.course,r.classTime,r.page,'v'+r.version].filter(Boolean).join(' ｜ ')));list.append(box);});
+              element('p',r.message),element('small',[r.course,r.classTime,r.page,'v'+r.version].filter(Boolean).join(' ｜ ')));
+              const status=choice(['待處理','處理中','已修復','已回覆'].map(s=>[s,s])),stamp=element('small');
+              function show(){
+                status.value=r.status||'待處理';
+                stamp.textContent=[status.value,r.updatedBy,r.updatedAt].filter(Boolean).join(' · ');
+              }
+              show();
+              box.append(stamp,field('處理進度',status),action('儲存進度',async()=>{
+                if(status.value===r.status)return;
+                status.disabled=true;
+                try{
+                  Object.assign(r,await api('saveClassroomReportStatus',{reportKey:r.reportKey,revision:r.revision,reportStatus:status.value}));
+                  message('進度已儲存。');
+                }finally{show();status.disabled=false;}
+              }));
+              list.append(box);});
             if(!data.items.length && !offset)list.append(element('p','目前沒有老師回報。'));
             offset=data.next;more.hidden=offset==null;message('');}
           body.append(more);await load();return;

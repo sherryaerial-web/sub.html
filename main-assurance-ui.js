@@ -243,6 +243,7 @@
       const page = paginate(items, options.pages && options.pages[key], options.home && key === 'operations-tasks' ? 6 : 20);
       const rows = page.items.map(item => `<li><div><strong>${escape(item.label || '待處理事項')}</strong> <span class="status-pill">${escape(item.urgency || '待處理')}</span>
         ${meta([[item.date, item.time].filter(Boolean).join(' ') || item.courseMonth || '日期未取得', item.owner ? `負責：${item.owner}` : ''].filter(Boolean).join('｜'))}
+        ${list(item.reasons).length ? meta(item.reasons.join(' · ')) : ''}
         ${item.followAt ? meta(`追蹤：${item.followAt}`) : ''}</div>
         <button type="button" class="compact-button" ${item.tab === 'notifications' && item.monthlyOperation === true ? 'data-admin-go-section="operations"' : `data-admin-go-tab="${escape(item.tab || 'mainOperations')}"`} data-main-target-id="${escape(item.targetId || '')}"><i data-lucide="arrow-right"></i>前往</button></li>`).join('');
       return `<div data-main-list="${key}">${rows ? `<ul class="main-tasks">${rows}</ul>` : state('近期沒有待辦事項。')}${renderPager(key, page)}</div>`;
@@ -347,7 +348,7 @@
       ${meta(`備註：${tracking.note || '尚無備註'}`)}
       ${tracking.updatedAt || tracking.updatedBy ? meta(`更新：${tracking.updatedAt || '未取得'}｜${tracking.updatedBy || '未取得'}`) : ''}
       ${warning}${fields}${actions ? `<div class="admin-item-actions">${actions}</div>` : ''}`;
-    return `<article class="main-case">${actions ? `<form data-main-case-form data-case-key="${escape(item.key)}">${versionField}${content}</form>` : content}</article>`;
+    return `<article class="main-case" data-tracking-key="${escape(item.key)}">${actions ? `<form data-main-case-form data-case-key="${escape(item.key)}">${versionField}${content}</form>` : content}</article>`;
   }
 
   function renderIdentity(identity, options) {

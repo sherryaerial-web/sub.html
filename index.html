@@ -872,7 +872,6 @@
     .invoice-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: end; }
     .invoice-toolbar-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--muted); font-size: 12px; }
     .invoice-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-    .invoice-profile-field { display: grid; min-width: min(100%, 260px); gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
     .invoice-section-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
     .invoice-section-button { min-height: 40px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 750; }
     .invoice-section-button.active { background: var(--aqua-100); color: var(--sea-800); }
@@ -892,6 +891,8 @@
     #invoice-manual-form :is(input, select, button) { min-width: 0; max-width: 100%; }
     #invoice-manual-form .compact-button { min-height: 44px; overflow-wrap: anywhere; }
     #invoice-manual-form .dialog-actions, .invoice-quick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    #invoice-manual-purchase-date { width: 100%; box-sizing: border-box; }
+    #invoice-manual-merchant-hint { align-self: center; overflow-wrap: anywhere; }
     #invoice-manual-search { flex: 1 1 120px; }
     #invoice-manual-results:not(:empty) { display: grid; gap: 5px; max-height: 160px; overflow-y: auto; }
     #invoice-manual-results button { display: grid; justify-items: start; justify-content: start; text-align: left; gap: 2px; }
@@ -2925,8 +2926,15 @@
             </div>
             <span>只調整本次單價時，不必儲存常用品項。</span>
           </div>
-          <label class="invoice-field"><span>開票帳號</span><select id="invoice-manual-merchant" class="admin-select"><option value="primary">主要帳號</option><option value="secondary">次要帳號</option></select></label>
-          <label class="invoice-field"><span>自訂編號（可改填 OB 訂單編號）</span><input id="invoice-manual-reference" class="text-input" type="text" maxlength="50" required></label>
+          <label class="invoice-field"><span>購買日（台灣時間）</span><input id="invoice-manual-purchase-date" class="text-input" type="date" required></label>
+          <label class="invoice-field"><span>開票帳號</span><select id="invoice-manual-merchant" class="admin-select" aria-describedby="invoice-manual-merchant-hint" required><option value="primary">主要帳號</option><option value="secondary">次要帳號</option></select></label>
+          <div class="invoice-field full">
+            <div class="invoice-quick-row">
+              <span id="invoice-manual-merchant-hint" aria-live="polite"></span>
+              <button class="compact-button" type="button" id="invoice-manual-auto-merchant" hidden>改回依購買日自動選擇</button>
+            </div>
+          </div>
+          <label class="invoice-field full"><span>自訂編號（可改填 OB 訂單編號）</span><input id="invoice-manual-reference" class="text-input" type="text" maxlength="50" required></label>
           <label class="invoice-quick-confirm invoice-field full">
             <input type="checkbox" id="invoice-manual-paid" required>
             <span><span id="invoice-manual-summary"></span>我已確認收款 <strong id="invoice-manual-total" aria-live="polite"></strong>，這筆尚未開票</span>
@@ -10955,6 +10963,33 @@
         .map((invoice) => String(invoice.invoiceId));
     }
 
+    function validInvoiceDateStamp(stamp) {
+      if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(stamp)) return false;
+      const date = new Date(stamp + "T00:00:00Z");
+      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === stamp;
+    }
+
+    function invoicePurchaseTime(value) {
+      const text = String(value || "—");
+      // Sheets may already return a Taipei timestamp. Convert only instants with an explicit zone.
+      const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(text);
+      if (!match || !validInvoiceDateStamp(match[1])) return {text, stamp:""};
+      if (!match[2]) return {text, stamp:match[1]};
+      const date = new Date(text.replace(" ", "T"));
+      if (!Number.isFinite(date.getTime())) return {text, stamp:""};
+      const stamp = getTaipeiDateStamp(date);
+      const time = date.toLocaleTimeString("en-GB", {
+        timeZone:"Asia/Taipei", hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23"
+      });
+      return {text:stamp + " " + time, stamp};
+    }
+
+    function invoiceMerchantForDate(stamp) {
+      if (!validInvoiceDateStamp(stamp)) return "";
+      const md = stamp.slice(5);
+      return (md >= "03-15" && md <= "04-30") || md >= "11-15" ? "secondary" : "primary";
+    }
+
     function invoiceMerchantLabel(profile) {
       return String(profile) === "secondary" ? "次要帳號" : "主要帳號";
     }
@@ -11016,7 +11051,7 @@
       }
       const sourceLabel = invoice.sourceType === "OB_MANUAL" ? "OB 課卡已核對" : String(invoice.sourceType) === "MANUAL" ? "手動建立" : "OB 同步";
       return `<article class="invoice-card" data-invoice-card="${escapeHtml(invoice.invoiceId)}">
-        <div class="invoice-card-head"><div class="invoice-card-title"><strong>${escapeHtml(customerLabel)}</strong><div class="item-meta">付款參考編號：${escapeHtml(invoice.paymentReferenceId || "—")}｜${escapeHtml(sourceLabel)}｜購買時間：${escapeHtml(invoice.purchasedAt || "—")}</div><div class="item-meta">${escapeHtml(invoiceMerchantLabel(invoice.merchantProfile))}｜總額 ${escapeHtml(formatMoney(invoice.salesAmount || 0))}${invoice.ecpayInvoiceNo ? `｜發票號碼 ${escapeHtml(invoice.ecpayInvoiceNo)}` : ""}</div></div><span class="invoice-status ${presentation.className}">${escapeHtml(presentation.label)}</span></div>
+        <div class="invoice-card-head"><div class="invoice-card-title"><strong>${escapeHtml(customerLabel)}</strong><div class="item-meta">付款參考編號：${escapeHtml(invoice.paymentReferenceId || "—")}｜${escapeHtml(sourceLabel)}｜購買時間：${escapeHtml(invoicePurchaseTime(invoice.purchasedAt).text)}</div><div class="item-meta">${escapeHtml(invoiceMerchantLabel(invoice.merchantProfile))}｜總額 ${escapeHtml(formatMoney(invoice.salesAmount || 0))}${invoice.ecpayInvoiceNo ? `｜發票號碼 ${escapeHtml(invoice.ecpayInvoiceNo)}` : ""}</div></div><span class="invoice-status ${presentation.className}">${escapeHtml(presentation.label)}</span></div>
         ${renderInvoiceItems(invoice.invoiceId)}
         ${editableFields}
         ${errorText ? `<div class="invoice-error-note">${escapeHtml(errorText)}</div>` : ""}
@@ -11136,23 +11171,16 @@
       } finally { refresh.disabled = false; }
     }
 
-    function reviewTaipeiTime(value) {
-      const date = new Date(value);
-      return Number.isFinite(date.getTime()) ? date.toLocaleString("zh-TW", {
-        timeZone: "Asia/Taipei", year:"numeric", month:"numeric", day:"numeric",
-        hour:"2-digit", minute:"2-digit", hourCycle:"h23"
-      }) : "時間待核對";
-    }
-
     function renderPassInvoiceReviews() {
       const rows = invoiceDashboard?.manualReviews || [];
       const methods = {"Bank Transfer":"銀行匯款",Free:"免費",Cash:"現金",Other:"其他","Credit card at business":"現場刷卡"};
-      const secondary = invoiceDashboard?.settings?.defaultMerchantProfile === "secondary";
       return `<section class="admin-control">
         <strong>課卡待確認</strong>
         <div class="item-meta">已核帳的銀行匯款若疑似重複，請先核對原單。抽獎、贈送等免費加卡不用處理，也不用按「已開過」。</div>
         <div class="item-meta">現金收款請讓學員先送出 OB 購物車。現金與現場刷卡不會自動匯入，請核對訂單，確認未開票後用「快速開票」建立草稿。</div>
         </section><div class="invoice-list">${rows.map((row,i) => {
+          const purchased = invoicePurchaseTime(row.purchasedAt);
+          const merchant = invoiceMerchantForDate(purchased.stamp);
           const transfer = String(row.paymentMethod || "").trim().toLowerCase() === "bank transfer";
           const method = transfer ? "銀行匯款" : Object.hasOwn(methods,row.paymentMethod) ? methods[row.paymentMethod] : row.paymentMethod || "未提供付款方式";
           const choices = [["paid","已收款，建立草稿"],["gift","抽獎／贈送"],["external","已開過"]].filter(([key]) => key !== "gift" || !transfer);
@@ -11161,11 +11189,15 @@
              <button class="compact-button" type="button" data-admin-action="review-invoice-pass" data-decision="linked" data-match="${index}" data-purchase="${escapeHtml(row.obPurchaseId)}" data-version="${Number(row.version)}">同一筆，沿用原紀錄</button></div>`).join("");
           return `<article class="invoice-card" data-review-row="${i}">
             <div class="invoice-card-title"><strong>${escapeHtml(row.customerName || "未提供姓名")} · ${escapeHtml(row.itemName || "課卡名稱待核對")}</strong>
-            <div class="item-meta">${escapeHtml(reviewTaipeiTime(row.purchasedAt))} · OB 購卡 #${escapeHtml(row.obPurchaseId)} · ${escapeHtml(method)} · ${row.itemPrice == null ? "金額未提供" : escapeHtml(formatMoney(row.itemPrice))}</div></div>
+            <div class="item-meta">${escapeHtml(purchased.text)} · OB 購卡 #${escapeHtml(row.obPurchaseId)} · ${escapeHtml(method)} · ${row.itemPrice == null ? "金額未提供" : escapeHtml(formatMoney(row.itemPrice))}</div></div>
             <div class="invoice-fields">
               <label class="invoice-field"><span>收件 Email</span><input class="text-input" type="email" autocomplete="off" data-review="email" maxlength="254" value="${escapeHtml(row.customerEmail || "")}"></label>
               <label class="invoice-field"><span>實收金額（元）</span><input class="text-input" type="number" min="1" step="1" inputmode="numeric" data-review="amount" value="${row.itemPrice > 0 ? escapeHtml(String(row.itemPrice)) : ""}"></label>
-              <label class="invoice-field"><span>開票帳號</span><select data-review="merchant" class="admin-select"><option value="primary" ${!secondary ? "selected" : ""}>主要帳號</option><option value="secondary" ${secondary ? "selected" : ""}>次要帳號</option></select></label>
+              <label class="invoice-field"><span>開票帳號</span><select data-review="merchant" class="admin-select">
+                ${merchant ? "" : '<option value="" disabled selected>請先核對購買日</option>'}
+                <option value="primary" ${merchant === "primary" ? "selected" : ""}>主要帳號</option>
+                <option value="secondary" ${merchant === "secondary" ? "selected" : ""}>次要帳號</option>
+              </select></label>
               <label class="invoice-field"><span>備註（選填）</span><input type="text" data-review="note" maxlength="500" class="text-input" placeholder="例如已開立的發票號碼"></label>
             </div>
             ${related}
@@ -11194,6 +11226,9 @@
       }
       if (decision === "paid") {
         Object.assign(review,{customerName:row.customerName,customerEmail:field("email"),itemPrice:Number(field("amount")),merchantProfile:field("merchant")});
+        review.purchaseDate = invoicePurchaseTime(row.purchasedAt).stamp;
+        if (!review.purchaseDate) throw Error("購買日無法判讀，請重新整理並核對 OB 紀錄。");
+        if (!["primary","secondary"].includes(review.merchantProfile)) throw Error("請核對購買日並選擇開票帳號。");
         if (!Number.isSafeInteger(review.itemPrice) || review.itemPrice < 1 || !/^\d+$/.test(field("amount")) ||
             !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(review.customerEmail)) throw Error("請核對實收金額和 Email。");
         prompt = `已收款 ${formatMoney(review.itemPrice)}，尚未開票？\n${invoiceMerchantLabel(review.merchantProfile)} · ${review.customerEmail}\n確認後只建立待開立草稿。`;
@@ -11252,10 +11287,10 @@
         (scheduler.triggerCount > 1 ? "（排程重複）" : scheduler.installed ? "（已安裝）" : "（尚未安裝）");
       content.innerHTML = `
         <section class="admin-control invoice-toolbar">
-          <div><strong>發票管理</strong><div class="invoice-toolbar-meta"><span>上次同步：${escapeHtml(settings.lastSyncAt || "尚未完成")}</span><span>排程：${escapeHtml(scheduleText)}</span></div></div>
+          <div><strong>發票管理</strong><div class="invoice-toolbar-meta"><span>上次同步：${escapeHtml(settings.lastSyncAt || "尚未完成")}</span><span>排程：${escapeHtml(scheduleText)}</span></div>
+            <div class="item-meta">預設開票帳號依購買日（台灣時間）自動選擇。每年 3/15–4/30、11/15–12/31 用次要帳號，其餘用主要帳號。可逐筆手動切換。</div>
+          </div>
           <div class="invoice-toolbar-actions">
-            <label class="invoice-profile-field"><span>預設開票帳號（僅影響之後同步）</span><select id="invoice-default-merchant" class="admin-select"><option value="primary" ${String(settings.defaultMerchantProfile) === "secondary" ? "" : "selected"}>主要帳號</option><option value="secondary" ${String(settings.defaultMerchantProfile) === "secondary" ? "selected" : ""}>次要帳號</option></select></label>
-            <button class="compact-button" type="button" data-admin-action="set-invoice-default-merchant"><i data-lucide="save"></i>儲存預設帳號</button>
             <button class="compact-button" type="button" data-admin-action="open-manual-invoice"><i data-lucide="file-plus-2"></i>快速開票</button>
             <button class="compact-button" type="button" data-admin-action="sync-invoice-ob"><i data-lucide="refresh-cw"></i>立即同步 OB</button>
             ${scheduler.installed || scheduler.usesMain ? "" : '<button class="compact-button" type="button" data-admin-action="install-invoice-scheduler"><i data-lucide="clock"></i>安裝每日排程</button>'}
@@ -11299,7 +11334,18 @@
       const queue = (invoiceDashboard && invoiceDashboard.queue) || [];
       const selected = ids.map((id) => queue.find((item) => String(item.invoiceId) === id)).filter(Boolean);
       if (!selected.length) throw new Error("請先勾選要開立的發票。");
-      invoiceIssueDialogState = { invoiceIds: selected.map((item) => String(item.invoiceId)), mode: mode || "single" };
+      const confirmedMerchants = Object.create(null);
+      for (const invoice of selected) {
+        const id = String(invoice.invoiceId);
+        const field = document.querySelector('[data-invoice-field="merchantProfile"][data-invoice-id="' + CSS.escape(id) + '"]');
+        if (!["primary","secondary"].includes(invoice.merchantProfile)) throw new Error("請先確認並儲存開票帳號。");
+        if (field && field.value !== invoice.merchantProfile) {
+          field.focus();
+          throw new Error("開票帳號已變更，請先按「儲存資料」再開立。");
+        }
+        confirmedMerchants[id] = invoice.merchantProfile;
+      }
+      invoiceIssueDialogState = { invoiceIds: selected.map((item) => String(item.invoiceId)), confirmedMerchants, mode: mode || "single" };
       byId("invoice-issue-summary").innerHTML = selected.map((invoice) => {
         const taxId = String(invoice.invoiceKind) === "business" ? `｜統編 ${escapeHtml(invoice.customerIdentifier || "—")}` : "";
         return `<article class="invoice-confirm-card"><strong>${escapeHtml(invoiceMerchantLabel(invoice.merchantProfile))}${taxId}</strong><div class="item-meta">付款參考編號：${escapeHtml(invoice.paymentReferenceId || "—")}</div><div class="item-meta">Email：${escapeHtml(invoice.customerEmail || "—")}</div>${renderInvoiceItems(invoice.invoiceId)}<div class="item-meta"><strong>總額：${escapeHtml(formatMoney(invoice.salesAmount || 0))}</strong></div></article>`;
@@ -11361,6 +11407,21 @@
       list.scrollTop = 0;
     }
 
+    function updateQuickInvoiceMerchant(override = manualInvoiceState?.merchantOverride) {
+      const state = manualInvoiceState;
+      if (!manualInvoiceCurrent(state) || state.busy) return;
+      const date = invoiceField("purchase-date"), merchant = invoiceField("merchant");
+      date.max = getTaipeiDateStamp();
+      const automatic = date.value <= date.max ? invoiceMerchantForDate(date.value) : "";
+      state.merchantOverride = override;
+      if (!override) merchant.value = automatic;
+      invoiceField("auto-merchant").hidden = !override;
+      invoiceField("merchant-hint").textContent = !automatic ? "請選擇有效的購買日，最晚可選今天。" :
+        override ? "本筆已手動指定帳號，修改日期仍會保留。" :
+        "已依購買日自動選擇" + invoiceMerchantLabel(automatic) + "，可手動切換。";
+      invoiceField("paid").checked = false;
+    }
+
     function openManualInvoiceDialog() {
       const owner = monthDeskOwner("invoice_admin");
       if (!owner || manualInvoiceState) return;
@@ -11368,8 +11429,9 @@
       invoiceField("reference").value = "M-" + window.crypto.randomUUID().replaceAll("-", "");
       invoiceField("item-count").value = "1";
       invoiceField("item-word").value = "項";
-      invoiceField("merchant").value = invoiceDashboard?.settings?.defaultMerchantProfile === "secondary" ? "secondary" : "primary";
-      manualInvoiceState = {owner, token: authState.sessionToken, members: [], request: 0, busy: false};
+      invoiceField("purchase-date").value = getTaipeiDateStamp();
+      manualInvoiceState = {owner, token: authState.sessionToken, members: [], request: 0, busy: false, merchantOverride: false};
+      updateQuickInvoiceMerchant();
       setQuickInvoiceBusy(manualInvoiceState, false);
       renderInvoiceQuickItems();
       updateInvoiceQuickTotal();
@@ -11522,9 +11584,22 @@
         customReference: invoiceField("reference").value.trim(),
         customerEmail: invoiceField("email").value.trim(),
         customerName: invoiceField("name").value.trim(),
+        purchaseDate: invoiceField("purchase-date").value,
+        merchantOverride: state.merchantOverride,
         merchantProfile: invoiceField("merchant").value,
         itemCount: Number(invoiceField("item-count").value)
       };
+      const automatic = invoiceMerchantForDate(invoice.purchaseDate);
+      if (!automatic || invoice.purchaseDate > getTaipeiDateStamp()) {
+        updateQuickInvoiceMerchant();
+        invoiceQuickStatus("請核對購買日，不能晚於今天。", true);
+        return;
+      }
+      if (!["primary","secondary"].includes(invoice.merchantProfile) || (!invoice.merchantOverride && invoice.merchantProfile !== automatic)) {
+        updateQuickInvoiceMerchant(false);
+        invoiceQuickStatus("已依購買日更新開票帳號，請重新確認。", true);
+        return;
+      }
       const paid = invoiceField("paid").checked;
       if (!paid || !updateInvoiceQuickTotal() || !invoice.itemName || !invoice.itemWord || !invoice.customReference || !invoice.customerEmail) {
         invoiceQuickStatus("請填妥資料，確認已收款且尚未開票。", true);
@@ -11616,12 +11691,12 @@
       setButtonBusy(button, true, "開立中...");
       try {
         if (invoiceIssueDialogState.mode === "batch") {
-          const result = await callPostApi("issueInvoiceBatch", { invoiceIds: invoiceIssueDialogState.invoiceIds });
+          const result = await callPostApi("issueInvoiceBatch", { invoiceIds: invoiceIssueDialogState.invoiceIds, confirmedMerchants: invoiceIssueDialogState.confirmedMerchants });
           const summary = summarizeInvoiceIssueResults(result);
           const hasReview = summary.failed > 0 || summary.uncertain > 0;
           setNotice(`批次完成：已開立 ${summary.issued} 筆、失敗 ${summary.failed} 筆、結果待確認 ${summary.uncertain} 筆。${summary.uncertain ? " 請先至綠界查詢結果待確認的發票。" : ""}`, hasReview ? "error" : "success");
         } else {
-          const result = await callPostApi("issueInvoiceDraft", { invoiceId: invoiceIssueDialogState.invoiceIds[0] });
+          const result = await callPostApi("issueInvoiceDraft", { invoiceId: invoiceIssueDialogState.invoiceIds[0], confirmedMerchants: invoiceIssueDialogState.confirmedMerchants });
           if (result.status === "ISSUED") setNotice("發票已成功開立。");
           else if (result.status === "UNCERTAIN") setNotice("開立結果不明，請先至綠界查詢後再處理；系統不會直接重試。", "error");
           else setNotice(`發票未開立：${result.errorMessage || result.errorCode || "請到資料異常查看"}`, "error");
@@ -11642,18 +11717,6 @@
         } else {
           setNotice(`OB 訂單同步完成，新增或更新 ${Number(result.counters?.createdOrUpdated) || 0} 筆，新增課卡待確認 ${Number(result.counters?.manualReviews) || 0} 筆。`);
         }
-        await fetchInvoiceAdminDashboard(true);
-      } finally {
-        setButtonBusy(button, false, "");
-      }
-    }
-
-    async function setDefaultInvoiceMerchant(button) {
-      const merchantProfile = byId("invoice-default-merchant").value;
-      setButtonBusy(button, true, "儲存中...");
-      try {
-        await callPostApi("setDefaultInvoiceMerchant", { merchantProfile });
-        setNotice("預設開票帳號已更新；只影響之後新同步的發票。");
         await fetchInvoiceAdminDashboard(true);
       } finally {
         setButtonBusy(button, false, "");
@@ -13802,6 +13865,10 @@ https://sherryaerial-web.github.io/sub.html/
     byId("invoice-issue-confirm").addEventListener("click", async () => {
       try { await confirmInvoiceIssue(); } catch (error) { setNotice(error.message, "error"); }
     });
+    invoiceField("purchase-date").addEventListener("input", () => updateQuickInvoiceMerchant());
+    invoiceField("purchase-date").addEventListener("change", () => updateQuickInvoiceMerchant());
+    invoiceField("merchant").addEventListener("change", () => updateQuickInvoiceMerchant(true));
+    invoiceField("auto-merchant").addEventListener("click", () => updateQuickInvoiceMerchant(false));
     invoiceField("form").addEventListener("submit", submitManualInvoice);
     invoiceField("dialog").addEventListener("cancel", event => {
       event.preventDefault();
@@ -13965,10 +14032,6 @@ https://sherryaerial-web.github.io/sub.html/
         }
         if (action === "mark-invoice-external") {
           openExternalInvoiceDialog(button.dataset.invoiceId);
-          return;
-        }
-        if (action === "set-invoice-default-merchant") {
-          await setDefaultInvoiceMerchant(button);
           return;
         }
         if (action === "install-invoice-scheduler") {

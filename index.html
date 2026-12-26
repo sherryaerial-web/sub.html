@@ -873,7 +873,7 @@
     .invoice-toolbar-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--muted); font-size: 12px; }
     .invoice-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
     .invoice-profile-field { display: grid; min-width: min(100%, 260px); gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
-    .invoice-section-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .invoice-section-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
     .invoice-section-button { min-height: 40px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 750; }
     .invoice-section-button.active { background: var(--aqua-100); color: var(--sea-800); }
     .invoice-list { display: grid; gap: 12px; }
@@ -888,6 +888,23 @@
     .invoice-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }
     .invoice-field { display: grid; min-width: 0; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
     .invoice-field.full { grid-column: 1 / -1; }
+    #invoice-manual-form fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+    #invoice-manual-form :is(input, select, button) { min-width: 0; max-width: 100%; }
+    #invoice-manual-form .compact-button { min-height: 44px; overflow-wrap: anywhere; }
+    #invoice-manual-form .dialog-actions, .invoice-quick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    #invoice-manual-search { flex: 1 1 120px; }
+    #invoice-manual-results:not(:empty) { display: grid; gap: 5px; max-height: 160px; overflow-y: auto; }
+    #invoice-manual-results button { display: grid; justify-items: start; justify-content: start; text-align: left; gap: 2px; }
+    #invoice-manual-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 194px), 1fr)); max-height: 164px; overflow-y: auto; overscroll-behavior: contain; }
+    #invoice-manual-summary { overflow-wrap: anywhere; }
+    #invoice-manual-items .compact-button { justify-content: space-between; text-align: start; white-space: normal; gap: 8px; }
+    #invoice-manual-items .invoice-price { flex-shrink: 0; color: var(--sea-800); font-variant-numeric: tabular-nums; }
+    #invoice-manual-items .compact-button[aria-pressed="true"] { border-color: var(--sea-800); background: var(--aqua-100); }
+    .invoice-quick-pricing { display: grid; gap: 8px; grid-template-columns: 1.5fr 1fr 1fr; }
+    .invoice-quick-confirm { display: flex; align-items: center; gap: 8px; padding: 12px; background: var(--soft); border-radius: var(--radius); font-size: 14px; }
+    .invoice-quick-confirm input { width: 20px; height: 20px; accent-color: var(--sea-700); }
+    #invoice-manual-status:not(:empty) { margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+    #invoice-manual-status[role="alert"] { color: var(--danger); }
     .invoice-company-fields { display: contents; }
     .invoice-items { display: grid; gap: 5px; margin-top: 11px; padding: 10px; border-radius: 7px; background: var(--soft); }
     .invoice-item-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; color: var(--muted); font-size: 12px; }
@@ -1736,6 +1753,8 @@
       .invoice-card-head { align-items: stretch; flex-direction: column; }
       .invoice-status { align-self: flex-start; }
       .invoice-fields { grid-template-columns: 1fr; }
+      #invoice-manual-form :is(.text-input,.admin-select) { font-size: 16px; }
+      #invoice-manual-form .dialog-actions button { flex: 1 1 auto; }
       .invoice-field.full { grid-column: auto; }
       .invoice-batch-bar { bottom: calc(76px + env(safe-area-inset-bottom)); align-items: stretch; flex-direction: column; }
       .invoice-batch-bar button { width: 100%; justify-content: center; }
@@ -2873,18 +2892,48 @@
   </dialog>
 
   <dialog id="invoice-manual-dialog" aria-labelledby="invoice-manual-title" aria-describedby="invoice-manual-copy">
-    <form id="invoice-manual-form" class="dialog-body">
-      <h3 id="invoice-manual-title">新增手動發票</h3>
-      <p id="invoice-manual-copy" class="section-copy">適用於未經 OB 的匯款，例如課卡延期、商品或師資班。儲存後只會進入待開立，不會立刻呼叫綠界。</p>
-      <div class="invoice-fields">
-        <label class="invoice-field"><span>自訂編號</span><input id="invoice-manual-reference" class="text-input" type="text" maxlength="50" placeholder="例如 20261003001" required></label>
-        <label class="invoice-field"><span>收件 Email</span><input id="invoice-manual-email" class="text-input" type="email" required></label>
-        <label class="invoice-field"><span>客戶名稱（選填）</span><input id="invoice-manual-name" class="text-input" type="text" maxlength="100"></label>
-        <label class="invoice-field"><span>開票帳號</span><select id="invoice-manual-merchant" class="admin-select"><option value="primary">主要帳號</option><option value="secondary">次要帳號</option></select></label>
-        <label class="invoice-field full"><span>商品名稱</span><input id="invoice-manual-item-name" class="text-input" type="text" maxlength="100" placeholder="例如 課卡延期費用" required></label>
-        <label class="invoice-field"><span>數量</span><input id="invoice-manual-item-count" class="text-input" type="number" min="1" max="999" step="1" value="1" required></label>
-        <label class="invoice-field"><span>單價</span><input id="invoice-manual-item-price" class="text-input" type="number" min="1" step="1" inputmode="numeric" required></label>
-      </div>
+    <form id="invoice-manual-form" class="dialog-body" autocomplete="off">
+      <h3 id="invoice-manual-title" tabindex="-1" autofocus>快速開票</h3>
+      <p id="invoice-manual-copy" class="section-copy">現場收款有 OB 訂單時，請把訂單編號填入自訂編號，方便核對。新增手動發票草稿後，請到「待開立」確認開票。</p>
+      <fieldset id="invoice-manual-fields">
+        <div class="invoice-fields">
+          <div class="invoice-field full">
+            <label for="invoice-manual-search">查找學員（也可直接填寫 Email）</label>
+            <div class="invoice-quick-row">
+              <input id="invoice-manual-search" class="text-input" type="search" maxlength="100" enterkeyhint="search" placeholder="姓名或 Email，至少 2 個字">
+              <button id="invoice-manual-find" type="button" class="compact-button">搜尋</button>
+            </div>
+            <div id="invoice-manual-results" aria-live="polite"></div>
+          </div>
+          <label class="invoice-field"><span>收件 Email</span><input id="invoice-manual-email" class="text-input" type="email" required></label>
+          <label class="invoice-field"><span>客戶名稱（選填）</span><input id="invoice-manual-name" class="text-input" type="text" maxlength="100"></label>
+          <div class="invoice-field full">
+            <label for="invoice-manual-item-filter">常用品項</label>
+            <input id="invoice-manual-item-filter" class="text-input" type="search" maxlength="100" enterkeyhint="search" placeholder="找品項，例如 403 班外" aria-controls="invoice-manual-items">
+            <div class="invoice-quick-row" id="invoice-manual-items"></div>
+          </div>
+          <label class="invoice-field full"><span>商品名稱</span><input id="invoice-manual-item-name" class="text-input" type="text" maxlength="100" placeholder="例如 課卡延期費用" required></label>
+          <div class="invoice-field full invoice-quick-pricing">
+            <label class="invoice-field"><span>單價（元）</span><input id="invoice-manual-item-price" class="text-input" type="number" min="1" step="1" inputmode="numeric" required></label>
+            <label class="invoice-field"><span id="invoice-manual-count-label">數量</span><input id="invoice-manual-item-count" class="text-input" type="number" min="1" max="999" step="1" inputmode="numeric" value="1" required></label>
+            <label class="invoice-field"><span>單位</span><input id="invoice-manual-item-word" class="text-input" type="text" maxlength="6" value="項" required></label>
+          </div>
+          <div class="invoice-field full">
+            <div class="invoice-quick-row">
+              <button class="compact-button" type="button" id="invoice-manual-save-item">儲存常用品項</button>
+              <button class="compact-button" type="button" id="invoice-manual-remove-item" hidden>從常用移除</button>
+            </div>
+            <span>只調整本次單價時，不必儲存常用品項。</span>
+          </div>
+          <label class="invoice-field"><span>開票帳號</span><select id="invoice-manual-merchant" class="admin-select"><option value="primary">主要帳號</option><option value="secondary">次要帳號</option></select></label>
+          <label class="invoice-field"><span>自訂編號（可改填 OB 訂單編號）</span><input id="invoice-manual-reference" class="text-input" type="text" maxlength="50" required></label>
+          <label class="invoice-quick-confirm invoice-field full">
+            <input type="checkbox" id="invoice-manual-paid" required>
+            <span><span id="invoice-manual-summary"></span>我已確認收款 <strong id="invoice-manual-total" aria-live="polite"></strong>，這筆尚未開票</span>
+          </label>
+        </div>
+      </fieldset>
+      <div id="invoice-manual-status" role="status"></div>
       <div class="dialog-actions">
         <button id="invoice-manual-cancel" class="compact-button" type="button"><i data-lucide="arrow-left"></i>取消</button>
         <button id="invoice-manual-confirm" class="primary-button" type="submit"><i data-lucide="save"></i>建立待開立草稿</button>
@@ -3048,6 +3097,7 @@
     let extraCostRead = 0;
     let extraCostError = "";
     let invoiceDashboard = null;
+    let manualInvoiceState = null;
     let notificationDashboard = null;
     let notificationInbox = null;
     let inboxFilter = "all";
@@ -4151,10 +4201,10 @@
           else if (batch && route.preselectionId !== batch) route.preselectionId = "";
         }
         if (["view-practice", "view-mysubs"].includes(route.viewId)) {
-          const legacyMonth = /\b(\d{4})[/-](0[1-9]|1[0-2])[/-]\d{2}\b/.exec(item.content || "");
-          const month = url.searchParams.get("month");
-          route.recordMonth = route.rentalMonth || (/^\d{4}-(0[1-9]|1[0-2])$/.test(month || "") ? month :
-            legacyMonth ? legacyMonth[1] + "-" + legacyMonth[2] : "");
+          if (!url.searchParams.has("month") && !url.searchParams.has("rentalMonth")) {
+            const legacyMonth = /\b((?!0000)\d{4})[/-](0[1-9]|1[0-2])[/-]\d{2}\b/.exec(item.content || "");
+            if (legacyMonth) route.recordMonth = legacyMonth[1] + "-" + legacyMonth[2];
+          }
           route.recordIds = String(item.relatedId || "").split(",").filter(id => /^[a-z0-9_-]{1,128}$/i.test(id));
         }
         return route;
@@ -4831,6 +4881,7 @@
     }
 
     function monthlyOperationStatusLabel(item) {
+      if (item.notificationReviews?.length) return item.notificationPending ? "部分通知待核對，另有未發通知" : "通知待核對";
       if (item.reviewOnly) return "階段已結束，請核對紀錄";
       if (item.recordOnly) return "請假已關閉，月流程待補登";
       if (item.needsSync) return "需同步確認";
@@ -4874,7 +4925,17 @@
     }
 
     function monthlyNeedsReview(item) {
-      return Boolean(item.lastError || item.needsSync || item.status === "failed" || item.owner || item.followAt);
+      return Boolean(item.notificationReviews?.length || item.lastError || item.needsSync || item.status === "failed" || item.owner || item.followAt);
+    }
+
+    function renderMonthlyNoticeReviews(monthly) {
+      const reviews = (monthly?.operations || []).flatMap(item => (item.notificationReviews || []).map(result => {
+        const template = monthly.templates?.[result.id];
+        const audience = template?.audienceMode ? "（" + notificationAudienceLabel(template.audienceMode) + "）" : "";
+        return '<div>' + escapeHtml((template?.heading || item.label) + audience + "｜" + notificationChannelSummary(result)) + '</div>';
+      }));
+      return reviews.length ? '<div class="notice visible error" role="status"><strong>通知待核對</strong>' +
+        reviews.join("") + '<div>請查閱發送紀錄，以上通知不會整則重送。</div></div>' : "";
     }
 
     function monthlyWorkList(monthly) {
@@ -4931,13 +4992,14 @@
     function renderMonthlyOperationsPanel(data) {
       const monthly = data && data.monthlyOperations;
       if (!monthly) return "";
+      const reviews = renderMonthlyNoticeReviews(monthly);
       const system = monthly.systemState || {};
       const { pending: operations, history, reminders, pastReminders } = monthlyWorkList(monthly);
       const renderOperationRow = (item) => {
         const completed = item.status === "completed";
         const retryNotification = completed && item.notificationPending;
         const enabled = Boolean(item.canExecute) && (!completed || retryNotification);
-        const buttonLabel = item.reviewOnly ? "僅供核對" : retryNotification ? "重試通知" : (completed ? "已完成" : item.label);
+        const buttonLabel = item.reviewOnly || (item.notificationReviews?.length && !retryNotification) ? "僅供核對" : retryNotification ? "重試通知" : (completed ? "已完成" : item.label);
         return `
           <article class="monthly-operation-row${completed ? " is-completed" : ""}${!item.canExecute ? " is-blocked" : ""}">
             <div>
@@ -4980,7 +5042,7 @@
             ${nextOperation.lastError ? `<div class="item-meta error">${escapeHtml(nextOperation.lastError)}</div>` : ""}
           </div>
           <button class="${nextRetry ? "danger-button" : "primary-button"} inline-button" type="button" data-admin-action="execute-monthly-operation" data-operation-id="${escapeHtml(nextOperation.id)}"${nextEnabled ? "" : " disabled"}><i data-lucide="${nextRetry ? "refresh-cw" : "play"}"></i>${escapeHtml(nextRetry ? "重試通知" : nextOperation.label)}</button>
-        </article>` : `
+        </article>` : reviews ? "" : `
         <article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理操作</h3></div></article>`;
       const operationRows = operations.map(renderOperationRow).join("");
       const archived = history.concat(pastReminders);
@@ -5013,6 +5075,7 @@
             <button class="compact-button" type="button" data-admin-action="open-monthly-vvip"><i data-lucide="crown"></i>VVIP 管理</button>
           </div>
           ${monthly.schedule && monthly.schedule.substituteScheduleConflict ? '<div class="notice visible error">本月日期較緊，代課／特別課若要保留完整 5 天，會超過建議結束日；請依現況決定。</div>' : ""}
+          ${reviews}
           ${nextAction}
           <button class="compact-button" type="button" data-admin-go-tab="substituteIg"><i data-lucide="image"></i>製作 IG 代課公告</button>
           <details class="monthly-flow-details"><summary>查看完整流程</summary><div class="monthly-flow-body">
@@ -5247,8 +5310,8 @@
           const notice = result.notifications.find(item => item.id === "payroll_review_open");
           setNotice(`薪資已發布。${payrollNotificationSummary(notice)}`, notice.error ? "error" : "success");
         } else {
-          const notifications = (result.notifications || []).filter(item => !item.skipped);
-          const partial = notifications.some(item => item.inboxSaved === false || !item.accepted);
+          const notifications = (result.notifications || []).filter(item => !item.skipped || item.needsReview);
+          const partial = notifications.some(item => item.needsReview || item.inboxSaved === false || !item.accepted);
           const channels = notifications.map(notificationChannelSummary).join("。");
           setNotice(operation.label + "已完成。" + channels + (partial ? "。請先核對發送紀錄，勿重複發送。" : ""), partial ? "error" : "success");
         }
@@ -5267,6 +5330,7 @@
       const operation = pending.find(item => item.id === operationId) ||
         history.find(item => item.id === operationId && item.automaticCutoffOnly && !item.needsSync);
       if (!operation) throw new Error("找不到這個月度營運操作。");
+      if (operation.notificationReviews?.length && !operation.pendingNotificationIds?.length) throw new Error("通知待核對，請查閱發送紀錄，勿重複發送。");
       if (!operation.canExecute) throw new Error("請先完成上一個月度營運階段。");
       const retry = operation.status === "completed" && operation.notificationPending;
       let reviewMonth = "";
@@ -5421,6 +5485,7 @@
         : [];
       if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken || !authState.managementCapabilities.includes("course_admin")) obBatchState = null;
       if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) resetClaimPreselection();
+      if (manualInvoiceState && !manualInvoiceCurrent(manualInvoiceState)) closeManualInvoiceDialog();
       window.classroomAnnualUi?.checkSession();
       if (previousAccount !== authState.teacherName) {
         resetPracticeAndClaimDrafts();
@@ -5635,9 +5700,14 @@
         const batch = params.get("preselection");
         route.preselectionId = /^[A-Za-z0-9_-]{1,80}$/.test(batch) ? batch : "";
       }
-      if (viewId === "view-practice") {
-        route.rentalMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get("rentalMonth") || "")
-          ? params.get("rentalMonth") : "";
+      if (viewId === "view-practice" || viewId === "view-mysubs") {
+        // Push URLs carry a month only. Individual IDs come from the signed-in user's inbox.
+        const months = params.getAll("month").concat(params.getAll("rentalMonth"));
+        const rental = params.has("rentalMonth");
+        route.recordMonth = params.getAll("view").length === 1 && months.length === 1 &&
+          (!rental || viewId === "view-practice") && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(months[0])
+          ? months[0] : "";
+        if (viewId === "view-practice") route.rentalMonth = rental ? route.recordMonth : "";
       }
       if (viewId === "view-payroll" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get("month") || "")) {
         route.payrollMonth = params.get("month");
@@ -6046,7 +6116,7 @@
       const firstAdminTab = document.querySelector(".admin-tab[data-capability]:not([hidden])");
       const currentAdminTab = document.querySelector(`.admin-tab[data-admin-tab="${CSS.escape(activeAdminTab)}"]:not([hidden])`);
       if (firstAdminTab && (!preserveView || !currentAdminTab)) activeAdminTab = firstAdminTab.dataset.adminTab;
-      const route = getInitialAppRoute(window.location && window.location.search);
+      const route = getInitialAppRoute(authState.actingTeacherName ? "" : window.location && window.location.search);
       const payrollMonth = byId("payroll-month");
       if (!preserveView || !payrollMonth.value) payrollMonth.value = route.payrollMonth || getTaipeiDateStamp().slice(0, 7);
       const defaultView = authState.managementCapabilities.length ? "view-admin" : "view-home";
@@ -6064,9 +6134,10 @@
         syncMobileTabState(targetView);
         byId("back-button").classList.toggle("visible", !["view-home", "view-account", "view-admin"].includes(targetView));
       } else {
+        if (targetView === "view-mysubs") byId("my-subs-month").value = route.recordMonth || "";
         switchView(targetView, route);
+        if (targetView === "view-practice" && route.recordMonth) openMyPracticeBookings(route.recordMonth, route);
       }
-      if (targetView === "view-practice" && route.rentalMonth) openMyPracticeBookings(route.rentalMonth);
       refreshIcons();
       initializePushForSession();
       if (targetView !== "view-inbox") fetchNotificationInbox();
@@ -6157,6 +6228,7 @@
       extraCostMonth = "";
       extraCostError = "";
       extraCostRead++;
+      if (manualInvoiceState) closeManualInvoiceDialog();
       invoiceDashboard = null;
       activeInvoiceTab = "pending";
       invoiceIssueDialogState = null;
@@ -10517,7 +10589,7 @@
         }
         if (badge.dataset.adminCount === "invoices") {
           badge.textContent = invoiceDashboard
-            ? String((invoiceDashboard.queue || []).filter((item) => ["PENDING", "INVALID", "FAILED", "UNCERTAIN", "REFUND_REVIEW"].includes(String(item.status))).length)
+            ? String((invoiceDashboard.manualReviews || []).length + (invoiceDashboard.queue || []).filter((item) => ["PENDING", "INVALID", "FAILED", "UNCERTAIN", "REFUND_REVIEW"].includes(String(item.status))).length)
             : "—";
           return;
         }
@@ -10783,6 +10855,7 @@
     function renderAdminHome() {
       const content = byId("admin-tab-content");
       const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
+      const reviews = renderMonthlyNoticeReviews(monthly);
       const nextStep = getMonthlyHomeNextStep(monthly);
       const nextOperation = nextStep && nextStep.kind === "operation" ? nextStep.item : null;
       const nextRetry = Boolean(nextOperation && nextOperation.status === "completed" && nextOperation.notificationPending);
@@ -10809,7 +10882,7 @@
           <div class="item-meta">建議時間：${escapeHtml(formatMonthlyOperationsAt(nextStep.recommendedAt))}</div>
           <div class="monthly-operation-status"><span class="status-pill">請確認 OB 後正式開放</span></div>
         </div>
-      </article>` : `<article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理流程</h3></div></article>`;
+      </article>` : reviews ? "" : `<article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理流程</h3></div></article>`;
       const mainOperations = adminDashboard && adminDashboard.operations;
       const taskOptions = () => ({ pages: mainAssuranceState.pages, today: getTaipeiToday(),
         invitationCourseMonth: invitationMonth(adminDashboard?.invitationCourseMonth) });
@@ -10828,6 +10901,7 @@
         <section class="admin-home-card">
           <div class="admin-panel-heading"><h3>本月流程</h3><button class="compact-button" type="button" data-admin-go-section="operations">查看完整流程</button></div>
           ${renderMonthlyCloseStamp()}
+          ${reviews}
           ${monthly ? `<div class="item-meta" style="margin-bottom:10px">${escapeHtml(monthly.month)}｜一般預約日 ${escapeHtml(monthly.schedule && monthly.schedule.bookingDate)}</div>${nextAction}` : '<div class="state">載入本月流程中...</div>'}
         </section>
         <section id="admin-shortcut-card" class="admin-home-card" data-access="${escapeHtml(adminShortcutAccessKey())}">${renderAdminShortcutCard()}</section>
@@ -10858,12 +10932,13 @@
       if (!invoice || String(invoice.status) !== "PENDING" || String(invoice.invoiceKind || "personal") !== "personal") return false;
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(invoice.customerEmail || "").trim())) return false;
       const salesAmount = Number(invoice.salesAmount);
-      if (!Number.isInteger(salesAmount) || salesAmount < 0) return false;
+      if (!Number.isInteger(salesAmount) || salesAmount < 1) return false;
       const rows = invoiceItemsFor(invoice.invoiceId, items);
       if (!rows.length) return false;
       let total = 0;
       for (const row of rows) {
         const count = Number(row.itemCount);
+        if (!String(row.itemPrice ?? "").trim() || !String(row.itemAmount ?? "").trim()) return false;
         const price = Number(row.itemPrice);
         const amount = Number(row.itemAmount);
         if (!Number.isInteger(count) || count < 1 || !Number.isInteger(price) || price < 0 ||
@@ -10939,7 +11014,7 @@
       if (["PENDING", "INVALID", "FAILED", "UNCERTAIN"].includes(status)) {
         actions += `<button class="compact-button" type="button" data-admin-action="mark-invoice-external" data-invoice-id="${escapeHtml(invoice.invoiceId)}"><i data-lucide="badge-check"></i>已在綠界開立</button>`;
       }
-      const sourceLabel = String(invoice.sourceType) === "MANUAL" ? "手動建立" : "OB 同步";
+      const sourceLabel = invoice.sourceType === "OB_MANUAL" ? "OB 課卡已核對" : String(invoice.sourceType) === "MANUAL" ? "手動建立" : "OB 同步";
       return `<article class="invoice-card" data-invoice-card="${escapeHtml(invoice.invoiceId)}">
         <div class="invoice-card-head"><div class="invoice-card-title"><strong>${escapeHtml(customerLabel)}</strong><div class="item-meta">付款參考編號：${escapeHtml(invoice.paymentReferenceId || "—")}｜${escapeHtml(sourceLabel)}｜購買時間：${escapeHtml(invoice.purchasedAt || "—")}</div><div class="item-meta">${escapeHtml(invoiceMerchantLabel(invoice.merchantProfile))}｜總額 ${escapeHtml(formatMoney(invoice.salesAmount || 0))}${invoice.ecpayInvoiceNo ? `｜發票號碼 ${escapeHtml(invoice.ecpayInvoiceNo)}` : ""}</div></div><span class="invoice-status ${presentation.className}">${escapeHtml(presentation.label)}</span></div>
         ${renderInvoiceItems(invoice.invoiceId)}
@@ -10951,10 +11026,15 @@
       </article>`;
     }
 
+    function invoiceAuditLabel(value) {
+      const copy = {PASS_REVIEW:"課卡核對", PASS_PAYMENT_CONFIRMED:"課卡收款確認", QUICK_ITEM_SAVED:"儲存常用品項", QUICK_ITEM_REMOVED:"移除常用品項", gift:"贈送", linked:"已核對同筆草稿", external:"已開過", paid:"已收款", waiting:"待確認", closed:"已移出待確認"};
+      return Object.hasOwn(copy,value) ? copy[value] : value;
+    }
+
     function renderInvoiceAuditRows() {
       const audit = (invoiceDashboard && invoiceDashboard.audit) || [];
       if (!audit.length) return '<div class="state">目前沒有發票操作紀錄</div>';
-      return `<div class="invoice-list">${audit.map((entry) => `<article class="invoice-card"><div class="invoice-card-head"><div class="invoice-card-title"><strong>${escapeHtml(entry.action || "操作")}</strong><div class="item-meta">${escapeHtml(entry.createdAt || "—")}｜${escapeHtml(entry.actor || "系統")}｜發票 ${escapeHtml(entry.invoiceId || "—")}</div></div><span class="invoice-status">${escapeHtml(entry.result || "—")}</span></div>${entry.detail ? `<div class="item-meta">${escapeHtml(entry.detail)}</div>` : ""}</article>`).join("")}</div>`;
+      return `<div class="invoice-list">${audit.map((entry) => `<article class="invoice-card"><div class="invoice-card-head"><div class="invoice-card-title"><strong>${escapeHtml(invoiceAuditLabel(entry.action) || "操作")}</strong><div class="item-meta">${escapeHtml(entry.createdAt || "—")}｜${escapeHtml(entry.actor || "系統")}｜發票 ${escapeHtml(entry.invoiceId || "—")}</div></div><span class="invoice-status">${escapeHtml(invoiceAuditLabel(entry.result) || "—")}</span></div>${entry.detail ? `<div class="item-meta">${escapeHtml(entry.detail)}</div>` : ""}</article>`).join("")}</div>`;
     }
 
     function renderExtraCosts() {
@@ -11056,6 +11136,96 @@
       } finally { refresh.disabled = false; }
     }
 
+    function reviewTaipeiTime(value) {
+      const date = new Date(value);
+      return Number.isFinite(date.getTime()) ? date.toLocaleString("zh-TW", {
+        timeZone: "Asia/Taipei", year:"numeric", month:"numeric", day:"numeric",
+        hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+      }) : "時間待核對";
+    }
+
+    function renderPassInvoiceReviews() {
+      const rows = invoiceDashboard?.manualReviews || [];
+      const methods = {"Bank Transfer":"銀行匯款",Free:"免費",Cash:"現金",Other:"其他","Credit card at business":"現場刷卡"};
+      const secondary = invoiceDashboard?.settings?.defaultMerchantProfile === "secondary";
+      return `<section class="admin-control">
+        <strong>課卡待確認</strong>
+        <div class="item-meta">已核帳的銀行匯款若疑似重複，請先核對原單。抽獎、贈送等免費加卡不用處理，也不用按「已開過」。</div>
+        <div class="item-meta">現金收款請讓學員先送出 OB 購物車。現金與現場刷卡不會自動匯入，請核對訂單，確認未開票後用「快速開票」建立草稿。</div>
+        </section><div class="invoice-list">${rows.map((row,i) => {
+          const transfer = String(row.paymentMethod || "").trim().toLowerCase() === "bank transfer";
+          const method = transfer ? "銀行匯款" : Object.hasOwn(methods,row.paymentMethod) ? methods[row.paymentMethod] : row.paymentMethod || "未提供付款方式";
+          const choices = [["paid","已收款，建立草稿"],["gift","抽獎／贈送"],["external","已開過"]].filter(([key]) => key !== "gift" || !transfer);
+          const related = (row.matches || []).map((match,index) =>
+            `<div class="item-meta">可能與 ${escapeHtml(match.reference)}（${escapeHtml(invoiceStatusPresentation(match.status).label || match.status)} · ${escapeHtml(formatMoney(match.amount))}）重複。請先查原紀錄。
+             <button class="compact-button" type="button" data-admin-action="review-invoice-pass" data-decision="linked" data-match="${index}" data-purchase="${escapeHtml(row.obPurchaseId)}" data-version="${Number(row.version)}">同一筆，沿用原紀錄</button></div>`).join("");
+          return `<article class="invoice-card" data-review-row="${i}">
+            <div class="invoice-card-title"><strong>${escapeHtml(row.customerName || "未提供姓名")} · ${escapeHtml(row.itemName || "課卡名稱待核對")}</strong>
+            <div class="item-meta">${escapeHtml(reviewTaipeiTime(row.purchasedAt))} · OB 購卡 #${escapeHtml(row.obPurchaseId)} · ${escapeHtml(method)} · ${row.itemPrice == null ? "金額未提供" : escapeHtml(formatMoney(row.itemPrice))}</div></div>
+            <div class="invoice-fields">
+              <label class="invoice-field"><span>收件 Email</span><input class="text-input" type="email" autocomplete="off" data-review="email" maxlength="254" value="${escapeHtml(row.customerEmail || "")}"></label>
+              <label class="invoice-field"><span>實收金額（元）</span><input class="text-input" type="number" min="1" step="1" inputmode="numeric" data-review="amount" value="${row.itemPrice > 0 ? escapeHtml(String(row.itemPrice)) : ""}"></label>
+              <label class="invoice-field"><span>開票帳號</span><select data-review="merchant" class="admin-select"><option value="primary" ${!secondary ? "selected" : ""}>主要帳號</option><option value="secondary" ${secondary ? "selected" : ""}>次要帳號</option></select></label>
+              <label class="invoice-field"><span>備註（選填）</span><input type="text" data-review="note" maxlength="500" class="text-input" placeholder="例如已開立的發票號碼"></label>
+            </div>
+            ${related}
+            <div class="admin-item-actions">${choices.map(([key,label]) =>
+              `<button class="compact-button" type="button" data-admin-action="review-invoice-pass" data-decision="${key}" data-purchase="${escapeHtml(row.obPurchaseId)}" data-version="${Number(row.version)}">${label}</button>`).join("")}</div>
+          </article>`;
+        }).join("") || '<div class="state">目前沒有待確認的課卡</div>'}</div>`;
+    }
+
+    async function reviewInvoicePass(button) {
+      const card = button.closest("[data-review-row]");
+      const owner = monthDeskOwner("invoice_admin"), token = authState.sessionToken;
+      if (!card || card.dataset.saving || !owner) return;
+      const {purchase,version,decision} = button.dataset;
+      const row = invoiceDashboard?.manualReviews?.[Number(card.dataset.reviewRow)];
+      if (!row || String(row.obPurchaseId) !== purchase || String(row.version) !== version) throw Error("清單已更新，請重新核對這筆課卡。");
+      if (!["paid","gift","external","linked"].includes(decision)) throw Error("請重新選擇處理方式。");
+      const field = key => card.querySelector('[data-review="'+key+'"]').value.trim();
+      const review = {obPurchaseId:purchase,version:row.version,decision,note:field("note")};
+      let prompt = decision === "gift" ? "確認這是贈送的課卡？只記錄處理結果，不會開票。" : "確認這筆已經開過發票？只記錄處理結果，不會再次開票。";
+      if (decision === "linked") {
+        const match = row.matches?.[Number(button.dataset.match)];
+        if (!match?.invoiceId) throw Error("請先更新清單，核對原紀錄。");
+        review.linkedInvoiceId = match.invoiceId;
+        prompt = `確定是同一筆收款？沿用 ${match.reference}（${formatMoney(match.amount)}），不會新增或變更原本的發票草稿。`;
+      }
+      if (decision === "paid") {
+        Object.assign(review,{customerName:row.customerName,customerEmail:field("email"),itemPrice:Number(field("amount")),merchantProfile:field("merchant")});
+        if (!Number.isSafeInteger(review.itemPrice) || review.itemPrice < 1 || !/^\d+$/.test(field("amount")) ||
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(review.customerEmail)) throw Error("請核對實收金額和 Email。");
+        prompt = `已收款 ${formatMoney(review.itemPrice)}，尚未開票？\n${invoiceMerchantLabel(review.merchantProfile)} · ${review.customerEmail}\n確認後只建立待開立草稿。`;
+      }
+      if (!window.confirm(`OB #${purchase} · ${row.customerName || row.customerEmail || "未提供姓名"}\n${row.itemName}\n${prompt}`)) return;
+      const current = () => token === authState.sessionToken && owner === monthDeskOwner("invoice_admin");
+      card.dataset.saving = "true";
+      const controls = Array.from(card.querySelectorAll("button,input,select"));
+      controls.forEach(el => el.disabled = true);
+      let done = false;
+      try {
+        let result = await callPostApi("resolveInvoicePassReview",{review});
+        if (!current()) return;
+        if (result?.possibleDuplicate) {
+          if (!window.confirm(result.message + "\n若已有同筆草稿，請取消。確定是另一筆交易才繼續。")) return;
+          result = await callPostApi("resolveInvoicePassReview",{review:{...review,allowDuplicate:true}});
+          if (!current()) return;
+        }
+        if (result?.decision !== decision || String(result.obPurchaseId) !== purchase || (decision === "paid" && !result.invoiceId)) throw Error("尚無法確認處理結果，請更新清單核對，勿重複送出。");
+        done = true;
+        if (invoiceDashboard) invoiceDashboard.manualReviews = (invoiceDashboard.manualReviews || []).filter(x => String(x.obPurchaseId) !== purchase);
+        if (activeInvoiceTab === "reviews" && activeAdminTab === "invoices") renderInvoiceAdminTab();
+        setNotice(decision === "linked" ? "已沿用原紀錄，未新增草稿。" : decision === "paid" ? "已加入待開立，尚未開票。" : (decision === "gift" ? "已記錄贈送。" : "已記錄這筆開過發票。"));
+        await fetchInvoiceAdminDashboard();
+      } finally {
+        if (!done && current()) {
+          delete card.dataset.saving;
+          controls.forEach(el => el.disabled = false);
+        }
+      }
+    }
+
     function renderInvoiceAdminTab() {
       const content = byId("admin-tab-content");
       if (!invoiceDashboard) {
@@ -11067,6 +11237,7 @@
       const scheduler = invoiceDashboard.scheduler || {};
       const definitions = [
         ["pending", "待開立", ["PENDING"]],
+        ["reviews", "課卡待確認", []],
         ["invalid", "資料異常", ["INVALID", "FAILED", "UNCERTAIN"]],
         ["issued", "已開立", ["ISSUED", "EXTERNAL_ISSUED", "REFUND_RESOLVED"]],
         ["refunds", "退款待處理", ["REFUND_REVIEW"]],
@@ -11085,16 +11256,16 @@
           <div class="invoice-toolbar-actions">
             <label class="invoice-profile-field"><span>預設開票帳號（僅影響之後同步）</span><select id="invoice-default-merchant" class="admin-select"><option value="primary" ${String(settings.defaultMerchantProfile) === "secondary" ? "" : "selected"}>主要帳號</option><option value="secondary" ${String(settings.defaultMerchantProfile) === "secondary" ? "selected" : ""}>次要帳號</option></select></label>
             <button class="compact-button" type="button" data-admin-action="set-invoice-default-merchant"><i data-lucide="save"></i>儲存預設帳號</button>
-            <button class="compact-button" type="button" data-admin-action="open-manual-invoice"><i data-lucide="file-plus-2"></i>新增手動發票</button>
+            <button class="compact-button" type="button" data-admin-action="open-manual-invoice"><i data-lucide="file-plus-2"></i>快速開票</button>
             <button class="compact-button" type="button" data-admin-action="sync-invoice-ob"><i data-lucide="refresh-cw"></i>立即同步 OB</button>
             ${scheduler.installed || scheduler.usesMain ? "" : '<button class="compact-button" type="button" data-admin-action="install-invoice-scheduler"><i data-lucide="clock"></i>安裝每日排程</button>'}
           </div>
         </section>
         <nav class="invoice-section-nav" role="tablist" aria-label="發票處理狀態">${definitions.map(([key, label, statuses]) => {
-          const count = key === "audit" ? ((invoiceDashboard.audit || []).length) : queue.filter((item) => statuses.includes(String(item.status))).length;
+          const count = key === "reviews" ? (invoiceDashboard.manualReviews || []).length : key === "audit" ? ((invoiceDashboard.audit || []).length) : queue.filter((item) => statuses.includes(String(item.status))).length;
           return `<button class="invoice-section-button ${activeInvoiceTab === key ? "active" : ""}" type="button" role="tab" aria-selected="${activeInvoiceTab === key ? "true" : "false"}" data-admin-action="switch-invoice-tab" data-invoice-tab="${key}">${label} ${count}</button>`;
         }).join("")}</nav>
-        ${activeInvoiceTab === "audit" ? renderInvoiceAuditRows() : `<div class="invoice-list">${visible.map(renderInvoiceCard).join("") || `<div class="state">目前沒有${escapeHtml(activeDefinition[1])}發票</div>`}</div>`}
+        ${activeInvoiceTab === "reviews" ? renderPassInvoiceReviews() : activeInvoiceTab === "audit" ? renderInvoiceAuditRows() : `<div class="invoice-list">${visible.map(renderInvoiceCard).join("") || `<div class="state">目前沒有${escapeHtml(activeDefinition[1])}發票</div>`}</div>`}
         ${activeInvoiceTab === "pending" ? `<div class="invoice-batch-bar"><span>只有資料完整的個人待開立發票可批次處理（目前 ${eligible.length} 筆）</span><button class="primary-button inline-button" type="button" data-admin-action="issue-invoice-batch" ${eligible.length ? "" : "disabled"}><i data-lucide="send"></i>確認勾選後批次開立</button></div>` : ""}`;
       refreshIcons();
     }
@@ -11146,44 +11317,245 @@
       else dialog.hidden = true;
     }
 
+    const invoiceField = key => byId("invoice-manual-" + key);
+
+    function manualInvoiceCurrent(state) {
+      return !!state && state === manualInvoiceState && state.owner === monthDeskOwner("invoice_admin")
+        && state.token === authState.sessionToken;
+    }
+
+    function invoiceQuickStatus(text, error = false) {
+      const status = invoiceField("status");
+      status.setAttribute("role", error ? "alert" : "status");
+      status.textContent = text;
+    }
+
+    function setQuickInvoiceBusy(state, busy) {
+      state.busy = busy;
+      invoiceField("fields").disabled = busy;
+      invoiceField("confirm").disabled = busy;
+      invoiceField("cancel").disabled = busy;
+    }
+
+    function renderInvoiceQuickItems() {
+      const items = [...(invoiceDashboard?.quickItems || [])];
+      for (const itemName of ["課卡延期", "周邊商品", "其他費用"]) {
+        if (!items.some(row => row.itemName === itemName)) {
+          items.push({itemName, itemPrice: null, itemWord: itemName === "周邊商品" ? "件" : "項"});
+        }
+      }
+      manualInvoiceState.items = items;
+      invoiceField("item-filter").value = "";
+      filterInvoiceQuickItems();
+    }
+
+    function filterInvoiceQuickItems() {
+      if (!manualInvoiceCurrent(manualInvoiceState)) return;
+      const tokens = String(invoiceField("item-filter").value || "").toLowerCase().split(/\s+/).filter(Boolean);
+      const list = invoiceField("items");
+      list.innerHTML = manualInvoiceState.items.map((item,index) => {
+        if (!tokens.every(text => item.itemName.toLowerCase().includes(text))) return "";
+        const label = item.itemPrice ? formatMoney(item.itemPrice) + "／" + item.itemWord : "填單價";
+        return `<button class="compact-button" type="button" data-quick-item="${index}" aria-pressed="${item.itemName === invoiceField("item-name").value}"><span>${escapeHtml(item.itemName)}</span><span class="invoice-price">${escapeHtml(label)}</span></button>`;
+      }).join("") || '<div class="item-meta" role="status">找不到常用品項，可在下方手動填寫。</div>';
+      list.scrollTop = 0;
+    }
+
     function openManualInvoiceDialog() {
-      byId("invoice-manual-form").reset();
-      byId("invoice-manual-item-count").value = "1";
-      byId("invoice-manual-merchant").value = String(invoiceDashboard?.settings?.defaultMerchantProfile) === "secondary" ? "secondary" : "primary";
-      const dialog = byId("invoice-manual-dialog");
+      const owner = monthDeskOwner("invoice_admin");
+      if (!owner || manualInvoiceState) return;
+      invoiceField("form").reset();
+      invoiceField("reference").value = "M-" + window.crypto.randomUUID().replaceAll("-", "");
+      invoiceField("item-count").value = "1";
+      invoiceField("item-word").value = "項";
+      invoiceField("merchant").value = invoiceDashboard?.settings?.defaultMerchantProfile === "secondary" ? "secondary" : "primary";
+      manualInvoiceState = {owner, token: authState.sessionToken, members: [], request: 0, busy: false};
+      setQuickInvoiceBusy(manualInvoiceState, false);
+      renderInvoiceQuickItems();
+      updateInvoiceQuickTotal();
+      invoiceQuickStatus(invoiceDashboard?.quickItemsWarning || "", !!invoiceDashboard?.quickItemsWarning);
+      const dialog = invoiceField("dialog");
       if (dialog.showModal) dialog.showModal();
       else dialog.hidden = false;
-      byId("invoice-manual-reference").focus();
-      refreshIcons();
+      invoiceField("form").scrollTop = 0;
+      invoiceField("title").focus();
     }
 
     function closeManualInvoiceDialog() {
-      const dialog = byId("invoice-manual-dialog");
+      manualInvoiceState = null;
+      const dialog = invoiceField("dialog");
       if (dialog.close) dialog.close();
       else dialog.hidden = true;
+      invoiceField("form").reset();
+      invoiceField("results").innerHTML = "";
+      invoiceField("items").innerHTML = "";
+      invoiceQuickStatus("");
+    }
+
+    function clearInvoiceMembers() {
+      if (!manualInvoiceState) return;
+      manualInvoiceState.request++;
+      manualInvoiceState.members = [];
+      invoiceField("results").innerHTML = "";
+    }
+
+    async function searchInvoiceMembers() {
+      const state = manualInvoiceState;
+      if (!manualInvoiceCurrent(state) || state.busy) return;
+      clearInvoiceMembers();
+      const query = invoiceField("search").value.trim();
+      const results = invoiceField("results");
+      if (query.length < 2) {
+        results.textContent = "請輸入至少 2 個字，或直接輸入收件 Email。";
+        return;
+      }
+      const request = state.request;
+      const current = () => manualInvoiceCurrent(state) && request === state.request;
+      results.textContent = "搜尋中…";
+      try {
+        const result = await callPostApi("getInvoiceMembers", {query});
+        if (!current()) return;
+        state.members = result.members || [];
+        if (!state.members.length) {
+          results.textContent = "查無學員，請改用 Email 搜尋或直接輸入收件資料。";
+          return;
+        }
+        results.innerHTML = state.members.map((member,index) =>
+          `<button type="button" class="compact-button" data-quick-member="${index}"><strong>${escapeHtml(member.customerName || "未填姓名")}</strong><span>${escapeHtml(member.customerEmail || "請手動填寫 Email")}</span></button>`
+        ).join("");
+      } catch (error) {
+        if (current()) results.textContent = (error.message || "搜尋失敗。") + " 可直接輸入收件資料。";
+      }
+    }
+
+    function selectInvoiceMember(index) {
+      if (!manualInvoiceCurrent(manualInvoiceState)) return;
+      const member = manualInvoiceState.members[index];
+      if (!member) return;
+      invoiceField("name").value = member.customerName || "";
+      invoiceField("email").value = member.customerEmail || "";
+      invoiceField("search").value = "";
+      clearInvoiceMembers();
+      updateInvoiceQuickTotal();
+      if (!member.customerEmail) invoiceField("email").focus();
+    }
+
+    function selectInvoiceQuickItem(index) {
+      if (!manualInvoiceCurrent(manualInvoiceState)) return;
+      const item = manualInvoiceState.items[index];
+      if (!item) return;
+      invoiceField("item-name").value = item.itemName;
+      invoiceField("item-word").value = item.itemWord || "項";
+      invoiceField("item-price").value = item.itemPrice ? String(item.itemPrice) : "";
+      const extension = item.itemName === "課卡延期" && item.itemWord === "點";
+      invoiceField("item-count").value = extension ? "" : "1";
+      updateInvoiceQuickTotal();
+      if (extension) invoiceField("item-count").focus();
+      else if (!item.itemPrice) invoiceField("item-price").focus();
+    }
+
+    function readInvoiceQuickItem() {
+      return {
+        itemName: invoiceField("item-name").value.trim(),
+        itemWord: invoiceField("item-word").value.trim(),
+        itemPrice: Number(invoiceField("item-price").value),
+      };
+    }
+
+    function updateInvoiceQuickTotal() {
+      const {itemPrice, itemName, itemWord} = readInvoiceQuickItem();
+      invoiceField("count-label").textContent = itemName === "課卡延期" && itemWord === "點" ? "延長點數" : "數量";
+      invoiceField("items").querySelectorAll("[data-quick-item]").forEach(button => {
+        button.setAttribute("aria-pressed", String(manualInvoiceState?.items[button.dataset.quickItem]?.itemName === itemName));
+      });
+      const count = Number(invoiceField("item-count").value);
+      const valid = Number.isSafeInteger(itemPrice) && itemPrice > 0 && Number.isInteger(count) &&
+        count >= 1 && count <= 999 && Number.isSafeInteger(count * itemPrice);
+      invoiceField("summary").textContent = valid && itemName ? itemName + " × " + count + itemWord + "，" : "";
+      invoiceField("total").textContent = valid ? formatMoney(count * itemPrice) : "（請核對單價與數量）";
+      invoiceField("paid").checked = false;
+      const saved = manualInvoiceState?.items.some(row => row.itemPrice && row.itemName === itemName);
+      invoiceField("remove-item").hidden = !saved;
+      invoiceField("save-item").textContent = saved ? "更新常用品項" : "儲存常用品項";
+      return valid;
+    }
+
+    async function saveInvoiceQuickItem(remove) {
+      const state = manualInvoiceState;
+      if (!manualInvoiceCurrent(state) || state.busy) return;
+      const item = readInvoiceQuickItem();
+      const previous = state.items.find(row => row.itemPrice && row.itemName === item.itemName);
+      if (remove && !previous) return;
+      if (!remove && (!item.itemName || !item.itemWord || !Number.isSafeInteger(item.itemPrice) || item.itemPrice < 1)) {
+        invoiceQuickStatus("請填寫品名、單位及正整數單價，再儲存常用品項。", true);
+        return;
+      }
+      const operation = remove ? "移除" : previous ? "更新" : "儲存";
+      const details = remove ? "" : `（每${item.itemWord} ${formatMoney(item.itemPrice)}）`;
+      if (!window.confirm(`確定要${operation}共用常用品項「${item.itemName}」${details}？其他開票人員也會看到變更。`)) return;
+      setQuickInvoiceBusy(state, true);
+      invoiceQuickStatus("更新常用品項中…");
+      try {
+        const result = await callPostApi("saveInvoiceQuickItem", {item:{
+          ...(remove ? previous : item), remove,
+          previousPrice: previous?.itemPrice ?? null, previousWord: previous?.itemWord ?? null
+        }});
+        if (!manualInvoiceCurrent(state)) return;
+        invoiceDashboard.quickItems = result.quickItems;
+        renderInvoiceQuickItems();
+        updateInvoiceQuickTotal();
+        invoiceQuickStatus("已" + operation + "常用品項，尚未建立草稿。");
+      } catch (error) {
+        if (manualInvoiceCurrent(state)) invoiceQuickStatus(error.message, true);
+      } finally {
+        if (manualInvoiceCurrent(state)) setQuickInvoiceBusy(state,false);
+      }
     }
 
     async function submitManualInvoice(event) {
       event.preventDefault();
-      const button = byId("invoice-manual-confirm");
-      setButtonBusy(button, true, "建立中...");
-      try {
-        await callPostApi("createManualInvoice", { invoice: {
-          customReference: byId("invoice-manual-reference").value.trim(),
-          customerEmail: byId("invoice-manual-email").value.trim(),
-          customerName: byId("invoice-manual-name").value.trim(),
-          merchantProfile: byId("invoice-manual-merchant").value,
-          itemName: byId("invoice-manual-item-name").value.trim(),
-          itemCount: Number(byId("invoice-manual-item-count").value),
-          itemPrice: Number(byId("invoice-manual-item-price").value),
-        } });
-        closeManualInvoiceDialog();
-        activeInvoiceTab = "pending";
-        setNotice("手動發票草稿已建立，尚未呼叫綠界；確認資料後再勾選批次開立。");
-        await fetchInvoiceAdminDashboard(true);
-      } finally {
-        setButtonBusy(button, false, "");
+      const state = manualInvoiceState;
+      if (!manualInvoiceCurrent(state) || state.busy) return;
+      const invoice = {
+        ...readInvoiceQuickItem(),
+        quickEntry: true, allowDuplicate: false,
+        customReference: invoiceField("reference").value.trim(),
+        customerEmail: invoiceField("email").value.trim(),
+        customerName: invoiceField("name").value.trim(),
+        merchantProfile: invoiceField("merchant").value,
+        itemCount: Number(invoiceField("item-count").value)
+      };
+      const paid = invoiceField("paid").checked;
+      if (!paid || !updateInvoiceQuickTotal() || !invoice.itemName || !invoice.itemWord || !invoice.customReference || !invoice.customerEmail) {
+        invoiceQuickStatus("請填妥資料，確認已收款且尚未開票。", true);
+        return;
       }
+      invoiceField("paid").checked = true;
+      setQuickInvoiceBusy(state, true);
+      invoiceQuickStatus("建立草稿中…");
+      try {
+        let result = await callPostApi("createManualInvoice", {invoice});
+        if (!manualInvoiceCurrent(state)) return;
+        if (result?.possibleDuplicate) {
+          const warning = result.message || "查到相似交易。";
+          if (!window.confirm(warning + "\n請先核對收款紀錄。確定這是另一筆交易，要另建草稿嗎？")) {
+            invoiceQuickStatus("未建立新草稿，請先核對先前的交易。");
+            return;
+          }
+          result = await callPostApi("createManualInvoice", {invoice:{...invoice,allowDuplicate:true}});
+          if (!manualInvoiceCurrent(state)) return;
+        }
+        if (!result?.invoiceId || result.possibleDuplicate) throw Error("未能確認草稿結果，請先查閱待開立清單，避免重送。");
+      } catch (error) {
+        if (manualInvoiceCurrent(state)) invoiceQuickStatus(error.message,true);
+        return;
+      } finally {
+        if (manualInvoiceCurrent(state)) setQuickInvoiceBusy(state, false);
+      }
+      closeManualInvoiceDialog();
+      activeInvoiceTab = "pending";
+      setNotice("手動發票草稿已建立。請到待開立核對後再開票。");
+      await fetchInvoiceAdminDashboard();
     }
 
     function openExternalInvoiceDialog(invoiceId) {
@@ -11268,7 +11640,7 @@
         if (result.status === "paused") {
           setNotice("已同步部分資料；OB API 暫時達上限，稍後再按「立即同步 OB」即可接續。", "error");
         } else {
-          setNotice(`OB 訂單同步完成；新增或更新 ${Number(result.counters && result.counters.createdOrUpdated) || 0} 筆。`);
+          setNotice(`OB 訂單同步完成，新增或更新 ${Number(result.counters?.createdOrUpdated) || 0} 筆，新增課卡待確認 ${Number(result.counters?.manualReviews) || 0} 筆。`);
         }
         await fetchInvoiceAdminDashboard(true);
       } finally {
@@ -13430,10 +13802,46 @@ https://sherryaerial-web.github.io/sub.html/
     byId("invoice-issue-confirm").addEventListener("click", async () => {
       try { await confirmInvoiceIssue(); } catch (error) { setNotice(error.message, "error"); }
     });
-    byId("invoice-manual-form").addEventListener("submit", async (event) => {
-      try { await submitManualInvoice(event); } catch (error) { setNotice(error.message, "error"); }
+    invoiceField("form").addEventListener("submit", submitManualInvoice);
+    invoiceField("dialog").addEventListener("cancel", event => {
+      event.preventDefault();
+      if (!manualInvoiceState?.busy) closeManualInvoiceDialog();
     });
-    byId("invoice-manual-cancel").addEventListener("click", closeManualInvoiceDialog);
+    invoiceField("cancel").addEventListener("click", closeManualInvoiceDialog);
+    invoiceField("find").addEventListener("click", searchInvoiceMembers);
+    invoiceField("search").addEventListener("keydown", event => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      void searchInvoiceMembers();
+    });
+    invoiceField("results").addEventListener("click",event => {
+      const button = event.target.closest("[data-quick-member]");
+      if (button) selectInvoiceMember(button.dataset.quickMember);
+    });
+    invoiceField("item-filter").addEventListener("keydown",event => {
+      if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+    });
+    invoiceField("items").addEventListener("click",event => {
+      const button = event.target.closest("[data-quick-item]");
+      if (button) selectInvoiceQuickItem(button.dataset.quickItem);
+    });
+    invoiceField("save-item").addEventListener("click",() => saveInvoiceQuickItem(false));
+    invoiceField("remove-item").addEventListener("click",() => saveInvoiceQuickItem(true));
+    invoiceField("form").addEventListener("input",event => {
+      if (event.target === invoiceField("paid")) return;
+      if (event.target === invoiceField("item-filter")) {
+        filterInvoiceQuickItems();
+        invoiceField("paid").checked = false;
+        return;
+      }
+      if (event.target === invoiceField("search")) {
+        clearInvoiceMembers();
+        invoiceField("email").value = "";
+        invoiceField("name").value = "";
+      }
+      if ([invoiceField("email"), invoiceField("name")].includes(event.target)) clearInvoiceMembers();
+      updateInvoiceQuickTotal();
+    });
     byId("invoice-external-form").addEventListener("submit", async (event) => {
       try { await submitExternalInvoice(event); } catch (error) { setNotice(error.message, "error"); }
     });
@@ -13546,6 +13954,7 @@ https://sherryaerial-web.github.io/sub.html/
           renderInvoiceAdminTab();
           return;
         }
+        if (action === "review-invoice-pass") return await reviewInvoicePass(button);
         if (action === "sync-invoice-ob") {
           await syncInvoicePurchases(button);
           return;

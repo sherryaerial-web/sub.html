@@ -167,7 +167,7 @@
     const data = report || {}, rooms = ['A','B','C','D'], warnings = [];
     const rows = (Array.isArray(data.schedule) ? data.schedule : []).map(item => ({
       ...item, affected:false, action:'stay', target:rooms.includes(item.room) ? item.room : '',
-      message:'', options:[], practiceConflicts:[]
+      message:'', options:[], practiceConflicts:[], targetCapacity:null, equipmentConfirmed:false
     }));
     const result = {rows,warnings,limited:false};
     function holdAll(note,limited) {
@@ -180,7 +180,19 @@
     const date = value => String(value || '').replace(/-/g,'/');
     if (!date(data.date)) return holdAll('請確認試排日期。');
     const source = [...(data.blocks || []),...(data.proposal ? [data.proposal] : [])];
-    if (rows.length > 256 || source.length > 128) return holdAll('當日資料量較大，暫停自動試排，請分批核對。',true);
+    const unresolved=Array.isArray(data.roomHolds)?data.roomHolds.slice():[];
+    // A conflicting room label is uncertainty, not a second class or a moveable block.
+    for (const row of rows) {
+      if(row.local || !rooms.includes(row.room)) continue;
+      const named=/^\s*([A-D])\s*(?:教室|館)?\s*[-－–—]/i.exec(row.obCourseName??row.courseName??'')?.[1].toUpperCase();
+      if(!named || named===row.room) continue;
+      const note='課名 '+named+'、OB 教室 '+row.room+'，兩間暫留待核對';
+      if(!row.reason?.includes(note)) row.reason=[note,row.reason].filter(Boolean).join('，');
+      for(const room of [named,row.room]) if(!unresolved.some(h=>h.room===room&&h.startTime===row.startTime&&h.endTime===row.endTime)) {
+        unresolved.push({...row,room,reason:note});
+      }
+    }
+    if (rows.length > 256 || source.length > 128 || unresolved.length>512) return holdAll('當日資料量較大，暫停自動試排，請分批核對。',true);
     const positive = (value, fallback) => Number.isInteger(value) && value>0 ? value : fallback;
     const localGap = positive(data.sameVenueMinutes,15);
     const crossGap = Math.max(localGap,positive(data.crossVenueMinutes,25));
@@ -200,6 +212,11 @@
     }
     const current = item => !item.date || date(item.date)===date(data.date);
     const blocks = source.filter(b=>b && current(b)).map(slot);
+    const held=unresolved.filter(current).map(h=>{
+      const message=[h.startTime,h.endTime].join('–')+' '+h.reason;
+      if(!warnings.includes(message)) warnings.push(message);
+      return slot(h);
+    });
     const uncertainBlocks = blocks.filter(block=>!block.valid);
     if (uncertainBlocks.length) warnings.push('包場教室或時段不完整，相關時段先保留核對。');
     const near = (a,b,gap) => a.start < b.end+gap && b.start < a.end+gap;
@@ -218,7 +235,8 @@
     for (const row of rows) {
       const s = {...slot(row),row,people:team(row)};
       const blocked = blocks.some(b=>collides(s,b));
-      const unverified = row.reason || (!current(row) ? '場次日期待核對' :
+      const unverified = row.reason || (held.some(h=>collides(s,h)) ? '同時段教室標示不一致，請先核對' :
+        !current(row) ? '場次日期待核對' :
         !row.id || count.get(row.id)!==1 ? '場次識別資料待核對' :
         !s.valid ? '教室或起訖時間待核對' :
         row.kind==='course' && !row.teacherPending && !s.people.length ? '授課老師待核對' :
@@ -260,12 +278,25 @@
       const at={...s,room};
       const block=blocks.find(b=>collides(at,b));
       let reason=block && (!block.valid ? '包場資料待核對' : near(at,block,0) ? '包場使用中' : '與包場間隔未滿 15 分鐘');
+      if(!reason && held.some(h=>collides(at,h))) reason='教室標示不一致，待核對';
       if (!reason) for (const b of fixed) {
         reason=obstruction(at,b);
         if (reason) break;
       }
+      // Per-session only. The original OB limit and another lesson's equipment are never defaults.
+      const canSet=!reason;
+      const limits=(choices?.['$limits:'+s.row.id]??s.row.destinationRules)?.[room];
+      const capacity=Number.isSafeInteger(limits?.capacity)&&limits.capacity>0?limits.capacity:null;
+      const equipment=['confirmed','unavailable'].includes(limits?.equipment)?limits.equipment:'pending';
+      const count=s.row.enrollmentCount;
+      if(canSet) {
+        if(equipment==='unavailable') reason='器材不適用';
+        else if(!Number.isSafeInteger(count)||count<0) reason='預約人數待核對';
+        else if(capacity && count>capacity) reason='已約 '+count+' 人，超過上限 '+capacity+' 人';
+        else if(!capacity||equipment!=='confirmed') reason=[!capacity?'容額':'',equipment!=='confirmed'?'器材':''].filter(Boolean).join('與')+'待核對';
+      }
       const practice=reason ? [] : practices.filter(p=>clash(at,p));
-      const option={room,allowed:!reason,reason:reason || (practice.length ? '需先協調老師練習' : '')};
+      const option={room,canSet,capacity,equipment,allowed:!reason,reason:reason || (practice.length ? '需先協調老師練習' : '')};
       s.row.options.push(option);
       return {at,option,practice};
     }
@@ -313,7 +344,8 @@
       if (s.choice) continue;
       s.available = s.candidates.filter(c=>c.option.allowed);
       if (!s.available.length) {
-        s.row.message='原時段沒有可用教室，請確認處理方式';
+        const available=s.row.options.filter(o=>o.canSet);
+        s.row.message=available.length?available.map(o=>o.room+' '+o.reason).join('、'):'原時段沒有可用教室，請確認處理方式';
         continue;
       }
       const enrolled=amount(s.row.enrollmentCount);
@@ -362,6 +394,8 @@
     for (const c of assigned) {
       const {row,room}=c.at;
       row.action='move'; row.target=room;
+      row.targetCapacity=c.option.capacity;
+      row.equipmentConfirmed=c.option.equipment==='confirmed';
       const notes=[different(row.room,room) ? '原時段跨館至'+venue(room) : '原時段同館調整'];
       if (row.teacherPending) notes.push('待代課，需再核對老師動線');
       if (c.practice.length) notes.push('需先協調老師練習');
@@ -470,7 +504,7 @@
   }
   function fourRemember(panel,report,values) {
     const work=fourState(panel);
-    const signature=JSON.stringify([report.date,report.proposal,report.blocks,report.schedule,report.sameVenueMinutes,report.crossVenueMinutes]);
+    const signature=JSON.stringify([report.date,report.proposal,report.blocks,report.roomHolds,report.schedule,report.sameVenueMinutes,report.crossVenueMinutes]);
     const old=work.days.get(report.date);
     const unchanged=old && old.signature===signature;
     const checked=!!(unchanged&&old.checked&&!old.needsReload);
@@ -513,11 +547,14 @@
     const tag=status==='stay'?'':status==='move'?r.room+' → '+r.target:fourActions[status];
     const names=fourTeacher(r);
     const count=['course','special','fixed'].includes(r.kind)?`<span class="four-n">${html(r.enrollmentCount==null?'預約待核對':r.enrollmentCount+' 人')}${r.waitlistCount>0?' · 候補 '+html(r.waitlistCount):''}</span>`:'';
+    const detail=status==='move'?'目標上限 '+r.targetCapacity+' 人':
+      status==='review'&&r.options.some(o=>o.canSet&&/容額|器材|人數|上限/.test(o.reason))?'核對器材與容額':'';
     const marker=tag?`<span class="four-tag">${html(tag)}</span>`:'';
     return `<button type="button" class="four-card is-${status}" data-four="detail" data-index="${index}"
       aria-label="${html([fourTime(r),fourLocation(before?r.room:r.target||r.room),fourTitle(r),names,tag].filter(Boolean).join('，'))}">
       <span class="four-line">${marker}<span class="four-small">${html(fourTime(r))}</span></span>
       <strong>${html(fourTitle(r))}</strong><span class="four-line"><span>${html(names)}</span>${count}</span>
+      ${detail?'<span class="four-small">'+html(detail)+'</span>':''}
       ${!before&&r.action==='move'&&r.practiceConflicts?.length?'<span class="four-warn">先協調自主練習</span>':''}
     </button>`;
   }
@@ -602,11 +639,11 @@
       ${alerts.filter(Boolean).map(a=>`<div class="four-alert">${html(a)}</div>`).join('')}
       <div class="four-tools"><div role="group" aria-label="依試排結果篩選" class="four-filters">${bar}</div>
         <div class="four-switch" role="group" aria-label="課表版本">${toggle}</div></div>
-      <div class="four-help">${before?'顯示原教室，切回試排後可換教室或標記擬停。':'點課程可指定教室或擬停。移課只列在新教室，待確認及擬停列在原教室。'}
+      <div class="four-help">${before?'顯示原教室，切回試排後可換教室或標記擬停。':'點待確認課程，填入各教室的器材和本堂容額後即可試排。移課只列在新教室，待確認及擬停列在原教室。'}
         ${filter==='all'?'':'篩選中，空格不代表可用。'}</div>
       ${fourTable(state)}
-      <div class="four-foot"><span>原時段優先，同館間隔 ${html(report.sameVenueMinutes||15)} 分鐘、跨館 ${html(report.crossVenueMinutes||25)} 分鐘。請另核對器材、容額及課別。</span>
-        ${Object.keys(state.choices).length?fourBtn('reset','全部改回自動','refresh'):''}</div>
+      <div class="four-foot"><span>原時段優先，同館間隔 ${html(report.sameVenueMinutes||15)} 分鐘、跨館 ${html(report.crossVenueMinutes||25)} 分鐘。器材和容額只用於這份草案。</span>
+        ${Object.keys(state.choices).length?fourBtn('reset','清除設定與指定安排','refresh'):''}</div>
       ${pending?`<div class="four-alert">${pending} 堂受影響課程尚待代課，確認老師後請再核對動線。</div>`:''}
       <details class="four-extra"><summary>可發代課 · ${eligible.length} 堂</summary>
         <p>依查詢當時的課表和包場條件列出。試排移課不會直接開放領課。</p>
@@ -642,7 +679,8 @@
     return dialog;
   }
   function fourStudents(r) {
-    return '預約 '+fourCount(r.enrollmentCount)+'　候補 '+fourCount(r.waitlistCount)+'　原容額 '+fourCount(r.capacity);
+    return '預約 '+fourCount(r.enrollmentCount)+'　候補 '+fourCount(r.waitlistCount)+'　原容額 '+fourCount(r.capacity)+
+      (r.action==='move'?'　'+r.target+' 目標容額 '+fourCount(r.targetCapacity)+'　器材'+(r.equipmentConfirmed?'已核對':'待核對'):'');
   }
   function fourDetail(panel,state,index) {
     const row=state.plan.rows[index];
@@ -653,8 +691,18 @@
     const rooms=row.options.map(o=>`<button type="button" data-four="choice" ${attrs(o.room)} ${o.allowed?'':'disabled'}>
       <strong>${fourNames[o.room]}</strong><small>${html(o.reason||(row.target===o.room?'目前試排':'原時段可排'))}</small></button>`).join('');
     const stats=['course','special','fixed'].includes(row.kind)?`<p>${html(fourStudents(row))}</p>`:'';
+    const limits=row.options.filter(o=>o.canSet).map(o=>{
+      const name=html(fourNames[o.room]);
+      const options=[['pending','器材待核對'],['confirmed','器材可用'],['unavailable','器材不適用']].map(([key,text])=>
+        '<option value="'+key+'"'+(o.equipment===key?' selected':'')+'>'+text+'</option>').join('');
+      return '<div data-four-room="'+o.room+'"><strong>'+name+'</strong><select aria-label="'+name+'器材">'+options+
+        '</select><input type="number" inputmode="numeric" aria-label="'+name+'本堂上限" min="1" step="1" placeholder="人數上限" value="'+(o.capacity||'')+'"></div>';
+    }).join('');
+    const settings=limits?'<fieldset class="four-limits"><legend>本堂器材與人數上限</legend>'+
+      '<p>請依這堂課在各教室的實際配置填寫。留白會保留待核對，設定只用於本次試排。</p>'+limits+
+      '<p role="alert"></p>'+fourBtn('limits','套用並重新試排','','data-index="'+index+'"')+'</fieldset>':'';
     const changes=state.view==='before'?'<p>切回試排後即可調整。</p>':
-      rooms?`<h4>指定教室，其他課程會一起重排</h4><div class="four-options">${rooms}</div>
+      rooms?settings+`<h4>指定教室，其他課程會一起重排</h4><div class="four-options">${rooms}</div>
         <div class="four-buttons">${fourBtn('choice','自動安排','',attrs('auto'))}
         ${fourBtn('choice','保留待確認','',attrs('review'))}
         ${fourBtn('choice','擬停這堂','',attrs('stop')+' class="is-stop"')}</div>
@@ -691,12 +739,12 @@
     return lines.join('\n');
   }
   function fourCsv(state) {
-    const rows=[['試排日期','時段','原教室','安排','擬移至','課程','授課','預約','候補','原容額','OB 場次','備註']];
+    const rows=[['試排日期','時段','原教室','安排','擬移至','課程','授課','預約','候補','原容額','目標容額','器材','OB 場次','備註']];
     for(const b of fourPreviewBlocks(state.report)) rows.push([state.report.date,fourTime(b),fourLocation(b.room),
       b.temporary?'包場試排':'已登記包場','','','','','','','',fourNext(b.endTime)]);
     for(const r of [...state.plan.rows].sort(fourSort)) rows.push([state.report.date,fourTime(r),fourLocation(r.room),fourActions[r.action],
       r.action==='move'?fourLocation(r.target):'',fourTitle(r),fourTeacher(r),fourCount(r.enrollmentCount),fourCount(r.waitlistCount),
-      fourCount(r.capacity),r.calendarId||'',r.message]);
+      fourCount(r.capacity),r.targetCapacity||'',r.equipmentConfirmed?'已核對':'',r.calendarId||'',r.message]);
     const field=v=>{
       const t=String(v??'').replace(/[\r\n\t]/g,' ');
       return '"'+(/^[\s\u0000-\u001f]*[=+@-]/.test(t)?"'":'')+t.replace(/"/g,'""')+'"';
@@ -745,7 +793,8 @@
         const decision=action==='stop'||(action==='review'&&['course','special','fixed'].includes(r.kind)&&!r.reason);
         const hasPractice=!!r.practiceConflicts?.length;
         const validTeam=people.length>0&&names.every(t=>teacherName(clean(t)))&&!r.teacherPending;
-        const movable=action==='move'&&r.kind==='course'&&!hasPractice&&!!r.target&&r.room!==r.target;
+        const movable=action==='move'&&r.kind==='course'&&!hasPractice&&!!r.target&&r.room!==r.target&&r.equipmentConfirmed===true&&
+          Number.isSafeInteger(r.targetCapacity)&&r.targetCapacity>0&&Number.isSafeInteger(r.enrollmentCount)&&r.enrollmentCount>=0&&r.enrollmentCount<=r.targetCapacity;
         const match=movable&&validTeam&&result?.match===true;
         const pending=!match;
         const line=[time,teacher,title,route,students,reason,check].filter(Boolean);
@@ -758,7 +807,8 @@
           const absent=clean(r.originalTeacher);
           const staff=r.teacherPending?[display,teacherName(absent)?absent+' 請假':'','待代課'].filter(Boolean).join('、'):display;
           const choice=action==='stop'?'擬停這一堂':r.kind!=='course'?'需另行安排':
-            !r.options?.length?'課程安排待確認':r.options.some(o=>o.allowed)?'請確認保留或停一次':'原時段無空教室，請確認是否停這一堂';
+            !r.options?.length?'課程安排待確認':r.options.some(o=>o.allowed)?'請確認保留或停一次':
+            r.options.some(o=>o.canSet)?'先核對 '+r.options.filter(o=>o.canSet).map(o=>o.room+' '+o.reason).join('、'):'原時段無空教室，請確認是否停這一堂';
           decisions.push([time,route,staff,publicTitle,students,choice].filter(Boolean).join('｜'));
         }
         if(validTeam&&!r.reason&&((movable&&(!attempted||match))||(practice&&r.kind==='practice'&&!r.waitlisted))) {
@@ -922,7 +972,7 @@
     if(!Array.isArray(diff)) return '<p>尚無有效的核對結果，請重新核對 OB。</p>';
     return `<h4>${state.report.demo?'範例比對':'核對結果'} · ${html(state.checkedAt)} · ${diff.filter(d=>d.match).length} / ${diff.length} 相符</h4>`+
       diff.map(d=>`<div class="four-diff"><span>${html(d.label)}</span><strong class="${d.match?'is-matched':''}">${html(d.text)}</strong></div>`).join('')+
-      '<p>依原場次編號核對，不會修改資料。容額、器材及停課請另確認。</p>';
+      '<p>依原場次編號核對，不會修改資料。比對目標容額。器材與停課請另確認。</p>';
   }
 
   function fourBundle(panel,state) {
@@ -1064,7 +1114,8 @@
       if(row.teacherPending||now.teacherPending||!teachers(row)||teachers(row)!==teachers(actual)) changed.push('老師待核對');
       if(now.reason) changed.push(now.reason);
       if(occupiedRows.has(now.id) && !now.reason) changed.push('包場或場次資料待核對');
-      if(now.capacity!==row.capacity) changed.push('容額 '+fourCount(now.capacity));
+      if(!row.equipmentConfirmed||!Number.isSafeInteger(row.targetCapacity)||row.targetCapacity<=0) changed.push('目標教室器材或容額待核對');
+      else if(now.capacity!==row.targetCapacity) changed.push('容額 '+fourCount(now.capacity)+'，目標 '+row.targetCapacity);
       if(now.enrollmentCount!==row.enrollmentCount||now.waitlistCount!==row.waitlistCount) changed.push('預約或候補有變');
       if(now.enrollmentCount!=null&&now.capacity!=null&&now.enrollmentCount>now.capacity) changed.push('預約超過容額');
       const overlap=fresh.schedule.some(other=>{
@@ -1079,7 +1130,7 @@
       });
       if(overlap) changed.push('教室或老師的前後場次需核對');
       if(row.practiceConflicts.length) changed.push('請另外確認練習');
-      return changed.length?status(changed.join('、')):status(fourLocation(row.target)+' · 時段、課名、老師相符',true);
+      return changed.length?status(changed.join('、')):status(fourLocation(row.target)+' · 時段、課名、老師、目標容額相符',true);
     });
   }
   async function fourCompare(panel,state,button,dialog) {
@@ -1145,9 +1196,27 @@
       if(op==='undo') {
         if(!step.length) return;
         state.choices=step.pop();
-      } else if(op==='choice'||op==='reset') {
+      } else if(op==='choice'||op==='reset'||op==='limits') {
         const next=Object.assign(Object.create(null),state.choices);
-        if(op==='choice') {
+        if(op==='limits') {
+          const index=Number(button.dataset.index), row=state.plan.rows[index];
+          if(!row?.options.length||state.view!=='after'||!dialog?.open) return;
+          const rules=Object.create(null);
+          for(const field of dialog.querySelectorAll('[data-four-room]')) {
+            const room=field.dataset.fourRoom;
+            if(!row.options.some(o=>o.canSet&&o.room===room)) return;
+            const input=field.querySelector('input'), capacity=input.value===''?null:Number(input.value);
+            if(!input.checkValidity()||(capacity!==null&&(!Number.isSafeInteger(capacity)||capacity<1))) {
+              dialog.querySelector('[role="alert"]').textContent='人數上限請填正整數，尚未核對可留白。';
+              input.focus();
+              return;
+            }
+            rules[room]={capacity,equipment:field.querySelector('select').value};
+          }
+          next['$limits:'+row.id]=rules;
+          dialog.close();
+          focus='[data-four="detail"][data-index="'+index+'"]';
+        } else if(op==='choice') {
           const index=Number(button.dataset.index), row=state.plan.rows[index];
           if(!row?.options.length || state.view!=='after'||!dialog?.open) return;
           if(!['auto','stop','review'].includes(value)&&!row.options.some(o=>o.room===value&&o.allowed)) return;
@@ -1433,6 +1502,11 @@
     },true);
     doc.addEventListener('input',e=>{
       const panel=e.target.closest?.('[data-course-tool]');
+      const limits=e.target.closest?.('.four-dialog .four-limits');
+      if(limits) {
+        limits.querySelector('[role="alert"]').textContent='請先套用器材和上限，再指定教室。';
+        limits.closest('dialog').querySelectorAll('[data-four="choice"]').forEach(button=>button.disabled=true);
+      }
       if (panel && e.target.hasAttribute('data-course-field')) clearResult(panel);
     });
     doc.addEventListener('change',e=>{
@@ -1680,6 +1754,27 @@
     return canvas;
   }
 
+  // This comparison stays outside the public renderer, ZIP, and image alt text.
+  function igChanges(board) {
+    if (board.history === 'missing') return '<p class="item-meta">沒有上次已發的逐堂內容，無法列出差異。下次標記已發後會保留本版。</p>';
+    if (board.history === 'none') return '<p class="item-meta">尚無已發版本可比較。</p>';
+    if (board.history === 'pending') return '<p class="item-meta">待核對完成後再比對，避免把未確認的課誤列為移除。</p>';
+    const changes = board.changes || [];
+    if (!changes.length) return board.history === 'available' ? '<p class="item-meta">與上次已發的內容相同。</p>' : '';
+    const fields = {date:'日期', time:'時間', room:'教室', course:'課名', teacher:'老師', cancelled:'代課／停課'};
+    const label = row => [igDate(row),row.time,row.room+' 教室',igCourse(row),igTeacher(row)].map(html).join('　');
+    const counts = type => changes.filter(item=>item.type===type).length;
+    return `<details class="ig-changes" open>
+      <summary>與上次已發比對　新增 ${counts('added')}・移除 ${counts('removed')}・異動 ${counts('updated')}</summary>
+      <ul>${changes.map(change=>{
+        const title = change.type === 'added' ? '新增' : change.type === 'removed' ? '移除' :
+          (change.fields || []).map(field=>fields[field]).filter(Boolean).join('、')+'變更';
+        return `<li><strong>${html(title)}</strong>
+          ${change.before ? '<p>上次　'+label(change.before)+'</p>' : ''}
+          ${change.after ? '<p>目前　'+label(change.after)+'</p>' : ''}</li>`;
+      }).join('')}</ul></details>`;
+  }
+
   function mountIg(container, board, request, message = '') {
     const pages = igPages(board.items);
     const total = pages.length;
@@ -1688,10 +1783,13 @@
     const monthLabel = year + ' 年 ' + Number(month) + ' 月';
     const stops = board.items.filter(item => item.cancelled).length;
     const title = !board.closed ? '領課尚未結束' : board.done ? (total ? '已發 IG' : '原貼文已處理') : board.pending.length ? '名單待確認' :
-      board.changed ? '上次發佈後有變動' : total ? '可以出圖' : '本月沒有代課或停課';
+      board.changed ? '上次發佈後有變動' : board.reopened ? '已恢復提醒' : total ? '可以出圖' : '本月沒有代課或停課';
     const text = row => [igDate(row),row.time,row.room,igCourse(row),igTeacher(row)].join('　');
     container.innerHTML = `
       <section class="ig-panel admin-home-card">
+        ${board.monthOptions?.length ? `<div class="ig-actions ig-months" role="group" aria-label="公告月份">${board.monthOptions.map(option=>
+          `<button class="compact-button" type="button" data-ig="month" data-month-key="${html(option.month)}" aria-pressed="${option.month === board.month}">${option.current ? '本月' : '次月'} · ${Number(option.month.slice(5))} 月${option.remind ? '（待處理）' : ''}</button>`
+        ).join('')}</div>` : ''}
         <div class="admin-panel-heading"><h3>${html(monthLabel)}｜IG 代課公告</h3>
           <button class="compact-button" type="button" data-ig="refresh">更新名單</button></div>
         <div class="ig-layout">
@@ -1699,6 +1797,7 @@
             <h4>${title}</h4>
             <p>${board.items.length-stops} 堂代課　${stops} 堂停課${total ? '　共 ' + total + ' 張' : ''}</p>
             ${board.sentAt ? `<p class="item-meta">上次標記　${html(board.sentAt)}　${html(board.actor)}</p>` : ''}
+            ${igChanges(board)}
             ${!board.closed ? '<p>目前是預覽。結束本輪代課後，再確認公告內容。</p>' : ''}
             ${board.changed && !total && !board.pending.length ? '<p>原公告的場次已全部移除，請先處理原貼文。</p>' : ''}
             ${board.pending.length ? `<details class="ig-issues" open><summary>還有 ${board.pending.length} 堂未放入圖中</summary>
@@ -1713,7 +1812,7 @@
               ${total > 1 && ready && root.JSZip ? '<button class="compact-button" type="button" data-ig="zip">全部下載 ZIP</button>' : ''}
             </div>
             ${total && ready ? '<p class="item-meta">限時動態尺寸 1080 × 1920。手機可長按圖片儲存。</p>' : ''}
-            ${ready && (total || board.changed || board.done) ? `<div class="ig-finish"><button type="button" class="compact-button" data-ig="receipt">${board.done ? '恢復提醒' : total ? '標記已發 IG' : '原貼文已處理'}</button>
+            ${ready && (total || board.changed || board.done || board.reopened) ? `<div class="ig-finish"><button type="button" class="compact-button" data-ig="receipt">${board.done ? '恢復提醒' : total ? '標記已發 IG' : '原貼文已處理'}</button>
               <p class="item-meta">只更新教室工作台的提醒，不會代發 IG。</p></div>` : ''}
             <p role="status" class="ig-feedback">${html(message)}</p>
           </div>
@@ -1755,6 +1854,7 @@
       const target = event.target.closest('[data-ig]');
       if (!target || busy || target.disabled) return;
       const action = target.dataset.ig;
+      if (action === 'month' && target.dataset.monthKey === board.month) return;
       if (action === 'prev' || action === 'next') {
         page = Math.min(total-1,Math.max(0,page + (action === 'next' ? 1 : -1)));
         draw();
@@ -1769,8 +1869,11 @@
       panel.querySelectorAll('[data-ig]').forEach(el => el.disabled = true);
       feedback.textContent = '正在核對最新名單…';
       try {
-        const latest = await request('getSubstituteIgBoard',{},panel);
+        const monthKey = action === 'month' ? target.dataset.monthKey : board.month;
+        const latest = await request('getSubstituteIgBoard',{month:monthKey},panel);
         if (!latest || !panel.isConnected) return;
+        if (latest.month !== monthKey) throw new Error('公告月份已變動，請重新整理。');
+        if (action === 'month') return mountIg(container,latest,request);
         if (action === 'refresh' || ['month','signature','revision','closed','done'].some(key => board[key] !== latest[key]) ||
             JSON.stringify(board.pending) !== JSON.stringify(latest.pending)) {
           return mountIg(container,latest,request,action === 'refresh' ? '名單已更新。' : '資料有變動，請確認新名單後再操作。');
@@ -1807,5 +1910,5 @@
   }
 
   root.ClassroomCourseTools={planFourRooms,compareFourRooms,buildFourHandoff,buildFourWorkbook,bind,adminPanel,obPanel,applyPlan,resetTeacher,
-    ig:{pages:igPages, draw:igDraw, mount:mountIg}};
+    ig:{pages:igPages, draw:igDraw, mount:mountIg, changes:igChanges}};
 })(typeof window==='undefined' ? globalThis : window);

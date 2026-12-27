@@ -105,9 +105,27 @@
       warning: '執行警示', failed: '執行失敗', error: '執行失敗', running: '執行中', pending: '待執行', unknown: '未知' };
     const checks = list(health.checks).map(check => {
       const status = ['success', 'ok', 'healthy'].includes(check.status) && !check.lastSuccessAt ? 'unknown' : check.status;
-      return row([check.label || check.key, labels[status] || '未知', `最近嘗試：${check.lastAttemptAt || '未取得'}\n最近成功：${check.lastSuccessAt || '尚無成功紀錄'}`,
+      const label = check.hasUnresolvedCutoff ? '本輪' + (check.currentStatus === 'healthy' ? '完成' : labels[check.currentStatus] || '未知') + ' · 截止待核對' : labels[status] || '未知';
+      return row([check.label || check.key, label, `最近嘗試：${check.lastAttemptAt || '未取得'}\n最近成功：${check.lastSuccessAt || '尚無成功紀錄'}`,
         [check.detail, check.error].filter(Boolean).join('\n') || '未取得']);
     });
+    const seen = new Set();
+    const practiceReports = list(health.checks).map(check => {
+      const review = check.practiceReview;
+      if (!review) return '';
+      const signature = JSON.stringify([review.time,review.items,review.teacher,review.student]);
+      if (seen.has(signature)) return '';
+      seen.add(signature);
+      const channels = {accepted:'推播已受理', rejected:'推播被拒', not_sent:'推播未送出', unknown:'推播結果未知'};
+      const items = list(review.items).map(item => {
+        const source = item.type === 'student' ? '學生' : '老師';
+        const inbox = item.inbox === true ? '站內已存' : item.inbox === false ? '站內未存' : '站內結果未知';
+        const link = item.id ? `<button type="button" class="compact-button" data-admin-go-tab="practice" data-main-target-id="notice-${source}-${escape(item.id)}">查看${source}場次 ${escape(item.id)}</button>` : source;
+        return `<li>${link} ${inbox} · ${channels[item.push] || channels.unknown}</li>`;
+      }).join('');
+      return `<details class="main-disclosure"${review.current ? ' open' : ''}><summary>${review.current ? '練習通知待核對' : '上次練習通知異常紀錄'} · ${escape(review.time)} · 老師 ${number(review.teacher)} 筆、學生 ${number(review.student)} 筆</summary>
+        <ul>${items}</ul>${meta('此處最多列出 12 筆。推播受理後仍無法確認裝置送達，系統不會整批補送。')}</details>`;
+    }).join('');
     const notifications = health.notifications || {};
     const notificationStatus = { unknown: '未知', stale: '資料已過期', queued: '仍有佇列', failed: '有失敗紀錄', warning: '有待核對紀錄', healthy: '已取得統計', ok: '已取得統計', success: '已取得統計' }[notifications.status] || '未知';
     const notificationCount = count => !notifications.status || ['unknown', 'stale'].includes(notifications.status) ? '未取得' : number(count);
@@ -122,6 +140,7 @@
     return `<section class="main-section main-health"><div class="main-section-head"><h3>系統健康</h3>${actionButton('refresh-operations', 'refresh-cw', '更新資料')}</div>
       ${meta(`檢查時間：${health.checkedAt || '未取得'}`)}
       ${checks.length ? table('執行健康紀錄', ['項目', '狀態', '執行時間', '細節／錯誤'], checks) : state('執行健康紀錄未取得。', true)}
+      ${practiceReports}
       <h4>通知佇列</h4>${meta(`狀態：${notificationStatus}｜佇列：${notificationCount(notifications.queued)}｜失敗：${notificationCount(notifications.failed)}｜未知：${notificationCount(notifications.unknown)}`)}${notifications.detail ? meta(notifications.detail) : ''}
       <div class="main-backup"><h4>資料備份與還原演練</h4><strong>${escape(backupLabel)}</strong>
       ${meta(`最近成功：${backup.lastSuccessAt || '未取得'}｜工作表：${number(backup.sheetCount)}｜儲存格：${number(backup.cellCount)}`)}

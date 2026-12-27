@@ -1909,6 +1909,342 @@
     });
   }
 
+  function monthlyWorkspace() {
+    // Only the server can mark a row matched. There is no OB write action here.
+    const lights={all:'全部',green:'可處理',amber:'待確認',red:'有衝突',done:'已核對'};
+    const inputLimit=12;
+    const ready=r=>r.flag==='green' && ((r.source==='own'&&r.status==='已同意') || (r.source==='sub'&&r.status==='已領取')) &&
+      !!(r.id && r.version && r.calendarId && r.teacher && r.course && r.classId && r.date && r.room && r.time &&
+        r.targetTime && r.originalTeacher && r.originalCourse);
+    // OB may already match at preparation. Keep such rows for readback only.
+    const needsChange=r=>ready(r)&&r.atTarget===false;
+    const kind=r=>r.source==='own'?'本人調課':'代課';
+    const place=r=>({A:'晴光 A',B:'晴光 B',C:'劍潭 C',D:'劍潭 D'})[r.room]||r.room||'教室待確認';
+    const before=r=>[r.originalTeacher,r.time,r.originalCourse];
+    const after=r=>[r.teacher,r.targetTime||r.time,r.course];
+    function line(r,old=false) {
+      const initial=before(r);
+      return `<span>${(old?initial:after(r)).map((x,i)=>!old&&x!==initial[i]?
+        `<mark>${html(x||'待確認')}</mark>`:html(x||'待確認')).join(' · ')}</span>`;
+    }
+    function summary(r) {
+      const explanation=ready(r)&&typeof r.atTarget==='boolean'
+        ?(r.atTarget?'建批時已相符，請直接核對，勿重複修改。':'建批時尚未相符，調整前請再查 OB。')
+        :r.reason;
+      return `<section class="mb-detail"><strong>${html(r.date)}　${html(place(r))} · ${kind(r)}</strong>
+        <div>原本　${line(r,true)}</div><div>改為　${line(r)}</div>
+        <small>場次 ${html(r.calendarId||'待核對')}　目標課程編號 ${html(r.classId||'待核對')}</small>
+        ${r.durationMinutes||r.capacity?`<small>${r.durationMinutes?'時長 '+html(r.durationMinutes)+' 分鐘　':''}${r.capacity?'建批時容額 '+html(r.capacity)+' 人':''}</small>`:''}
+        ${r.note?`<small>老師備註　${html(r.note)}</small>`:''}${r.reply?`<small>審核回覆　${html(r.reply)}</small>`:''}
+        ${explanation?`<small>${html(explanation)}</small>`:''}
+        ${r.verifiedAt?`<small>${html(r.verifiedAt)}　${html(r.verifiedBy)} 核對</small>`:''}</section>`;
+    }
+    const keyOf=r=>JSON.stringify([r.source,String(r.id)]);
+    const samePlan=(a,b)=>a.length===b.length&&a.every((r,i)=>['id','source','calendarId','teacher','time','targetTime','classId',
+      'course','date','room','originalTeacher','originalCourse','teacherId','durationMinutes','version'].every(k=>String(r[k]||'')===String(b[i][k]||'')));
+    function handoff(batch) {
+      const rows=batch.items.filter(needsChange);
+      if(!rows.length)return '';
+      const clean=x=>String(x??'').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ').trim();
+      const notes=rows.map((r,i)=>[
+        `${i+1}. ${clean(r.date)} ${clean(place(r))}｜${kind(r)}｜Calendar ID ${clean(r.calendarId)}`,
+        `原本　${before(r).map(clean).join(' · ')}`,
+        `改為　${after(r).map(clean).join(' · ')}｜Class ID ${clean(r.classId)}`+
+        (r.teacherId?'｜指導者 ID '+clean(r.teacherId):'')+(r.capacity?'｜容額 '+clean(r.capacity)+' 人':'')+
+        (r.durationMinutes?'｜'+clean(r.durationMinutes)+' 分鐘':'')
+      ].join('\n'));
+      return [`教室調課｜批次 ${clean(batch.batchId)}｜${clean(batch.createdAt)} 建批時待調整 ${rows.length} 堂`,
+        '請以 OB 現況為準。等我在場確認才改這批，已相符就略過。逐堂確認容額、課卡適用性與器材，遇到預約、候補、衝突或資訊不符請先停，不取消重建。',
+        ...notes].join('\n\n');
+    }
+    function btn(action,label,cls='',disabled=false) {
+      return `<button type="button" class="${cls}" data-mb="${action}"${disabled?' disabled':''}>${html(label)}</button>`;
+    }
+    function options(items,name,value) {
+      return option('',name)+Array.from(new Set(items.filter(Boolean))).sort().map(x=>
+        `<option value="${html(x)}"${x===value?' selected':''}>${html(x)}</option>`).join('');
+    }
+    function flag(r) {
+      const light=Object.prototype.hasOwnProperty.call(lights,r.flag)&&r.flag!=='all'?r.flag:'amber';
+      return `<span class="mb-flag"><i class="mb-dot mb-${light}"></i>${lights[light]}</span>`;
+    }
+    function row(r,index,checked) {
+      const detail=Array.from(new Set([r.status,r.reason])).filter(v=>v&&v!==lights[r.flag]).join(' · ');
+      const canReview=r.source==='own'&&['待審核','已同意'].includes(r.status)&&r.flag!=='done';
+      return `<tr data-mb-index="${index}" class="${checked?'mb-picked':''}"><td><label>
+        <input type="checkbox" aria-label="${html([r.date,place(r),...after(r)].join(' '))}"${ready(r)?'':' disabled'}${checked?' checked':''}></label></td>
+        <td><strong>${html(r.date)}</strong><small>${html(place(r))} · ${kind(r)}</small></td>
+        <td data-label="原本">${line(r,true)}</td><td data-label="改為">${line(r)}
+        ${r.note?`<small>備註　${html(r.note)}</small>`:''}</td>
+        <td>${flag(r)}<small>${html(detail)}</small>
+        ${canReview?btn('review',r.status==='待審核'?'審核申請':'查看或退回'):''}</td></tr>`;
+    }
+
+    let active=null;
+    function clear() {
+      if(!active)return;
+      const prior=active;
+      active=null;
+      prior.dispose();
+    }
+    function mount(host,request,refresh,onRows) {
+      if(active && active.host===host && host?.firstChild)return;
+      clear();
+      if(!host || typeof request!=='function')return;
+      const document=host.ownerDocument;
+      const board=document.createElement('div'), modal=document.createElement('dialog');
+      board.className=modal.className='mb-tools';
+      modal.setAttribute('aria-labelledby','mb-title');
+      host.replaceChildren(board,modal);
+      const current=()=>active?.host===host && host.isConnected && board.parentNode===host;
+      const q=(selector,scope=board)=>scope.querySelector(selector);
+      let data=null,shown=[],busy=false,needRefresh=false,stop=false,checking=false,dirty=false;
+      let light='all',source='all',teacher='',date='',view='',review=null,plan=[],batch=null;
+      const selected=new Set();
+      const picked=()=>data.items.filter(r=>ready(r)&&selected.has(keyOf(r)));
+      const mounted=()=>current() && host.getClientRects().length && !document.hidden;
+      const onHidden=()=>{if(document.hidden)stop=true};
+      const message=(value='',warn=false,scope=board)=>{
+        const msg=q('[data-mb-msg]',scope);
+        if(msg){msg.textContent=value;msg.classList.toggle('mb-warn',warn)}
+      };
+      function dispose(){
+        stop=true;
+        document.removeEventListener('visibilitychange',onHidden);
+        if(modal.open)modal.close();
+        host.replaceChildren();
+      }
+      active={host,dispose};
+      document.addEventListener('visibilitychange',onHidden);
+      const status='<div class="mb-msg" role="status" data-mb-msg></div>';
+      const lid=()=>{board.innerHTML=`<div class="mb-card"><div class="mb-head"><div>
+        <h3>分批調課</h3><small>本人調課申請與已領代課，可以分次整理、逐堂核對。</small></div>
+        ${btn('load','查看分批調課','mb-main')}</div></div>${status}`};
+      lid();
+
+      function setList() {
+        const items=data.items;
+        if(!items.some(r=>r.teacher===teacher))teacher='';
+        if(!items.some(r=>r.date===date))date='';
+        const filtered=items.filter(r=>(source==='all'||r.source===source)&&(!teacher||r.teacher===teacher)&&(!date||r.date===date));
+        shown=filtered.filter(r=>light==='all'||r.flag===light);
+        const counts=Object.entries(lights).map(([key,label])=>
+          `<button type="button" data-mb="filter" data-value="${key}" aria-pressed="${key===light}">${key==='all'?'':`<i class="mb-dot mb-${key}"></i>`}
+          ${label}<b>${key==='all'?filtered.length:filtered.filter(r=>r.flag===key).length}</b></button>`).join('');
+        const sources=Object.entries({all:'所有來源',own:'本人調課',sub:'代課'}).map(([key,label])=>
+          `<button type="button" data-mb="source" data-value="${key}" aria-pressed="${key===source}">${label}</button>`).join('');
+        const history=data.history.map((entry,i)=>{
+          const count=entry.items.filter(r=>r.flag==='done').length;
+          return `<div class="mb-line mb-flex mb-space"><div><strong>${html(entry.createdAt)} · ${html(entry.actor)}</strong>
+            <small>已核對 ${count} / ${entry.items.length} 堂　批次 ${html(entry.batchId)}</small></div>
+            <button type="button" data-mb="resume" data-index="${i}">${entry.items.some(ready)?'繼續核對':'查看紀錄'}</button></div>`;
+        }).join('');
+        board.innerHTML=`<section class="mb-card"><div class="mb-head"><div><h3>${html(data.month)}　分批調課</h3>
+          <small>審核本人申請後，勾選要處理的課。建立清單或核對都不會改動 OB。</small></div>
+          <div class="mb-flex">${btn('load','重新查詢')}${btn('fold','收起','mb-link')}</div></div>
+          <div class="mb-flex mb-counts">${counts}</div>
+          <div class="mb-line mb-flex mb-space"><div class="mb-flex mb-sources">${sources}</div>
+          <div class="mb-flex mb-filters"><select aria-label="調整後老師" data-mb-filter="teacher">${options(items.map(r=>r.teacher),'調整後老師',teacher)}</select>
+          <select aria-label="日期" data-mb-filter="date">${options(items.map(r=>r.date),'全部日期',date)}</select></div></div>
+          ${status}
+          ${shown.length?`<table aria-label="調課對照表"><thead><tr><th>勾選</th><th>日期及教室</th><th>原課表</th><th>這次要改成</th><th>檢查結果</th></tr></thead>
+            <tbody>${shown.map((r,i)=>row(r,i,selected.has(keyOf(r)))).join('')}</tbody></table>`:
+            `<p class="mb-line">${items.length?'沒有符合這組篩選條件的課。':'這個月尚無調課或代課異動。'}</p>`}
+          </section><div class="mb-dock mb-flex mb-space" data-mb-dock></div>
+          <details class="mb-card"><summary class="mb-head">查看分批紀錄（${data.history.length}）</summary>
+          ${history||'<p class="mb-line">還沒有建立過這個月的調課清單。</p>'}</details>`;
+        dock();
+      }
+      function dock() {
+        const choice=picked(),n=choice.length;
+        const hidden=choice.filter(r=>!shown.includes(r)).length;
+        const available=shown.filter(r=>ready(r)&&!selected.has(keyOf(r))).length, left=inputLimit-n;
+        const pickLabel=left>0&&available>left?'勾選前 '+left+' 堂綠燈':'勾選列表綠燈';
+        board.querySelectorAll('tr[data-mb-index]').forEach(tr=>{
+          const checked=selected.has(keyOf(shown[Number(tr.dataset.mbIndex)]));
+          tr.classList.toggle('mb-picked',checked);q('input',tr).checked=checked;
+        });
+        q('[data-mb-dock]').innerHTML=`<div><strong>${n?'已選 '+n+' 堂':'本批尚未選課'}</strong> ${n?btn('clear','清除勾選','mb-link'):''}
+          <small>${hidden?`包含不在目前列表內的 ${hidden} 堂，預覽會一併列出。`:`每批最多 ${inputLimit} 堂，只核對選定場次。`}</small></div>
+          <div class="mb-flex">${btn('pick',pickLabel,'',left<=0||!available)}
+          ${btn('preview',n?`預覽這 ${n} 堂`:'預覽這批','mb-main',!n||n>inputLimit)}</div>`;
+      }
+      async function reload(feedback=''){
+        data=null; selected.clear(); lid();
+        const load=q('[data-mb="load"]');
+        load.disabled=true;load.textContent='正在整理…';
+        const response=await request('getMonthlyBatches',{});
+        if(!current())return;
+        if(!response || !response.month || !Array.isArray(response.items) || !Array.isArray(response.history) ||
+          !response.history.every(h=>h.batchId&&Array.isArray(h.items)))throw Error('調課清單不完整，請重新查詢。');
+        data=response;needRefresh=false;setList();message(feedback);
+        if (typeof onRows==='function') onRows(data.items);
+      }
+      function show(name,title,description,content,actions) {
+        view=name;
+        modal.innerHTML=`<div class="mb-head"><div><h3 id="mb-title">${html(title)}</h3><small>${html(description)}</small></div></div>
+          <div class="mb-scroll">${content}</div><div class="mb-line">${status}<div class="mb-flex mb-actions">${actions}</div></div>`;
+        if(!modal.open)modal.showModal();
+        q('.mb-scroll',modal).scrollTop=0;
+      }
+      function openBatch(record) {
+        batch=record;
+        const todo=batch.items.filter(ready), changes=todo.filter(needsChange);
+        show('batch',`分批紀錄 · ${batch.items.length} 堂`,`${batch.createdAt}　${batch.actor}　批次 ${batch.batchId}`,
+          `${todo.length?`<p class="mb-msg">以 OB 現況為準，已相符的課請勿重複修改。${changes.length?'待調整的課請在場確認容額、課卡適用性與器材，再由 Codex 或管理員修改 OB。':''}核對相符才會更新教室紀錄。</p>
+            <label class="mb-check"><input type="checkbox" data-mb-continuous>連續核對這批剩下的 ${todo.length} 堂，遇到異常即停</label>`:''}
+            ${batch.items.map(r=>`<div>${flag(r)} ${summary(r)}</div>`).join('')}`,
+          btn('close','回清單')+(changes.length?btn('copy',`複製待改 ${changes.length} 堂`):'')+
+            (todo.length?btn('check',changes.length?'OB 已改，開始核對':'讀取 OB 並核對','mb-main'):''));
+      }
+      function ask(r){
+        review=r;
+        show('review',r.status==='待審核'?'審核調課申請':'已同意的調課申請','審核只更新申請狀態，不會改動 OB。',summary(r)+
+          '<label>回覆老師（選填，最多 300 字）<textarea data-mb-reply rows="2" maxlength="300"></textarea></label>',
+          btn('close','返回')+btn('reject',r.status==='待審核'?'駁回申請':'退回申請')+
+          (r.status==='待審核'?btn('approve','同意申請','mb-main',r.flag==='red'):''));
+      }
+      async function closeBox(note='') {
+        if(modal.open)modal.close();
+        view='';review=null;plan=[];batch=null;
+        if(current()&&dirty&&typeof refresh==='function'){dirty=false;await refresh()}
+        if(current()&&needRefresh)await reload(note);
+      }
+      async function reviewItem(decision){
+        const reply=q('[data-mb-reply]',modal).value.trim();
+        const item=review;
+        if(!item || item.source!=='own'||(decision==='approve'&&item.status!=='待審核'))return;
+        needRefresh=true;
+        const result=await request('reviewOwnAdjustment',{id:item.id,version:item.version,decision,reply});
+        if(!current())return;
+        if(!result?.ok)throw Error('尚未確認審核結果。');
+        await closeBox(decision==='approve'?'已同意申請，請確認最新檢查結果後再勾選。':'已退回申請。');
+      }
+      async function prepare(){
+        if(!plan.length||plan.length>inputLimit||!plan.every(ready))return;
+        needRefresh=true;
+        const record=await request('prepareMonthlyBatch',{items:JSON.stringify(plan.map(r=>({id:r.id,version:r.version,source:r.source})))});
+        if(!current())return;
+        if(!record?.batchId||!Array.isArray(record.items)||!samePlan(plan,record.items)||!record.items.every(ready)){
+          throw Error('實際清單與預覽有差異，請先重新核對分批紀錄。');
+        }
+        openBatch(record);
+      }
+      async function copy(){
+        const text=handoff(batch); if(!text)return;
+        try {
+          await root.navigator.clipboard.writeText(text);
+          if(current())message('已複製待改場次，尚未送出。',false,modal);
+        } catch(_){
+          if(!current())return;
+          const area=document.createElement('textarea');
+          area.rows=6;area.readOnly=true;area.value=text;area.setAttribute('aria-label','待改清單');
+          q('.mb-scroll',modal).prepend(area);area.focus();area.select();
+          message('請複製選取的清單。',false,modal);
+        }
+      }
+      async function verify(continuous) {
+        const pending=batch.items.filter(ready);
+        if(!pending.length)return;
+        stop=false; checking=true;needRefresh=true;
+        try{
+          for(const [index,r] of pending.entries()){
+            if(!mounted()||stop)break;
+            show('progress',`核對第 ${index+1} 堂，共 ${pending.length} 堂`,'正在讀取 OB，只有相符的場次才會更新教室紀錄。',
+              summary(r),btn('stop','這堂核對完就停'));
+            const result=await request('checkMonthlyBatchItem',{batchId:batch.batchId,id:r.id,source:r.source});
+            if(!current())return;
+            if(result?.matched!==true){
+              show('unmatched','核對已暫停',result?.reason||'尚未核對相符。請回清單檢查最新資料。',summary(r),btn('close','回清單','mb-main'));
+              return;
+            }
+            dirty=true;r.flag='done';r.status='已核對';r.reason=result.reason||'已與 OB 核對相符';
+            const left=pending.length-index-1;
+            if(!left||!continuous||stop||!mounted()){
+              show('checked',`這堂已核對，剩下 ${left} 堂可核對`,left?'未處理的課可在分批紀錄中繼續。':'這批可核對的場次都已完成。',summary(r),
+                btn('close',left?'先停在這堂':'回清單')+(left&&!stop&&mounted()?btn('next','核對下一堂','mb-main'):''));
+              return;
+            }
+          }
+        }finally{checking=false}
+      }
+      function stopAfter(){
+        stop=true;
+        const button=q('[data-mb="stop"]',modal);
+        if(button){button.disabled=true;button.textContent='本堂核對後將暫停'}
+      }
+      const allowed={review:['approve','reject'],preview:['prepare'],batch:['check','copy'],checked:['next']};
+      async function action(e){
+        const target=e.target.closest('button[data-mb]');
+        if(!target||target.disabled||!current())return;
+        const op=target.dataset.mb;
+        if(checking&&op==='stop')return stopAfter();
+        if(busy)return;
+        if(modal.open&&(!modal.contains(target)|| (op!=='close'&&!allowed[view]?.includes(op))))return;
+        busy=true;
+        try {
+          if(op==='load')return await reload();
+          if(op==='close')return await closeBox();
+          if(!data)return;
+          if(op==='fold'){selected.clear();data=null;lid();return}
+          if(op==='filter'||op==='source'){
+            if(op==='filter')light=target.dataset.value;else source=target.dataset.value;
+            return setList();
+          }
+          if(op==='review')return ask(shown[Number(target.closest('tr').dataset.mbIndex)]);
+          if(op==='resume')return openBatch(data.history[Number(target.dataset.index)]);
+          if(op==='pick'||op==='clear'){
+            if(op==='clear')selected.clear();
+            else for(const item of shown)if(ready(item)&&selected.size<inputLimit)selected.add(keyOf(item));
+            dock();return;
+          }
+          if(op==='preview'){
+            plan=picked();
+            if(plan.length&&plan.length<=inputLimit)show('preview',`預覽這 ${plan.length} 堂`,'只建立交接清單。若同一堂曾列入其他批次，先前批次的這堂會失效。',
+              plan.map(summary).join(''),btn('close','回去調整')+btn('prepare','建立本批清單','mb-main'));
+            return;
+          }
+          if(op==='copy')return await copy();
+          if(op==='approve'||op==='reject'||op==='prepare'){
+            modal.querySelectorAll('button,textarea').forEach(el=>el.disabled=true);
+            message('處理中，請稍候…',false,modal);
+            if(op==='prepare')return await prepare();
+            return await reviewItem(op);
+          }
+          if(op==='check'||op==='next'){
+            const continuous=op==='check'&&q('[data-mb-continuous]',modal).checked;
+            return await verify(continuous);
+          }
+        } catch(err){
+          if(!current())return;
+          const reason=err?.message||'連線異常';
+          if(modal.open){
+            needRefresh=true;
+            show('error','已暫停，請重新查詢','請先查看最新結果，避免重複送出。',`<p class="mb-msg mb-warn">${html(reason)}</p>`,btn('close','回清單並重查','mb-main'));
+          }else{lid();message(reason,true)}
+        } finally{busy=false}
+      }
+      board.onclick=modal.onclick=action;
+      modal.oncancel=e=>{e.preventDefault();if(checking)stopAfter();else if(!busy)q('[data-mb="close"]',modal)?.click()};
+      board.onchange=e=>{
+        if(!current()||!data||modal.open||busy)return;
+        const t=e.target;
+        if(t.dataset.mbFilter){
+          if(t.dataset.mbFilter==='teacher')teacher=t.value;else date=t.value;
+          setList();return;
+        }
+        if(t.type!=='checkbox')return;
+        const item=shown[Number(t.closest('tr').dataset.mbIndex)];
+        if(t.checked&&ready(item)){
+          if(selected.size<inputLimit)selected.add(keyOf(item));else message(`每批最多 ${inputLimit} 堂，請分批整理。`,true);
+        }else selected.delete(keyOf(item));
+        dock();
+      };
+    }
+    return {mount,clear,ready,samePlan,handoff};
+  }
+  root.MonthlyBatches=monthlyWorkspace();
+
   root.ClassroomCourseTools={planFourRooms,compareFourRooms,buildFourHandoff,buildFourWorkbook,bind,adminPanel,obPanel,applyPlan,resetTeacher,
     ig:{pages:igPages, draw:igDraw, mount:mountIg, changes:igChanges}};
 })(typeof window==='undefined' ? globalThis : window);

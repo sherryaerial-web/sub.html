@@ -281,3 +281,272 @@
   root.ClassroomPersonalTools=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);
+
+// Teacher-owned schedule proposals. Only the server supplies the active month,
+// owner, grouping keys, permitted catalogue and revisions. No OB writes here.
+(function(root) {
+  'use strict';
+  let panel = null;
+  const stylesheet = `
+  #monthly-requests {min-width:0; margin:12px 0 18px; color:var(--ink); line-height:1.55; font-size:14px; overflow-wrap:anywhere}
+  #monthly-requests:empty {display:none}
+  #monthly-requests details {background:var(--surface); border:1px solid var(--line); border-radius:14px}
+  #monthly-requests summary {padding:13px 15px; color:var(--sea-800); font-size:16px; font-weight:700; cursor:pointer}
+  #monthly-requests summary small {font-size:13px; color:var(--muted); margin-left:10px; font-weight:500}
+  #monthly-requests .mr-body {padding:0 15px 15px}
+  #monthly-requests .mr-bar {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px}
+  #monthly-requests .mr-bar strong {min-width:0; flex:1 1 10em}
+  #monthly-requests .mr-muted {color:var(--muted); font-size:13px}
+  #monthly-requests .mr-status {color:var(--sea-800); margin-block:8px; font-weight:600; white-space:pre-line}
+  #monthly-requests .mr-status:empty {display:none}
+  #monthly-requests .mr-error {color:var(--danger)}
+  #monthly-requests :is(button,select,input,textarea) {font:inherit; max-width:100%; min-width:0}
+  #monthly-requests button {min-height:40px; white-space:normal}
+  #monthly-requests button:disabled {cursor:not-allowed; opacity:.72}
+  #monthly-requests .mr-field {display:grid; grid-template-columns:minmax(0,1fr); gap:5px; margin-top:13px; font-weight:600}
+  #monthly-requests :is(select,input[type=time],textarea) {display:block; width:100%; min-height:44px; padding:9px; background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); border-radius:8px; font-weight:400; font-size:16px; text-overflow:ellipsis}
+  #monthly-requests .mr-editor {margin:10px 0 16px; max-width:740px}
+  #monthly-requests .mr-editor .mr-bar {margin-top:14px}
+  #monthly-requests .mr-dates {display:flex; flex-wrap:wrap; gap:8px; margin:7px 0 0}
+  #monthly-requests .mr-date {display:flex; align-items:center; min-height:44px; gap:8px; padding:8px 11px; border:1px solid var(--line); border-radius:8px; cursor:pointer; font-weight:600}
+  #monthly-requests .mr-date:has(input:checked) {border-color:var(--sea-700); color:var(--sea-800); background:var(--aqua-100)}
+  #monthly-requests .mr-warning {color:var(--warm); font-size:13px; margin-top:6px}
+  #monthly-requests .mr-preview {margin:14px 0 9px; white-space:pre-line; padding:10px 12px; background:var(--soft); border-radius:8px}
+  #monthly-requests .mr-history {border-top:1px solid var(--line); margin-top:16px; padding-top:14px}
+  #monthly-requests article {border-top:1px solid var(--line); padding:12px 0; margin-top:9px; display:grid; gap:6px; grid-template-columns:minmax(0,1fr); justify-items:start; white-space:pre-line}
+  #monthly-requests .mr-state {color:var(--sea-800); background:var(--aqua-100); font-weight:600; padding:3px 8px; border-radius:5px; font-size:13px}
+  #monthly-requests .mr-history .mr-bar {width:100%}
+  @media(max-width:480px){
+    #monthly-requests summary small {display:block; margin:2px 0 0 17px}
+    #monthly-requests summary {padding:12px}
+    #monthly-requests .mr-body {padding:0 12px 12px}
+  }`;
+  function node(tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  function button(text, onClick, cls = 'compact-button') {
+    const b = node('button', text, cls);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function field(name, input) {
+    const n = node('label', null, 'mr-field');
+    n.append(node('span', name), input);
+    return n;
+  }
+  function option(value, text) {
+    const o = node('option', text);
+    o.value = value;
+    return o;
+  }
+  function labelDate(date) {
+    const d = new Date(date.replace(/\//g,'-') + 'T00:00:00Z');
+    return !Number.isFinite(+d) ? date : (d.getUTCMonth()+1) + '/' + d.getUTCDate() + '（' + '日一二三四五六'[d.getUTCDay()] + '）';
+  }
+  function roomLabel(room) {
+    return ({A:'晴光 A', B:'晴光 B', C:'劍潭 C', D:'劍潭 D'})[room] || room;
+  }
+  function clear() {
+    if (panel) panel.replaceChildren();
+    panel = null;
+  }
+  function mount(el, callPostApi) {
+    clear();
+    if (!el || typeof callPostApi !== 'function') return;
+    panel = el;
+    if (!document.getElementById('monthly-requests-style')) {
+      const style = node('style', stylesheet);
+      style.id = 'monthly-requests-style';
+      document.head.append(style);
+    }
+    const shell = node('details'), heading = node('summary','次月調課申請');
+    const wrap = node('div', null, 'mr-body'), status = node('div', null, 'mr-status');
+    const refresh = button('更新', () => load()), bar = node('div', null, 'mr-bar');
+    const title = node('strong'), body = node('div');
+    heading.append(node('small', '每月 1～5 日申請 · 查進度'));
+    status.setAttribute('role','status');
+    bar.append(title, refresh);
+    wrap.append(bar, status, body);
+    shell.append(heading, wrap);
+    el.append(shell);
+    let busy = false, loaded = false;
+    const active = () => panel === el && shell.isConnected && el.contains(shell);
+    function notice(msg, failed = false) {
+      status.textContent = msg;
+      status.classList.toggle('mr-error', failed);
+    }
+    function pending(value) {
+      busy = value;
+      refresh.disabled = value;
+      wrap.setAttribute('aria-busy', String(value));
+      if (value) body.querySelectorAll('button,select,input,textarea').forEach(x => { x.disabled = true; });
+    }
+    async function load(message = '') {
+      if (busy || !active()) return;
+      pending(true);
+      notice('讀取申請紀錄中…');
+      try {
+        const data = await callPostApi('getOwnAdjustments');
+        if (!active()) return;
+        if (!data || !/^\d{4}-\d{2}$/.test(data.month) || !data.teacher || !Array.isArray(data.items)
+            || !Array.isArray(data.courses) || !Array.isArray(data.options)) throw Error('無法讀取調課資料。');
+        loaded = true;
+        title.textContent = data.teacher + ' · ' + data.month.replace('-', ' 年 ') + ' 月';
+        body.replaceChildren(node('div', data.open === true
+          ? '本月 5 日 23:59 前可申請。請假請在下方另外登記。'
+          : '目前未開放。每月 1 日至 5 日 23:59 可申請調整下個月的課。','mr-muted'));
+        if (data.open === true) editor(data);
+        history(data);
+        notice(message);
+      } catch (error) {
+        if (!active()) return;
+        loaded = false;
+        title.textContent = '次月調課';
+        body.replaceChildren();
+        notice([message, error.message, '請按「更新」再查一次。'].filter(Boolean).join('\n'), true);
+      } finally { if (active()) pending(false); }
+    }
+    async function save(action, params, expected, success) {
+      if (busy || !active()) return;
+      pending(true);
+      notice('送出中…');
+      let result;
+      try {
+        result = await callPostApi(action, params);
+        if (!active()) return;
+        if (!result || result.ok !== true || !Array.isArray(result.items)
+            || result.items.length !== expected) throw Error('未取得完整結果。');
+      } catch (error) {
+        if (!active()) return;
+        // Do not allow an uncertain request to be repeated without re-reading.
+        notice((error.message || '結果未確認。') + '\n請按「更新」核對申請紀錄，請勿重複送出。', true);
+        pending(false);
+        status.scrollIntoView({block:'center'});
+        return;
+      }
+      pending(false);
+      await load(success);
+      if (active()) status.scrollIntoView({block:'center'});
+    }
+    function history(data) {
+      const area = node('div',null,'mr-history');
+      area.append(node('strong','我的申請（' + data.items.length + '）'));
+      data.items.forEach(item => {
+        const article = node('article'), line = node('div', null, 'mr-bar');
+        const date = labelDate(item.date) + ' · ' + roomLabel(item.room);
+        const change = item.time + ' ' + item.originalCourse + '\n→ ' + (item.targetTime || item.time) + ' ' + item.course;
+        line.append(node('strong', date), node('span',item.status,'mr-state'));
+        article.append(line, node('div',change));
+        if (item.note) article.append(node('small','我的備註　' + item.note,'mr-muted'));
+        if (item.reply) article.append(node('small','教室回覆　' + item.reply,'mr-muted'));
+        if (item.status === '已同意') article.append(node('small','教室已同意，尚待核對 OB 課表。','mr-muted'));
+        if (data.open === true && item.status === '待審核') article.append(button('撤回申請', () => {
+          if (active() && !busy && root.confirm(date + '\n' + change + '\n\n確定撤回這一堂的調課申請？')) {
+            save('withdrawOwnAdjustment',{id:item.id,version:item.version},1,'已撤回這一堂。');
+          }
+        }));
+        area.append(article);
+      });
+      body.append(area);
+    }
+    function editor(data) {
+      const area = node('div',null,'mr-editor'), origin = node('select'), fields = node('div');
+      const groups = new Map(), activeIds = new Set(data.items.filter(i=>['待審核','已同意','已核對'].includes(i.status)).map(i=>String(i.calendarId)));
+      const blocked = c => c.reason || (activeIds.has(String(c.calendarId)) ? '已有調課申請' : '');
+      data.courses.forEach(c => {
+        const key = c.group || String(c.calendarId);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(c);
+      });
+      const list = Array.from(groups.values());
+      if (!list.length) { body.append(node('p','目前沒有次月原課。')); return; }
+      origin.append(option('','請選擇原課'));
+      list.forEach((courses,i) => {
+        const c = courses[0];
+        origin.append(option(String(i),[c.time,roomLabel(c.room),c.course,'共 '+courses.length+' 堂'].join(' · ')));
+      });
+      area.append(field('1　我的原課', origin), fields);
+      body.append(area);
+      origin.addEventListener('change', () => {
+        fields.replaceChildren();
+        if (origin.value === '') return;
+        const courses = list[Number(origin.value)], course = courses[0];
+        const available = courses.filter(c=>!blocked(c)), checks = [];
+        const top = node('div',null,'mr-bar'), dates = node('div',null,'mr-dates');
+        const all = button('全選日期', () => {
+          const value = checks.some(pair => !pair.input.checked);
+          checks.forEach(pair => { pair.input.checked = value; });
+          update();
+        });
+        top.append(node('strong','2　要調整的日期'));
+        if (available.length > 1) top.append(all);
+        fields.append(top, dates);
+        courses.forEach(c=>{
+          const reason = blocked(c);
+          if (reason) {
+            fields.append(node('div',labelDate(c.date) + '　' + reason, 'mr-warning'));
+            return;
+          }
+          const input = node('input'), label = node('label',null,'mr-date');
+          input.type = 'checkbox';
+          input.checked = courses.length === 1;
+          input.addEventListener('change',update);
+          checks.push({input, course:c});
+          label.append(input, node('span',labelDate(c.date)));
+          dates.append(label);
+        });
+        if (!checks.length) return;
+        const target = node('select'), time = node('input'), note = node('textarea');
+        target.append(option('', '沿用 ' + course.course));
+        data.options.filter(o => o.room === course.room && o.promotionType === course.promotionType
+          && o.classId && String(o.classId) !== String(course.classId)).forEach(o => target.append(option(o.classId, o.course)));
+        time.type = 'time';
+        time.value = course.time;
+        note.maxLength = 300;
+        note.rows = 2;
+        note.placeholder = '例如只調整這兩週';
+        const preview = node('div',null,'mr-preview');
+        preview.setAttribute('aria-live','polite');
+        const selected = () => checks.filter(p => p.input.checked).map(p => p.course);
+        const send = button('送出申請', submit, 'primary-button');
+        fields.append(field('3　調整後的課程與難度',target),
+          field('開始時間',time),field('備註（選填）',note),preview,send);
+        target.addEventListener('change',update);
+        time.addEventListener('input',update);
+        time.addEventListener('change',update);
+        function update() {
+          const rows = selected();
+          all.textContent = rows.length === checks.length ? '清除日期' : '全選日期';
+          const problem = !rows.length ? '請勾選要調整的日期。'
+            : rows.length > 31 ? '一次最多選 31 堂。'
+            : !/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value) ? '請填寫完整的開始時間。'
+            : !target.value && time.value === course.time ? '請調整課程、難度或開始時間。' : '';
+          const description = rows.map(c=>labelDate(c.date)).join('、') + '\n' + roomLabel(course.room) +
+            '　' + course.time + ' ' + course.course + '\n→ ' + time.value + ' ' +
+            (target.value ? target.selectedOptions[0].textContent : course.course);
+          preview.textContent = problem || description;
+          send.disabled = !!problem;
+          send.textContent = rows.length ? '送出 ' + rows.length + ' 堂調課申請' : '送出調課申請';
+          return !problem && description;
+        }
+        function submit() {
+          if (!active() || busy || !fields.contains(send)) return;
+          const description = update();
+          if (!description || !root.confirm(description + '\n\n送交教室審核？課表要等 OB 核對完成才會更新。')) return;
+          const rows = selected();
+          save('submitOwnAdjustments', {
+            items:JSON.stringify(rows.map(c=>({calendarId:c.calendarId,version:c.version}))),
+            targetTime:time.value === course.time ? '' : time.value, classId:target.value, note:note.value.trim()
+          }, rows.length, '已送出 ' + rows.length + ' 堂，等待教室審核。');
+        }
+        update();
+      });
+    }
+    shell.addEventListener('toggle',()=>{if(shell.open && !loaded)load();});
+  }
+  root.MonthlyRequests = {mount,clear};
+})(typeof window === 'undefined' ? globalThis : window);

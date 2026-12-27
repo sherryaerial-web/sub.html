@@ -2398,7 +2398,7 @@
       <aside class="sidebar">
         <nav class="primary-nav teacher-primary-nav" aria-label="老師主要功能">
           <button class="nav-item active" type="button" data-view="view-home"><i data-lucide="calendar-days"></i><span>課表</span></button>
-          <button class="nav-item" type="button" data-view="view-leave"><i data-lucide="calendar-plus"></i><span>請假</span></button>
+          <button class="nav-item" type="button" data-view="view-leave"><i data-lucide="calendar-plus"></i><span>請假／調課</span></button>
           <button class="nav-item" type="button" data-view="view-claim"><i data-lucide="hand"></i><span>代課</span></button>
           <button class="nav-item" type="button" data-view="view-practice"><i data-lucide="door-open"></i><span>教室</span></button>
           <button class="nav-item" type="button" data-view="view-account"><i data-lucide="circle-user-round"></i><span>我的</span><span id="sidebar-inbox-badge" class="nav-unread-badge" hidden>0</span></button>
@@ -2476,6 +2476,7 @@
 
         <section id="view-leave" class="view">
           <div class="teacher-flow-switcher" data-teacher-flow="leave" role="tablist" aria-label="請假功能"><button class="active" type="button" data-view="view-leave">登記請假</button><button type="button" data-view="view-myleaves">請假紀錄</button></div>
+          <section id="monthly-requests"></section>
           <div class="view-header">
             <div><span class="eyebrow">Leave</span><h2 class="section-heading">請假登記</h2><p class="section-copy">可登記課程</p></div>
           </div>
@@ -2715,7 +2716,7 @@
     </div>
     <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="手機主要功能">
       <button id="mobile-primary-entry" class="mobile-tab-item active" type="button" data-mobile-tab="schedule" data-view="view-home"><i data-lucide="calendar-days"></i><span id="mobile-primary-label">課表</span></button>
-      <button class="mobile-tab-item" type="button" data-mobile-tab="leave" data-view="view-leave"><i data-lucide="calendar-plus"></i><span>請假</span></button>
+      <button class="mobile-tab-item" type="button" data-mobile-tab="leave" data-view="view-leave"><i data-lucide="calendar-plus"></i><span>請假／調課</span></button>
       <button class="mobile-tab-item" type="button" data-mobile-tab="substitute" data-view="view-claim"><i data-lucide="hand"></i><span>代課</span></button>
       <button class="mobile-tab-item" type="button" data-mobile-tab="practice" data-view="view-practice"><i data-lucide="door-open"></i><span>教室</span></button>
       <button class="mobile-tab-item" type="button" data-mobile-tab="account" data-view="view-account"><i data-lucide="circle-user-round"></i><span>我的</span></button>
@@ -3027,10 +3028,10 @@
     <p role="status" aria-live="polite"></p>
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261227-operations">
-  <script src="classroom-course-tools.js?v=20261227-operations"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261227-batches">
+  <script src="classroom-course-tools.js?v=20261227-batches"></script>
   <script src="classroom-finance-tools.js?v=20261227-operations"></script>
-  <script src="classroom-personal-tools.js?v=20261226"></script>
+  <script src="classroom-personal-tools.js?v=20261227-batches"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="assets/xlsx.full.min.js"></script>
@@ -3039,7 +3040,7 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=20261225-annual"></script>
+  <script src="admin-transport.js?v=20261227-batches"></script>
   <script src="main-assurance-ui.js?v=20261227-operations"></script>
   <script src="personal-appearance.js?v=20261226-spring"></script>
   <script>
@@ -3233,7 +3234,7 @@
     const byId = (id) => document.getElementById(id);
     const MOBILE_VIEW_TITLES = {
       "view-home": "我的課表",
-      "view-leave": "請假",
+      "view-leave": "請假／調課",
       "view-myleaves": "請假",
       "view-claim": "代課",
       "view-mysubs": "代課",
@@ -3421,6 +3422,7 @@
     window.addEventListener("online", resumeAppConnection);
 
     async function callPostApi(action, params = {}) {
+      if (authState.actingTeacherName && /OwnAdjustment|MonthlyBatch/.test(action)) throw new Error("請切回本人帳號使用調課功能。");
       if (authState.actingTeacherName && action === "submitSubstitutePreselection") throw new Error("代課預選請由老師本人送出。");
       if (authState.actingTeacherName && action.includes("AnnualIncome")) throw new Error("代操作期間無法存取年度所得。");
       if (authState.actingTeacherName && ["confirmPayroll", "submitPayrollDispute", "getPayrollNoShowCourses", "previewPayrollNoShow", "recordPayrollNoShow", "cancelPayrollNoShow"].includes(action)) {
@@ -5504,7 +5506,11 @@
       authState.managementCapabilities = Array.isArray(session.managementCapabilities)
         ? session.managementCapabilities
         : [];
-      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken || !authState.managementCapabilities.includes("course_admin")) obBatchState = null;
+      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) window.MonthlyRequests?.clear();
+      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken || !authState.managementCapabilities.includes("course_admin")) {
+        window.MonthlyBatches?.clear();
+        obBatchState = null;
+      }
       if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) resetClaimPreselection();
       if (manualInvoiceState && !manualInvoiceCurrent(manualInvoiceState)) closeManualInvoiceDialog();
       window.classroomAnnualUi?.checkSession();
@@ -5623,6 +5629,8 @@
     }
 
     function resetTeacherViewSnapshots() {
+      window.MonthlyRequests?.clear();
+      window.MonthlyBatches?.clear();
       resetClaimPreselection();
       clearRaffleWorkspace();
       myPayrollRequestSerial++;
@@ -6212,6 +6220,8 @@
       rentalState = { catalog: null, catalogFetchedAt: 0, preview: null, previewSignature: "", loading: false };
       adminDashboard = null;
       obBatchState = null;
+      window.MonthlyRequests?.clear();
+      window.MonthlyBatches?.clear();
       monthlyDiscountDashboard = null;
       monthlyDiscountIssue = "";
       mainAssuranceState.writes = Object.create(null);
@@ -6485,7 +6495,14 @@
       byId("back-button").classList.toggle("visible", !["view-home", "view-account", "view-admin"].includes(viewId));
 
       if (viewId === "view-home") loadTeacherHome();
-      if (viewId === "view-leave") loadMyCourses();
+      if (viewId !== "view-admin") window.MonthlyBatches?.clear();
+      if (viewId === "view-leave") {
+        const panel = byId("monthly-requests");
+        if (panel && authState.sessionToken && !authState.actingTeacherName) {
+          window.MonthlyRequests?.mount(panel, callPostApi);
+        } else window.MonthlyRequests?.clear();
+        loadMyCourses();
+      }
       if (viewId === "view-myleaves") fetchMyLeaves();
       if (viewId === "view-claim") fetchAvailableSubstitutes(inboxRoute?.preselectionId);
       if (viewId === "view-mysubs") fetchMySubs(inboxRoute?.recordMonth || "", inboxRoute);
@@ -10520,6 +10537,7 @@
         [
           ["優惠課待確認", Number(getMonthlyDiscountSnapshot()?.pendingCount) || 0, "monthlyDiscount"],
           ["調課待確認", (course.courseAdjustments || []).length, "courseAdjustments"],
+          ["本人調課待處理", (course.monthlyOwnPending || []).length, "obWork"],
           ["待處理 OB", (course.obWork || []).length, "obWork"],
           ["待處理異動", (course.changeRequests || []).length, "changeRequests"],
           ["OB 已取消待關閉", (course.missingObCancellations || []).length, "missingObCancellations"],
@@ -10610,6 +10628,12 @@
           add({ key: `practice:${item.participantId}`, targetId: item.participantId, tab: "practice", label: item.appName || "學生自主練習",
             date: item.date || "", time: item.startTime || "", owner: item.owner, followAt: item.followAt, urgency: item.urgency || "待處理" });
         });
+        (course.monthlyOwnPending || []).forEach(r => add({
+          key: "own:" + r.id, targetId: r.id, tab: "obWork", date: r.date, time: r.time,
+          label: r.teacher + " · 本人調課", urgency: r.status === "待審核" ? "待審核" : "待核對"
+        }));
+        if (course.monthlyOwnUnavailable) add({key:"own:unavailable",targetId:"own-unavailable",tab:"obWork",
+          label:"本人調課清單未能讀取",urgency:"需核對"});
         const discountCount = Number(getMonthlyDiscountSnapshot()?.pendingCount);
         if (Number.isSafeInteger(discountCount) && discountCount > 0) add({ key: "summary:monthlyDiscount", tab: "monthlyDiscount", summaryOnly: true, summaryCount: discountCount });
         const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
@@ -12051,6 +12075,7 @@
     }
 
     function renderAdminTab(fromDashboard = false) {
+      window.MonthlyBatches?.clear();
       if (activeAdminTab !== "raffle" && raffleMountedRoot === byId("admin-tab-content")) clearRaffleWorkspace();
       // Older deep links and internal refresh paths set only activeAdminTab.
       // Keep those paths working while the new management home controls its
@@ -12212,9 +12237,16 @@
       } else if (activeAdminTab === "obWork" || activeAdminTab === "exceptions") {
         const items = data[activeAdminTab] || [];
         const batchPanel = renderObBatchPanel();
-        content.innerHTML = (batchPanel ? `<section class="ob-batch-panel" id="admin-ob-batch">${batchPanel}</section>` : "") + (items.length
+        const monthly = batchPanel && window.MonthlyBatches && isObBatchView();
+        content.innerHTML = (monthly ? '<section id="monthly-batches"></section>' : '') + (batchPanel ? `<section class="ob-batch-panel" id="admin-ob-batch">${batchPanel}</section>` : "") + (items.length
           ? renderAdminObSections(items, data.replacementOptions || [])
           : `<div class="state">目前沒有${activeAdminTab === "obWork" ? "待處理 OB" : "核對異常"}</div>`);
+        if (monthly) window.MonthlyBatches.mount(byId("monthly-batches"), callPostApi, () => fetchAdminDashboard(true, !isObBatchView()), rows => {
+          if (adminDashboard !== data || !isObBatchView()) return;
+          data.monthlyOwnPending = rows.filter(r => r.source === "own" && ["待審核","已同意"].includes(r.status));
+          data.monthlyOwnUnavailable = false;
+          renderAdminReminders();
+        });
       } else if (activeAdminTab === "courseAdjustments") {
         const items = data.courseAdjustments || [];
         content.innerHTML = items.length
@@ -13669,6 +13701,13 @@ https://sherryaerial-web.github.io/sub.html/
       if (!targetId || activeAdminTab !== tab || authState.actingTeacherName || token !== authState.sessionToken ||
           activeViewId !== "view-admin" || !authState.managementCapabilities.includes(getAdminTabCapability(tab))) return;
       const host = byId("admin-tab-content");
+      if (tab === "obWork" && targetId.startsWith("own-")) {
+        const panel = byId("monthly-batches");
+        if (panel) {
+          panel.querySelector('[data-mb="load"]')?.click();
+          return focusInboxTarget(panel);
+        }
+      }
       if (tab === "mainOperations") {
         if (targetId === "schedule-health") {
           const health = host.querySelector(".main-health");

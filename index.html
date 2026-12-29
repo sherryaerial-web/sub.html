@@ -2837,6 +2837,7 @@
       </div>
       <label id="request-reason-label" for="request-reason" class="dialog-field-label">原因</label>
       <textarea id="request-reason" class="claim-control" maxlength="240" placeholder="請填寫原因"></textarea>
+      <div id="request-student-practice-error" class="practice-editor-warning" role="alert" hidden></div>
       <div class="dialog-actions">
         <button id="request-cancel" class="compact-button" type="button"><i data-lucide="x"></i>返回</button>
         <button id="request-confirm" class="primary-button" type="submit"><i data-lucide="send"></i>確認送出</button>
@@ -9327,6 +9328,9 @@
       byId("request-difficulty").value = options.showDifficulty ? String(options.difficulty || "") : "";
       const moveFields = byId("request-student-practice-move-fields");
       moveFields.hidden = !options.showStudentPracticeMove;
+      const moveError = byId("request-student-practice-error");
+      moveError.hidden = true;
+      moveError.textContent = "";
       if (options.showStudentPracticeMove) {
         byId("request-student-practice-date").value = String(options.date || "").replace(/\//g, "-");
         byId("request-student-practice-room").value = String(options.room || "A");
@@ -9355,7 +9359,13 @@
       if (byId("request-confirm").disabled) return;
       const state = requestDialogState;
       const reason = byId("request-reason").value.trim();
-      if (state.reasonRequired !== false && !reason) return setNotice("請填寫原因。", "error");
+      const showRequestError = message => {
+        if (state.action !== "move-student-practice" || requestDialogState !== state) return setNotice(message, "error");
+        const error = byId("request-student-practice-error");
+        error.hidden = false;
+        error.textContent = message;
+      };
+      if (state.reasonRequired !== false && !reason) return showRequestError("請填寫原因。");
       const adjustment = Number(byId("request-amount").value);
       const difficulty = byId("request-difficulty").value.trim();
       if (state.showAmount && !Number.isFinite(adjustment)) return setNotice("請填寫正確的加扣金額。", "error");
@@ -9436,12 +9446,12 @@
               reason
             }
           });
-          setNotice("學生自主練習時間已更換，原登記已同步釋出。");
+          setNotice("已更換這位同學的自主練習時間。");
           await fetchPracticeAdminDashboard();
         }
         closeRequestDialog();
       } catch (error) {
-        setNotice(error.message, "error");
+        showRequestError(error.message);
       } finally {
         setButtonBusy(button, false, "");
       }
@@ -12343,6 +12353,7 @@
           </summary>
           <div class="practice-admin-detail-body">
           <div class="item-meta">${escapeHtml(item.email)}｜${escapeHtml(qualificationVenue)}資格</div>
+          ${item.joinedAt ? `<div class="item-meta">原始登記時間 ${escapeHtml(item.joinedAt)}</div>` : ""}
           ${item.venueHold ? '<div class="item-meta">與教室包場或前後 15 分鐘重疊，原登記已保留，請先協調時段。</div>' : ""}
           ${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}
           <div class="admin-item-actions">
@@ -12364,6 +12375,7 @@
           <div class="practice-admin-participant">
             <span><strong>${escapeHtml(participant.teacherName)}</strong>｜${escapeHtml(participant.role)}${participant.status && participant.status !== "有效" ? `｜${escapeHtml(participant.status)}` : ""}</span>
             <span>${escapeHtml(participant.startTime)}–${escapeHtml(participant.endTime)}${participant.joinScope === "future" ? "｜本次及往後" : ""}</span>
+            ${participant.joinedAt ? `<span class="item-meta">登記時間 ${escapeHtml(participant.joinedAt)}</span>` : ""}
           </div>`).join("") || '<div class="item-meta">目前沒有有效參與者</div>';
         const audits = (booking.audits || []).slice(0, 8).map((audit) => `
           <div class="item-meta">${escapeHtml(audit.time)}｜${escapeHtml(audit.actor)}｜${escapeHtml(audit.action)}${audit.reason ? `｜${escapeHtml(audit.reason)}` : ""}</div>`).join("");
@@ -14336,7 +14348,7 @@ https://sherryaerial-web.github.io/sub.html/
             startTime: item.startTime,
             durationMinutes: [60, 90, 120].includes(durationMinutes) ? durationMinutes : 60,
             title: "協助學生換時間",
-            copy: "儲存成功後才會釋出原時段；若新時段衝突，原登記會完整保留。",
+            copy: `原場次 ${item.date}　${item.room} 教室　${item.startTime}–${item.endTime}\n只更換這位同學的時段。原場次還有人時，同教室須間隔至少 15 分鐘。`,
             reasonLabel: "換時間原因",
             reasonPlaceholder: "例如：學生由官方 LINE 申請換時間"
           });

@@ -21,6 +21,8 @@
     const redeemable = awaiting && !item.pickupBlocked && !permissions.pickupBlocked;
     const editable = permissions.readOnly === false && permissions.canCorrect;
     const issued = item.status === 'claimed';
+    const restorable = item.status === 'cancelled' && !item.pickupBlocked && !permissions.pickupBlocked &&
+      item.quantity === 1 && item.claimedQuantity === 0 && !item.claimedAt && !item.claimedBy;
     const action = (key,label) => `<button type="button" class="compact-button" data-raffle-action="${key}" data-claim-id="${escape(item.id)}">${label}</button>`;
     const label = awaiting ? (redeemable ? '待兌換' : '已過期／期限待核對') : issued ? '已發課卡' : status(item.status);
     return `<div class="raffle-prize"><strong>${escape(item.prizeName)}</strong><span class="status-pill">${escape(label)}</span>
@@ -29,6 +31,7 @@
       <div class="admin-item-actions">${editable && redeemable ? action('redeem-floor','確認已發課卡') : ''}
       ${editable && issued ? action('correct-floor','更正發卡紀錄') : ''}
       ${editable && awaiting ? action('revoke','撤銷兌換資格') : ''}
+      ${editable && restorable ? action('restore','核對並恢復兌換資格') : ''}
       ${permissions.canCorrect ? action('audit','操作紀錄') : ''}</div></div>`;
   }
   function renderBallGroup(items,campaign,permissions,renderItem){
@@ -251,6 +254,14 @@
       ${data.deliveryChecked && data.sendEnabled === false && data.readOnly === false && data.previewToken && data.batchCount > 0 ? `<button type="button" class="compact-button" data-raffle-confirm-mail>確認前 ${escape(data.batchCount)} 封排入待寄（不寄出）</button>` : ''}
       ${(data.previews || []).map(item => `<article class="raffle-prize" style="overflow-wrap:anywhere"><strong>收件人：${escape(item.email)}</strong><p>主旨：${escape(item.subject)}</p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escape(item.body)}</div></article>`).join('') || `<p class="state">目前沒有符合條件的${ready ? '領獎通知' : '邀請信'}。</p>`}
     </div>`;
+  }
+  function formatReadyLineCheck(result, jobId) {
+    if (!result || result.jobId !== jobId || !result.channels) return '查回資料不完整，請重新核對各管道。沒有重送。';
+    const {line, ob, email} = result.channels;
+    const label = value => ({sent:'服務已接受',skipped:'不需發送',not_sent:'尚未發送'}[value] || '結果待確認');
+    const accepted = result.outcome === 'accepted' && result.reconciled === true && line === 'sent';
+    const summary = accepted ? '已接受' : ({unbound:'未綁定', rejected:'明確拒絕', not_found:'沒有找到發送紀錄'}[result.outcome] || '仍待核對');
+    return `LINE ${summary}。OB ${label(ob)}，Email ${label(email)}。沒有重送。`;
   }
   function renderMailRecords(data) {
     if (!data || !Number.isInteger(data.total) || !Array.isArray(data.records)) throw Error('未收到完整寄信紀錄。');
@@ -666,7 +677,20 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
       dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
       result.addEventListener('click', async event => {
         const lineCheck=event.target.closest('[data-ready-line-check]');
-        if(lineCheck){if(busy)return;busy=true;lineCheck.disabled=true;const lineMessage=t=>{if(!disposed)node('[data-raffle-notice]').textContent=t;};lineMessage('查回 LINE 紀錄中，不會重新發送。');try{const r=await options.api('checkRaffleReadyLineResult',{campaignId:currentCampaign.id,jobId:lineCheck.dataset.readyLineCheck});lineMessage(r.reconciled?'已確認 LINE 接受，紀錄已更新；沒有重送。':'目前結果：'+({unknown:'仍待核對',not_found:'沒有找到傳送紀錄',rejected:'明確拒絕，請由管理者處理備援',unbound:'未綁定，請由管理者處理備援'}[r.outcome]||'待核對'));}catch(e){lineMessage(e.message);}finally{busy=false;lineCheck.disabled=false;}return;}
+        if(lineCheck){
+          if(busy)return;
+          busy=true;
+          lineCheck.disabled=true;
+          const jobId=lineCheck.dataset.readyLineCheck, generation=serial;
+          const lineMessage=text=>{if(!disposed && generation===serial)node('[data-raffle-notice]').textContent=text;};
+          lineMessage('查回 LINE 紀錄中，不會重新發送。');
+          try{
+            const result=await options.api('checkRaffleReadyLineResult',{campaignId:currentCampaign.id,jobId});
+            lineMessage(formatReadyLineCheck(result,jobId));
+          }catch(e){lineMessage(e.message);}
+          finally{busy=false;lineCheck.disabled=false;}
+          return;
+        }
         const delivery=event.target.closest('[data-ready-delivery]'),deliverySend=event.target.closest('[data-ready-delivery-send]'),deliveryCheck=event.target.closest('[data-ready-delivery-check]');
         if(delivery||deliverySend||deliveryCheck){
           if(busy)return;
@@ -783,17 +807,20 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
             selected.items = workspace.claims.filter(item=>item.studentKey===claim.studentKey&&item.campaignId===claim.campaignId&&canCollectBall(item));
             if(workspace.readOnly!==false||workspace.pickupBlocked||selected.items.length<2){selected=null;return;}
           }
-          const title = { 'collect-balls':'合併登記領球', 'redeem-floor':'確認已發課卡', 'correct-floor':'更正課卡發放紀錄', collect:'確認交付獎品', prepare:workspace.canCorrect ? '確認到館並通知學生' : '確認到館', correct:'更正誤領', revoke:'撤銷未領部分', restore:'核對並恢復未領部分', audit:'操作紀錄' }[selected.action];
+          const card = isCourseCard(claim);
+          const title = { 'collect-balls':'合併登記領球', 'redeem-floor':'確認已發課卡', 'correct-floor':'更正課卡發放紀錄', collect:'確認交付獎品', prepare:workspace.canCorrect ? '確認到館並通知學生' : '確認到館', correct:'更正誤領', revoke:card?'撤銷兌換資格':'撤銷未領部分', restore:card?'核對並恢復兌換資格':'核對並恢復未領部分', audit:'操作紀錄' }[selected.action];
           const maximum = selected.items ? Math.min(selected.items.reduce((sum,item)=>sum+ballBalance(item),0),25) : selected.action === 'correct' ? Number(claim.claimedQuantity) - 1 : ballBalance(claim);
           node('[data-raffle-dialog-body]').innerHTML = `<h3>${escape(title)}</h3><p><strong>${escape(claim.studentName)}</strong>｜${escape(claim.maskedEmail)}</p><p>${escape(claim.prizeName)}｜${isCourseCard(claim)?'無須選館':'登記館別：'+escape(claim.venue || '—')}</p>
             ${selected.action==='collect-balls'?`<p>請輸入這次實際交付的數量，本次最多可登記 ${maximum} 顆。</p>`:''}
             ${selected.action==='redeem-floor'?'<p>請確認這位學生已在 OB 收到此獎項對應的單堂課卡，再登記完成兌換。</p>':''}
             ${selected.action==='correct-floor'?'<p>此處會把老師後台紀錄改回待兌換。請先在 OB 核對原課卡。</p>':''}
-            ${['collect','prepare','restore'].includes(selected.action) ? renderPickupVenue(claim) : ''}
+            ${!card && ['collect','prepare','restore'].includes(selected.action) ? renderPickupVenue(claim) : ''}
              ${['collect','collect-balls','correct'].includes(selected.action) ? `<label>${selected.action === 'correct' ? '更正後已領數量' : '本次領取數量'}<input data-raffle-quantity class="text-input" type="number" min="${selected.action === 'correct' ? 0 : 1}" max="${escape(maximum)}" step="1" value="${selected.action === 'correct' ? 0 : 1}" required></label>` : ''}
-            ${selected.action === 'revoke' ? `<p>停止剩餘 ${escape(maximum)} 件的交付，已領取 ${escape(claim.claimedQuantity)} 件及原紀錄會保留。恢復須由管理員重新核對；不會回補來源庫存、不寄信，也不撤銷學生其他獎品。</p>` : ''}
+            ${selected.action === 'revoke' && card ? '<p>撤銷後將無法兌換。若有誤，須由管理員在期限內重新核對來源才能恢復。</p>' : ''}
+            ${selected.action === 'revoke' && !card ? `<p>停止剩餘 ${escape(maximum)} 件的交付，已領取 ${escape(claim.claimedQuantity)} 件及原紀錄會保留。恢復須由管理員重新核對；不會回補來源庫存、不寄信，也不撤銷學生其他獎品。</p>` : ''}
             ${selected.action === 'prepare' ? (workspace.canCorrect ? '<p>確認實物已放在指定館別後，會逐筆通知這位學生；沿用目前通知方式，結果不明不重送。</p>' : '<p>只登記實物已到館；學生通知請由管理者核對發送。</p>') : ''}
-            ${selected.action === 'restore' ? '<p>重新核對來源與期限；保留原紀錄，不寄信、不增減來源庫存。恢復為待備貨，須重新標記到館後才能交付。</p>' : ''}
+            ${selected.action === 'restore' && card ? '<p>核對來源與期限後，將課卡恢復為待兌換。保留原紀錄，不會發卡或通知學生。</p>' : ''}
+            ${selected.action === 'restore' && !card ? '<p>重新核對來源與期限；保留原紀錄，不寄信、不增減來源庫存。恢復為待備貨，須重新標記到館後才能交付。</p>' : ''}
             ${['correct','correct-floor','revoke','restore'].includes(selected.action) ? '<label>操作理由<textarea class="text-input" data-raffle-reason maxlength="300" required></textarea></label>' : ''}`;
         }
         dialog.showModal();
@@ -803,7 +830,7 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
           try {
             const audit = await options.api('getRaffleAudit', {claimId:selected.claim.id});
             if (disposed || selected !== current || !dialog.open) return;
-            node('[data-raffle-dialog-body]').insertAdjacentHTML('beforeend', (audit.events || []).map(item => `<div class="raffle-prize"><strong>${escape(({import:'匯入',prepare:'到館',collect:'領取','collect-balls':'合併領球','redeem-floor':'已發單堂課卡','correct-floor':'更正課卡發放',correct:'更正',revoke:'撤銷未領部分','resolve-source':'核對來源變更'})[item.action] || item.action)}</strong><p>${escape(item.at)}｜${escape(item.actor)}｜已領 ${escape(item.claimedQuantity)} 件</p><p>${escape(item.prizeName || '')}｜${escape(item.venue || '')}</p><p>${escape(item.reason || '')}</p></div>`).join(''));
+            node('[data-raffle-dialog-body]').insertAdjacentHTML('beforeend', (audit.events || []).map(item => `<div class="raffle-prize"><strong>${escape(({import:'匯入',prepare:'到館',collect:'領取','collect-balls':'合併領球','redeem-floor':'已發單堂課卡','correct-floor':'更正課卡發放',correct:'更正',revoke:isCourseCard(current.claim)?'撤銷兌換資格':'撤銷未領部分',restore:isCourseCard(current.claim)?'恢復兌換資格':'恢復未領部分','resolve-source':'核對來源變更'})[item.action] || item.action)}</strong><p>${escape(item.at)}｜${escape(item.actor)}｜已領 ${escape(item.claimedQuantity)} 件</p><p>${escape(item.prizeName || '')}｜${escape(item.venue || '')}</p><p>${escape(item.reason || '')}</p></div>`).join(''));
           } catch(error) { if (!disposed && selected === current) node('[data-raffle-operation-error]').textContent = error.message; }
         }
       });
@@ -817,7 +844,7 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
             : ['reconcile','closeQueued','reopen'].includes(selected.action) ? {campaignId:selected.campaignId,jobId:selected.record.id,...(selected.action==='reconcile'?{status:node('[data-raffle-mail-status]').value}:{}),...(selected.action==='reopen'?{previewToken:selected.preview.previewToken}:{}),reason:node('[data-raffle-mail-reason]').value.trim(),requestId:requestId()}
             : selected.action === 'collect-balls' ? {action:selected.action,items:selected.items.map(item=>({id:item.id,version:item.version})),quantity:Number(node('[data-raffle-quantity]').value),requestId:requestId()}
             : {claimId:selected.claim.id,version:selected.claim.version,action:selected.action,venue:node('[data-raffle-venue]')?.value || '',quantity:node('[data-raffle-quantity]') ? Number(node('[data-raffle-quantity]').value) : undefined,reason:node('[data-raffle-reason]')?.value.trim() || '',requestId:requestId()};
-          if (selected.action !== 'import' && ['collect','prepare','restore'].includes(selected.action) && operation.venue !== selected.claim.venue) { node('[data-raffle-operation-error]').textContent = '館別不一致，請勿交付。'; return; }
+          if (['collect','prepare','restore'].includes(selected.action) && !isCourseCard(selected.claim) && operation.venue !== selected.claim.venue) { node('[data-raffle-operation-error]').textContent = '館別不一致，請勿交付。'; return; }
           if(['closeQueued','reopen'].includes(selected.action)&&!operation.reason){node('[data-raffle-operation-error]').textContent='請填寫操作理由。';return;}
           if(['resolve','revoke','restore','correct-floor'].includes(selected.action)&&!operation.reason){node('[data-raffle-operation-error]').textContent='請填寫操作理由。';return;}
           pending = {action:({reopen:'reopenRaffleMail',resolve:'resolveRaffleConflict',send:'sendRaffleMailBatch',reconcile:'reconcileRaffleMail',closeQueued:'closeRaffleQueuedMail',queue:'confirmRaffleInvitations',import:'confirmRaffleImport'})[selected.action] || 'mutateRaffleClaim',operation};
@@ -884,5 +911,5 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
     });
     return cleanup;
   }
-  global.SherryRaffle = { createOperationsRefresh, mountOperations, renderOperations, renderPurchaseReviews, renderReconcileGuidance, renderPickupVenue, renderBallInventory, mount, mountActivityGifts, createActivityGiftController, mountObSync, renderObSyncPreview, mountCampaignSettings, renderCampaignSettings, renderProductionReadiness, renderClaims, renderPreview, renderMailPreview, renderMailRecords, renderMailSendPreview, renderFulfillment, renderOverview };
+  global.SherryRaffle = { createOperationsRefresh, mountOperations, renderOperations, renderPurchaseReviews, renderReconcileGuidance, renderPickupVenue, renderBallInventory, mount, mountActivityGifts, createActivityGiftController, mountObSync, renderObSyncPreview, mountCampaignSettings, renderCampaignSettings, renderProductionReadiness, renderClaims, renderPreview, renderMailPreview, renderMailRecords, formatReadyLineCheck, renderMailSendPreview, renderFulfillment, renderOverview };
 })(window);

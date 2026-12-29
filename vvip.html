@@ -142,6 +142,8 @@
     const byId = (id) => document.getElementById(id);
     let lookupTurnstileWidgetId = null;
     let submitTurnstileWidgetId = null;
+    let lookupRevision = 0;
+    let submitting = false;
 
     function escapeHtml(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
     function showNotice(message, type = "") { const el = byId("vvip-notice"); el.textContent = message; el.className = `notice visible ${type}`; }
@@ -226,7 +228,7 @@
       const existing = state.existingCalendarIds.has(course.calendarId);
       const checked = state.selectedCalendarIds.has(course.calendarId);
       const atLimit = getSelectedCount() >= LIMIT && !checked;
-      const disabled = existing || atLimit;
+      const disabled = submitting || existing || atLimit;
       const badge = existing ? '<span class="course-badge selected">已選過</span>' : atLimit && !checked ? '<span class="course-badge">已達三堂上限</span>' : '<span class="course-badge">可登記</span>';
       const leaveDetail = course.leaveLabel && !isVvipSpecialCourse(course) ? `<span class="course-leave-status">${escapeHtml(course.leaveLabel)}</span>` : "";
       return `<label class="course-item"><input class="vvip-course-checkbox" type="checkbox" value="${escapeHtml(course.calendarId)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}><span><span class="course-time">${escapeHtml(course.time)}</span><span class="course-name">${escapeHtml(course.courseName)}</span><span class="course-teacher">${escapeHtml(course.teacherName)}</span>${leaveDetail}</span>${badge}</label>`;
@@ -238,14 +240,15 @@
       summary.hidden = !state.data;
       byId("vvip-summary-copy").textContent = selected.length ? `本次新增 ${selected.length} 堂，送出後累積 ${getSelectedCount()}／${LIMIT} 堂。` : `目前累積 ${getSelectedCount()}／${LIMIT} 堂，可勾選課程後送出。`;
       byId("vvip-summary-list").innerHTML = displayed.map((course) => `<li>${escapeHtml(course.date)} ${escapeHtml(course.time)}｜${escapeHtml(course.courseName)}｜${escapeHtml(course.teacherName)}${isCancelledVvipCourse(course) ? '<strong class="course-cancelled-status">課程已取消</strong>' : ""}</li>`).join("") || '<li>本次尚未勾選新課程。</li>';
-      byId("vvip-submit").disabled = !selected.length;
+      byId("vvip-submit").disabled = submitting || !selected.length;
     }
     function renderWorkspace() { byId("vvip-workspace").hidden = false; byId("vvip-course-search").value = ""; renderCounter(); renderCourses(); renderSummary(); }
 
     async function lookupVvip(event, resend = false) {
       event.preventDefault();
       const button = byId("vvip-lookup");
-      if (button.disabled) return;
+      if (submitting || button.disabled) return;
+      const revision = ++lookupRevision;
       const input = byId("vvip-email");
       const email = state.email || input.value.trim();
       const requesting = !state.email || resend;
@@ -257,6 +260,7 @@
         const token = getVvipTurnstileToken("lookup");
         if (requesting) {
           await callVvipApi("requestVvipCode", { email }, token);
+          if (revision !== lookupRevision) return;
           state.email = email;
           byId("vvip-code-label").hidden = false;
           byId("vvip-code").required = true;
@@ -269,6 +273,7 @@
         }
         const credentials = state.sessionToken ? { sessionToken: state.sessionToken } : { email, code: byId("vvip-code").value.trim() };
         const data = await callVvipApi("getVvipSelection", credentials, token);
+        if (revision !== lookupRevision) return;
         state.sessionToken = data.sessionToken;
         byId("vvip-code").value = "";
         byId("vvip-code").required = false;
@@ -282,19 +287,23 @@
         renderWorkspace();
         showNotice(`已載入 ${data.month} 課程。目前已累積 ${data.count} 堂。`, "success");
       } catch (error) {
+        if (revision !== lookupRevision) return;
         const message = /尚未開放|截止/.test(error.message || "")
           ? "本期選課尚未開放或已截止。"
           : (error.message || "暫時無法載入，請稍後重試。");
         showNotice(message, "error");
       } finally {
-        input.readOnly = !!state.email;
-        button.disabled = false;
-        byId("vvip-resend").disabled = false;
-        resetVvipTurnstile("lookup");
+        if (revision === lookupRevision) {
+          input.readOnly = !!state.email;
+          button.disabled = false;
+          byId("vvip-resend").disabled = false;
+          resetVvipTurnstile("lookup");
+        }
       }
     }
 
     function changeSelection(event) {
+      if (submitting) return;
       const input = event.target.closest ? event.target.closest(".vvip-course-checkbox") : null;
       if (!input) return;
       if (input.checked) state.selectedCalendarIds.add(input.value); else state.selectedCalendarIds.delete(input.value);
@@ -303,7 +312,14 @@
 
     async function submitVvipSelection() {
       const ids = [...state.selectedCalendarIds];
-      if (!ids.length) return;
+      if (submitting || !ids.length) return;
+      // A reload that started before this submission cannot describe its result.
+      ++lookupRevision;
+      submitting = true;
+      if (byId("vvip-lookup").disabled) resetVvipTurnstile("lookup");
+      const locked = ["vvip-lookup", "vvip-retry", "vvip-resend", "vvip-change"];
+      locked.forEach(id => { byId(id).disabled = true; });
+      renderCourses();
       const button = byId("vvip-submit"); setBusy(button, true, "送出中..."); clearNotice();
       try {
         const token = getVvipTurnstileToken("submit");
@@ -319,7 +335,14 @@
       } catch (error) {
         byId("vvip-retry").hidden = false;
         showNotice(`${error.message || "送出失敗。"} 已保留目前勾選，請重試或重新整理。`, "error");
-      } finally { resetVvipTurnstile("submit"); setBusy(button, false, ""); }
+      } finally {
+        submitting = false;
+        locked.forEach(id => { byId(id).disabled = false; });
+        setBusy(button, false, "");
+        renderCourses();
+        renderSummary();
+        resetVvipTurnstile("submit");
+      }
     }
 
     byId("vvip-member-form").addEventListener("submit", lookupVvip);

@@ -7117,7 +7117,11 @@
           return;
         }
         const result = await callPostApi("createTeacherRental", {
-          rental: { ...input, confirmImpacts: true }
+          rental: {
+            ...input,
+            confirmImpacts: rentalState.preview.requiresImpactConfirmation === true,
+            impactVersion: rentalState.preview.impactVersion || ""
+          }
         });
         const results = Array.isArray(result?.results) ? result.results : [];
         results.forEach((item) => {
@@ -7126,10 +7130,16 @@
         });
         const activeCount = results.filter((item) => item.status === "已成立").length;
         const waitlistCount = results.filter((item) => item.status === "候補").length;
+        const failedDates = results.filter((item) => item.status === "成立失敗待處理").map((item) => item.date);
         closeRentalDialog();
-        setNotice(`租借處理完成：${activeCount} 筆已成立${waitlistCount ? `，${waitlistCount} 筆候補` : ""}。`);
+        const summary = `${activeCount} 筆已成立${waitlistCount ? `，${waitlistCount} 筆候補` : ""}。`;
+        if (failedDates.length) {
+          setNotice(`${summary}${failedDates.join("、")} 尚待處理，請到「我的登記」核對，勿重複送出。`, "error");
+        } else setNotice(`租借處理完成，${summary}`);
         await loadPracticeDay(practiceState.date, { forceRefresh: true });
       } catch (error) {
+        invalidateRentalPreview();
+        byId("rental-preview").textContent = error.message;
         setNotice(error.message, "error");
       } finally {
         setButtonBusy(button, false, "");
@@ -10745,7 +10755,7 @@
           <div>
             <div class="item-course">週${escapeHtml(weekdayLabels[Number(item.weekday)] || "—")} ${escapeHtml(item.time)}${item.room ? `｜${escapeHtml(item.room)} 教室` : ""}｜${escapeHtml(item.teacherName)} ${escapeHtml(item.courseName)}</div>
             <div class="item-meta">${escapeHtml(item.reason || "依近期開課紀錄排序")}</div>
-            ${monthlyDiscount.status === "待確認" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="replace-monthly-discount" data-item-id="${escapeHtml(item.itemId)}" ${canWrite && (monthlyDiscount.alternates || []).length ? "" : "disabled"}><i data-lucide="refresh-cw"></i>換一堂</button></div>` : ""}
+            ${monthlyDiscount.status === "待確認" && !monthlyDiscount.needsCompletion ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="replace-monthly-discount" data-item-id="${escapeHtml(item.itemId)}" ${canWrite && (monthlyDiscount.alternates || []).length ? "" : "disabled"}><i data-lucide="refresh-cw"></i>換一堂</button></div>` : ""}
           </div>
         </article>`).join("");
       const discountHistory = (monthlyDiscount.history || []).slice(0, 18).map((item) => `
@@ -10755,7 +10765,8 @@
           <strong>${escapeHtml(formatAdminMonthLabel(monthlyDiscount.month))} 點數優惠課推薦${monthlyDiscount.status ? `｜${escapeHtml(monthlyDiscount.status)}` : ""}</strong>
           <div class="item-meta">每月 5 日 22:00 依前兩個完整月的未開課狀況選出 3 堂。同一課程同級別最多入選一堂，三堂由不同老師授課。代課、特別課、期班、場租、自主練習與近兩月已優惠課程不列入。</div>
           <div class="admin-item-actions">
-            ${monthlyDiscount.status === "待確認" ? `<button class="primary-button inline-button" type="button" data-admin-action="confirm-monthly-discount" data-batch-id="${escapeHtml(monthlyDiscount.batchId || "")}" ${canWrite ? "" : "disabled"}><i data-lucide="badge-check"></i>確認這 3 堂</button>` : ""}
+            ${monthlyDiscount.needsCompletion ? '<div class="state">上次確認尚未完成。請核對這 3 堂後再確認，系統只會補齊缺少的紀錄。</div>' : ""}
+            ${monthlyDiscount.status === "待確認" ? `<button class="primary-button inline-button" type="button" data-admin-action="confirm-monthly-discount" data-batch-id="${escapeHtml(monthlyDiscount.batchId || "")}" data-item-ids="${escapeHtml(JSON.stringify((monthlyDiscount.recommendations || []).map(item => item.itemId)))}" ${canWrite ? "" : "disabled"}><i data-lucide="badge-check"></i>確認這 3 堂</button>` : ""}
             <button class="compact-button" type="button" data-admin-action="generate-monthly-discount" ${!canWrite || monthlyDiscount.batchId ? "disabled" : ""}><i data-lucide="refresh-cw"></i>${monthlyDiscount.batchId ? "下月推薦已產生" : "產生／重試下月推薦"}</button>
           </div>
         </div>
@@ -11445,6 +11456,7 @@
       const selected = ids.map((id) => queue.find((item) => String(item.invoiceId) === id)).filter(Boolean);
       if (!selected.length) throw new Error("請先勾選要開立的發票。");
       const confirmedMerchants = Object.create(null);
+      const confirmedVersions = Object.create(null);
       for (const invoice of selected) {
         const id = String(invoice.invoiceId);
         const field = document.querySelector('[data-invoice-field="merchantProfile"][data-invoice-id="' + CSS.escape(id) + '"]');
@@ -11454,8 +11466,10 @@
           throw new Error("開票帳號已變更，請先按「儲存資料」再開立。");
         }
         confirmedMerchants[id] = invoice.merchantProfile;
+        confirmedVersions[id] = Number(invoice.version);
+        if (!Number.isSafeInteger(confirmedVersions[id])) throw new Error("請重新整理並核對發票草稿版本。");
       }
-      invoiceIssueDialogState = { invoiceIds: selected.map((item) => String(item.invoiceId)), confirmedMerchants, mode: mode || "single" };
+      invoiceIssueDialogState = { invoiceIds: selected.map((item) => String(item.invoiceId)), confirmedMerchants, confirmedVersions, mode: mode || "single" };
       byId("invoice-issue-summary").innerHTML = selected.map((invoice) => {
         const taxId = String(invoice.invoiceKind) === "business" ? `｜統編 ${escapeHtml(invoice.customerIdentifier || "—")}` : "";
         return `<article class="invoice-confirm-card"><strong>${escapeHtml(invoiceMerchantLabel(invoice.merchantProfile))}${taxId}</strong><div class="item-meta">付款參考編號：${escapeHtml(invoice.paymentReferenceId || "—")}</div><div class="item-meta">Email：${escapeHtml(invoice.customerEmail || "—")}</div>${renderInvoiceItems(invoice.invoiceId)}<div class="item-meta"><strong>總額：${escapeHtml(formatMoney(invoice.salesAmount || 0))}</strong></div></article>`;
@@ -11800,19 +11814,27 @@
       const button = byId("invoice-issue-confirm");
       setButtonBusy(button, true, "開立中...");
       try {
-        if (invoiceIssueDialogState.mode === "batch") {
-          const result = await callPostApi("issueInvoiceBatch", { invoiceIds: invoiceIssueDialogState.invoiceIds, confirmedMerchants: invoiceIssueDialogState.confirmedMerchants });
+        const {mode, invoiceIds, confirmedMerchants, confirmedVersions} = invoiceIssueDialogState;
+        if (mode === "batch") {
+          const result = await callPostApi("issueInvoiceBatch", { invoiceIds, confirmedMerchants, confirmedVersions });
           const summary = summarizeInvoiceIssueResults(result);
           const hasReview = summary.failed > 0 || summary.uncertain > 0;
-          setNotice(`批次完成：已開立 ${summary.issued} 筆、失敗 ${summary.failed} 筆、結果待確認 ${summary.uncertain} 筆。${summary.uncertain ? " 請先至綠界查詢結果待確認的發票。" : ""}`, hasReview ? "error" : "success");
+          const changed = result.filter(item => !item.success && /草稿已更新|帳號已變動/.test(item.error)).length;
+          setNotice(`批次完成：已開立 ${summary.issued} 筆、失敗 ${summary.failed} 筆、結果待確認 ${summary.uncertain} 筆。${changed ? " 其中 " + changed + " 筆草稿需重新核對後再開立。" : ""}${summary.uncertain ? " 請先至綠界查詢結果待確認的發票。" : ""}`, hasReview ? "error" : "success");
         } else {
-          const result = await callPostApi("issueInvoiceDraft", { invoiceId: invoiceIssueDialogState.invoiceIds[0], confirmedMerchants: invoiceIssueDialogState.confirmedMerchants });
+          const result = await callPostApi("issueInvoiceDraft", { invoiceId: invoiceIds[0], confirmedMerchants, confirmedVersions });
           if (result.status === "ISSUED") setNotice("發票已成功開立。");
           else if (result.status === "UNCERTAIN") setNotice("開立結果不明，請先至綠界查詢後再處理；系統不會直接重試。", "error");
           else setNotice(`發票未開立：${result.errorMessage || result.errorCode || "請到資料異常查看"}`, "error");
         }
         closeInvoiceIssueDialog();
         await fetchInvoiceAdminDashboard(true);
+      } catch (error) {
+        if (/發票草稿已更新|開票帳號已變動/.test(error.message)) {
+          closeInvoiceIssueDialog();
+          await fetchInvoiceAdminDashboard(true);
+        }
+        throw error;
       } finally {
         setButtonBusy(button, false, "");
       }
@@ -13365,7 +13387,9 @@
       if (!window.confirm("確定將這 3 堂記錄為下個月點數優惠課？這裡不會自動修改 OB。")) return;
       setButtonBusy(button, true, "確認中...");
       try {
-        await callPostApi("confirmMonthlyDiscountRecommendations", { batchId: button.dataset.batchId });
+        await callPostApi("confirmMonthlyDiscountRecommendations", {
+          batchId: button.dataset.batchId, itemIds: JSON.parse(button.dataset.itemIds || "[]")
+        });
         setNotice("已確認下個月 3 堂點數優惠課；OB 仍需人工設定。");
         await fetchAdminDashboard(true);
       } finally {

@@ -70,10 +70,47 @@
       timer = global.setTimeout(function() { controller.abort(); }, 30000);
     }
     try {
-      return await readGatewayPayload(await config.fetchImpl(url.toString(), request));
+      var data = await readGatewayPayload(await config.fetchImpl(url.toString(), request));
+      return routeName === 'availability' ? applyRecentBookings(data) : data;
     } finally {
       if (timer) global.clearTimeout(timer);
     }
+  }
+
+  // An in-flight read or a different edge cache can still show the old slots.
+  // Keep only the booked times, and only for the gateway's 30s TTL.
+  var recentBookings = [];
+  function rememberBooking(result) {
+    if (result && result.participantId && result.date && result.room && result.startTime && result.endTime) {
+      recentBookings.push({ date: result.date, room: result.room, startTime: result.startTime,
+        endTime: result.endTime, expires: Date.now() + 30000 });
+    }
+    return result;
+  }
+
+  function applyRecentBookings(day) {
+    recentBookings = recentBookings.filter(function(item) { return item.expires > Date.now(); });
+    if (!day || !day.rooms || !recentBookings.length) return day;
+    function minutes(time) { return Number(time.slice(0, 2)) * 60 + Number(time.slice(3)); }
+    function clock(value) { return String(Math.floor(value / 60)).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0'); }
+    recentBookings.forEach(function(item) {
+      if (item.date !== day.date) return;
+      var room = day.rooms.find(function(entry) { return entry.room === item.room; });
+      if (!room) return;
+      var from = minutes(item.startTime) - 15;
+      var to = minutes(item.endTime) + 15;
+      room.slots = room.slots.flatMap(function(slot) {
+        var start = minutes(slot.startTime), end = minutes(slot.endTime);
+        if (slot.type !== 'empty' || end <= from || start >= to) return [slot];
+        return [[start, from], [to, end]].flatMap(function(pair) {
+          var durations = slot.durations.filter(function(n) { return n <= pair[1] - pair[0]; });
+          return durations.length ? [Object.assign({}, slot, {
+            startTime: clock(pair[0]), endTime: clock(pair[1]), durations: durations
+          })] : [];
+        });
+      });
+    });
+    return day;
   }
 
   async function submitWithReceipt(payload, token, options) {
@@ -81,7 +118,7 @@
     var call = options.call || callPublicApi;
     var wait = options.wait || function() { return new Promise(function(resolve) { global.setTimeout(resolve, 3000); }); };
     try {
-      return await call('submit', { practice: payload }, token);
+      return rememberBooking(await call('submit', { practice: payload }, token));
     } catch (error) {
       if (['upstream_rejected', 'turnstile_required', 'turnstile_failed', 'turnstile_invalid',
         'turnstile_rejected', 'rate_limited', 'origin_not_allowed', 'gateway_not_configured', 'invalid_request'].indexOf(error.code) !== -1) throw error;
@@ -90,7 +127,7 @@
         await wait();
         try {
           var receipt = await call('status', { requestId: payload.requestId });
-          if (receipt && receipt.found && receipt.result && receipt.result.participantId) return receipt.result;
+          if (receipt && receipt.found && receipt.result && receipt.result.participantId) return rememberBooking(receipt.result);
         } catch (_lookupError) { /* A failed lookup does not prove the write failed. */ }
       }
       throw new Error('尚未確認登記結果，請勿重複送出。請聯繫官方 LINE，提供姓名與練習時段協助查詢。');

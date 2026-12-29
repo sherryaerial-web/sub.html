@@ -323,9 +323,16 @@
       const button = byId("vvip-submit"); setBusy(button, true, "送出中..."); clearNotice();
       try {
         const token = getVvipTurnstileToken("submit");
-        const data = await callVvipApi("submitVvipSelection", { sessionToken: state.sessionToken, calendarIds: ids }, token);
-        const verifiedIds = new Set((data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
-        if (!ids.every((id) => verifiedIds.has(id))) {
+        // Keep each ID and its displayed version together in the array that
+        // both gateway versions already forward unchanged.
+        const choices = selectedCourses();
+        if (choices.length !== ids.length) throw new Error("課程已異動，請重新整理後再送出。");
+        const data = await callVvipApi("submitVvipSelection", { sessionToken: state.sessionToken, calendarIds: choices }, token);
+        const saved = (data.selections || []).filter((item) => !isCancelledVvipCourse(item));
+        const verifiedIds = new Set(saved.map((item) => item.calendarId));
+        if (!choices.every(choice => saved.some(item =>
+          ["calendarId", "date", "time", "courseName", "teacherName"].every(key => item[key] === choice[key])
+        ))) {
           throw new Error("系統尚未確認全部課程，請保留畫面並再試一次。");
         }
         state.data = data; state.selectedCalendarIds = new Set(); state.existingCalendarIds = verifiedIds;

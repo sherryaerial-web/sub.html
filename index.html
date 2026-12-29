@@ -6561,6 +6561,15 @@
         { room: roomName, blocks: [] };
     }
 
+    function invalidatePracticeDays(date, recurring = false) {
+      // Detach in-flight reads too. A subsequent visit must not reuse a pre-write response.
+      for (const store of [practiceState.dayCache, practiceState.dayCacheFetchedAt, practiceState.dayRequests]) {
+        for (const key of Object.keys(store)) {
+          if (!date || key === date || (recurring && key > date)) delete store[key];
+        }
+      }
+    }
+
     async function loadPracticeDay(dateValue, options = {}) {
       const state = practiceState;
       const serial = ++state.requestSerial;
@@ -6603,7 +6612,7 @@
         renderPracticeView(data);
         return true;
       } catch (error) {
-        if (!current()) return false;
+        if (!current() || state.dayRequests[date] !== request) return false;
         state.data = null;
         delete state.dayCache[date];
         delete state.dayCacheFetchedAt[date];
@@ -6788,12 +6797,7 @@
           if (result?.alreadyRegistered) existingCount += 1;
           else successCount += 1;
           delete practiceState.waitlistSelections[selection.key];
-          delete practiceState.dayCache[selection.date];
-          delete practiceState.dayCacheFetchedAt[selection.date];
-          if (selection.recurrence === "weekly") {
-            practiceState.dayCache = {};
-            practiceState.dayCacheFetchedAt = {};
-          }
+          invalidatePracticeDays(selection.date, selection.recurrence === "weekly");
         } catch (error) {
           if (practiceState !== state) return;
           practiceState.waitlistErrors[selection.key] = error.message || "候補登記失敗";
@@ -7360,12 +7364,7 @@
         }
         practiceState.date = practice.date;
         practiceState.room = practice.room;
-        delete practiceState.dayCache[practice.date];
-        delete practiceState.dayCacheFetchedAt[practice.date];
-        if (practice.recurrence === "weekly") {
-          practiceState.dayCache = {};
-          practiceState.dayCacheFetchedAt = {};
-        }
+        invalidatePracticeDays(practice.date, practice.recurrence === "weekly");
         closePracticeEditor();
         setNotice(editor.mode === "waitlist" && result?.alreadyRegistered ? "這個時段已候補，已保留原本的登記。"
           : editor.mode === "join" ? "已加入自主練習。" : practice.recurrence === "weekly"
@@ -7387,6 +7386,8 @@
     async function leavePracticeEditor(scope = "once") {
       const block = practiceState.editor?.block;
       if (!block?.bookingId) return;
+      const state = practiceState;
+      const date = block.date || state.date;
       const isFuture = scope === "future" && !!block.seriesId;
       if (isFuture && !window.confirm("確定停止這次與之後的循環登記嗎？若已有其他參與者，他們的登記會保留。")) return;
       const button = isFuture ? byId("practice-leave-future") : byId("practice-leave");
@@ -7395,8 +7396,8 @@
         await callPostApi("leavePracticeBooking", {
           practice: { bookingId: block.bookingId, scope: isFuture ? "future" : "once" }
         });
-        delete practiceState.dayCache[practiceState.date];
-        delete practiceState.dayCacheFetchedAt[practiceState.date];
+        if (practiceState !== state) return;
+        invalidatePracticeDays(date, isFuture);
         closePracticeEditor();
         setNotice(isFuture ? "已停止這次與之後的循環登記。" : "已退出這次自主練習。");
         await loadPracticeDay(practiceState.date);
@@ -9328,6 +9329,17 @@
       await fetchMySubs(mySubsRecordMonth);
     }
 
+    function reviewedStudentPractice(button) {
+      const item = (studentPracticeAdminDashboard?.requests || []).find(request =>
+        request.participantId === button.dataset.participantId
+      );
+      const card = button.closest?.("[data-student-practice-participant]");
+      if (!item || (card && card.dataset.slotVersion !== item.slotVersion)) {
+        throw new Error("這筆登記已變更，請重新載入並核對日期、教室及場館。");
+      }
+      return item;
+    }
+
     function openRequestDialog(options) {
       requestDialogState = options;
       byId("request-dialog-title").textContent = options.title;
@@ -9421,6 +9433,7 @@
           await callPostApi("updatePracticeBooking", {
             practice: {
               bookingId: state.bookingId,
+              expectedVersion: state.expectedVersion,
               date: state.date,
               room: state.room,
               startTime: state.startTime,
@@ -9428,16 +9441,19 @@
               reason
             }
           });
+          invalidatePracticeDays();
           setNotice("自主練習時段已調整。");
           await fetchPracticeAdminDashboard();
         } else if (state.action === "cancel-practice") {
           await callPostApi("cancelPracticeBooking", {
             practice: {
               bookingId: state.bookingId,
+              expectedVersion: state.expectedVersion,
               scope: state.scope || "once",
               reason
             }
           });
+          invalidatePracticeDays();
           setNotice(state.scope === "future" ? "本次及往後的自主練習已取消。" : "這次自主練習已取消。");
           await fetchPracticeAdminDashboard();
         } else if (state.action === "move-student-practice") {
@@ -9449,6 +9465,7 @@
           await callApi("moveStudentPracticeParticipant", {
             practice: {
               participantId: state.participantId,
+              expectedSlot: state.expectedSlot,
               date: date.replace(/-/g, "/"),
               room,
               startTime,
@@ -9461,6 +9478,11 @@
         }
         closeRequestDialog();
       } catch (error) {
+        if (["update-practice", "cancel-practice"].includes(state.action) && /自主練習已異動|這筆自主練習目前無法/.test(error.message)) {
+          if (requestDialogState === state) closeRequestDialog();
+          invalidatePracticeDays();
+          await fetchPracticeAdminDashboard();
+        }
         showRequestError(error.message);
       } finally {
         setButtonBusy(button, false, "");
@@ -11058,7 +11080,7 @@
     }
 
     function isInvoiceBatchEligible(invoice, items = (invoiceDashboard && invoiceDashboard.items) || []) {
-      if (!invoice || String(invoice.status) !== "PENDING" || String(invoice.invoiceKind || "personal") !== "personal") return false;
+      if (!invoice || invoice.syncIncomplete || String(invoice.status) !== "PENDING" || String(invoice.invoiceKind || "personal") !== "personal") return false;
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(invoice.customerEmail || "").trim())) return false;
       const salesAmount = Number(invoice.salesAmount);
       if (!Number.isInteger(salesAmount) || salesAmount < 1) return false;
@@ -11144,7 +11166,7 @@
       const editable = ["PENDING", "INVALID", "FAILED"].includes(status);
       const business = String(invoice.invoiceKind || "personal") === "business";
       const eligibleForBatch = isInvoiceBatchEligible(invoice);
-      const errorText = [invoice.errorCode, invoice.errorMessage].filter(Boolean).join("｜");
+      const errorText = [invoice.syncIncomplete && "OB 尚未同步完成，請先按「立即同步 OB」並核對整筆金額。", invoice.errorCode, invoice.errorMessage].filter(Boolean).join("｜");
       const customerLabel = invoice.customerName || invoice.customerEmail || "未提供客戶資料";
       const editableFields = editable ? `
         <div class="invoice-fields">
@@ -11158,7 +11180,9 @@
           </div>
         </div>` : "";
       let actions = "";
-      if (status === "PENDING") {
+      if (status === "PENDING" && invoice.syncIncomplete) {
+        actions = `<button class="compact-button" type="button" data-admin-action="save-invoice-draft" data-invoice-id="${escapeHtml(invoice.invoiceId)}">儲存資料</button>`;
+      } else if (status === "PENDING") {
         actions = `${eligibleForBatch ? `<label><input class="invoice-batch-checkbox" type="checkbox" value="${escapeHtml(invoice.invoiceId)}"> 加入個人發票批次</label>` : ""}<button class="compact-button" type="button" data-admin-action="save-invoice-draft" data-invoice-id="${escapeHtml(invoice.invoiceId)}"><i data-lucide="save"></i>儲存資料</button><button class="primary-button inline-button" type="button" data-admin-action="issue-invoice" data-invoice-id="${escapeHtml(invoice.invoiceId)}"><i data-lucide="send"></i>確認並開立</button>`;
       } else if (status === "INVALID") {
         actions = `<button class="primary-button inline-button" type="button" data-admin-action="save-invoice-draft" data-invoice-id="${escapeHtml(invoice.invoiceId)}"><i data-lucide="save"></i>修正並轉回待開立</button>`;
@@ -11465,13 +11489,24 @@
           field.focus();
           throw new Error("開票帳號已變更，請先按「儲存資料」再開立。");
         }
+        if (invoice.syncIncomplete) throw new Error("OB 尚未同步完成，請核對整筆金額後再開立。");
+        if (mode === "batch") {
+          for (const key of ["invoiceKind", "customerEmail"]) {
+            const input = document.querySelector(`[data-invoice-field="${key}"][data-invoice-id="${CSS.escape(id)}"]`);
+            const saved = String(invoice[key] || (key === "invoiceKind" ? "personal" : ""));
+            if (input && input.value.trim() !== saved.trim()) {
+              input.focus();
+              throw new Error("發票類型或信箱已變更，請先儲存資料並重新勾選。公司發票請逐張開立。");
+            }
+          }
+        }
         confirmedMerchants[id] = invoice.merchantProfile;
         confirmedVersions[id] = Number(invoice.version);
         if (!Number.isSafeInteger(confirmedVersions[id])) throw new Error("請重新整理並核對發票草稿版本。");
       }
       invoiceIssueDialogState = { invoiceIds: selected.map((item) => String(item.invoiceId)), confirmedMerchants, confirmedVersions, mode: mode || "single" };
       byId("invoice-issue-summary").innerHTML = selected.map((invoice) => {
-        const taxId = String(invoice.invoiceKind) === "business" ? `｜統編 ${escapeHtml(invoice.customerIdentifier || "—")}` : "";
+        const taxId = String(invoice.invoiceKind) === "business" ? `｜統編 ${escapeHtml(invoice.customerIdentifier || "—")}｜抬頭 ${escapeHtml(invoice.customerName || "—")}` : "";
         return `<article class="invoice-confirm-card"><strong>${escapeHtml(invoiceMerchantLabel(invoice.merchantProfile))}${taxId}</strong><div class="item-meta">付款參考編號：${escapeHtml(invoice.paymentReferenceId || "—")}</div><div class="item-meta">Email：${escapeHtml(invoice.customerEmail || "—")}</div>${renderInvoiceItems(invoice.invoiceId)}<div class="item-meta"><strong>總額：${escapeHtml(formatMoney(invoice.salesAmount || 0))}</strong></div></article>`;
       }).join("");
       const dialog = byId("invoice-issue-dialog");
@@ -11846,6 +11881,11 @@
         const result = await callPostApi("syncInvoicePurchases");
         if (result.status === "paused") {
           setNotice("已同步部分資料；OB API 暫時達上限，稍後再按「立即同步 OB」即可接續。", "error");
+        } else if (result.counters?.lateItems || result.counters?.missingPurchases) {
+          const notes = [];
+          if (result.counters.lateItems) notes.push(`${Number(result.counters.lateItems)} 筆無法併入已鎖定發票`);
+          if (result.counters.missingPurchases) notes.push(`${Number(result.counters.missingPurchases)} 筆原明細已不在 OB 清單`);
+          setNotice(notes.join("，") + "。請查看發票紀錄並核對差額。", "error");
         } else {
           setNotice(`OB 訂單同步完成，新增或更新 ${Number(result.counters?.createdOrUpdated) || 0} 筆，新增課卡待確認 ${Number(result.counters?.manualReviews) || 0} 筆。`);
         }
@@ -12367,7 +12407,7 @@
         const changePending = item.status === "時段異動待處理" || item.changeStatus === "時段異動待處理";
         const qualificationVenue = item.qualificationVenue || (["A", "B"].includes(item.room) ? "晴光" : "劍潭");
         const statusText = [pending ? "待確認資格" : "", changePending ? "時段異動待處理" : ""].filter(Boolean).join("／") || (companion ? "陪同者" : item.status);
-        return `<article class="practice-admin-card" data-student-practice-participant="${escapeHtml(item.participantId)}">
+        return `<article class="practice-admin-card" data-student-practice-participant="${escapeHtml(item.participantId)}" data-slot-version="${escapeHtml(item.slotVersion || "")}">
           <details class="practice-student-details"${needsStudentReview(item) ? " open" : ""}>
           <summary class="practice-admin-card-head">
             <div><strong>${escapeHtml(item.appName || "學生")}</strong><div class="practice-admin-slot"><span>${escapeHtml(item.date)}</span><span>${escapeHtml(item.room)} 教室</span><span>${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</span></div></div>
@@ -14287,10 +14327,12 @@ https://sherryaerial-web.github.io/sub.html/
         }
         if (action === "update-practice") {
           const bookingId = button.dataset.bookingId;
+          const original = practiceAdminDashboard?.bookings?.find(item => item.bookingId === bookingId);
           const readValue = (name) => document.querySelector(`[data-practice-admin-${name}="${CSS.escape(bookingId)}"]`)?.value || "";
           openRequestDialog({
             action: "update-practice",
             bookingId,
+            expectedVersion: original?.version,
             date: readValue("date").replace(/-/g, "/"),
             room: readValue("room"),
             startTime: readValue("start"),
@@ -14303,10 +14345,12 @@ https://sherryaerial-web.github.io/sub.html/
           return;
         }
         if (action === "cancel-practice") {
+          const original = practiceAdminDashboard?.bookings?.find(item => item.bookingId === button.dataset.bookingId);
           const cancelFuture = Boolean(button.dataset.seriesId) && window.confirm("這是每週循環登記。按「確定」會取消本次及往後；按「取消」只取消這一次。");
           openRequestDialog({
             action: "cancel-practice",
             bookingId: button.dataset.bookingId,
+            expectedVersion: cancelFuture ? original?.futureVersion : original?.version,
             scope: cancelFuture ? "future" : "once",
             title: cancelFuture ? "取消本次及往後自主練習" : "取消這次自主練習",
             copy: "取消後會通知目前場次中的老師，並保留操作紀錄。",
@@ -14316,36 +14360,36 @@ https://sherryaerial-web.github.io/sub.html/
           return;
         }
         if (action === "confirm-student-practice-qualification") {
-          const item = (studentPracticeAdminDashboard?.requests || []).find((request) =>
-            request.participantId === button.dataset.participantId
-          );
+          const item = reviewedStudentPractice(button);
           const qualificationVenue = item?.qualificationVenue || (["A", "B"].includes(item?.room) ? "晴光" : "劍潭");
           if (!window.confirm(`確認這位學生已完成${qualificationVenue}的開關門與設備安裝教學？確認後只會開通${qualificationVenue}資格，並直接保留原申請成立。`)) return;
           await callApi("confirmStudentPracticeQualification", {
-            participantId: button.dataset.participantId
+            expectedSlot: item.slotVersion,
+            participantId: item.participantId
           });
           setNotice(`學生${qualificationVenue}資格已確認，原自主練習申請已成立。`);
           await fetchPracticeAdminDashboard();
           return;
         }
         if (action === "mark-student-practice-companion") {
-          const item = (studentPracticeAdminDashboard?.requests || []).find((request) =>
-            request.participantId === button.dataset.participantId
-          );
+          const item = reviewedStudentPractice(button);
           if (!window.confirm(`將 ${item?.appName || "這位學生"} 設為陪同者並成立本次登記？這不會授予場館資格；最後一位具資格學生取消時，陪同者也會自動取消。`)) return;
           await callApi("markStudentPracticeParticipantAsCompanion", {
-            participantId: button.dataset.participantId
+            expectedSlot: item.slotVersion,
+            participantId: item.participantId
           });
           setNotice("已設為陪同者並成立本次登記；學生的場館資格沒有變更。");
           await fetchPracticeAdminDashboard();
           return;
         }
         if (action === "cancel-student-practice-participant") {
+          const item = reviewedStudentPractice(button);
           const reason = window.prompt("請填寫取消原因（例如：學生由官方 LINE 申請取消）", "");
           if (reason === null) return;
           if (!reason.trim()) throw new Error("請填寫取消原因。");
           const result = await callApi("cancelStudentPracticeParticipant", {
-            participantId: button.dataset.participantId,
+            expectedSlot: item.slotVersion,
+            participantId: item.participantId,
             reason: reason.trim()
           });
           const dependentNames = Array.isArray(result?.autoCancelledCompanions)
@@ -14357,15 +14401,13 @@ https://sherryaerial-web.github.io/sub.html/
           return;
         }
         if (action === "move-student-practice-participant") {
-          const item = (studentPracticeAdminDashboard?.requests || []).find((request) =>
-            request.participantId === button.dataset.participantId
-          );
-          if (!item) throw new Error("找不到這筆學生自主練習登記。");
+          const item = reviewedStudentPractice(button);
           const durationMinutes = Math.max(60,
             practiceTimeToMinutes(item.endTime) - practiceTimeToMinutes(item.startTime));
           openRequestDialog({
             action: "move-student-practice",
             participantId: item.participantId,
+            expectedSlot: item.slotVersion,
             showStudentPracticeMove: true,
             date: item.date,
             room: item.room,

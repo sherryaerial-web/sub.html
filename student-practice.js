@@ -681,6 +681,9 @@
       if (!result || !result.participantId || !['已成立', '待確認資格'].includes(result.status)) {
         throw new Error('登記結果尚未確認，請聯繫官方 LINE 查詢，請勿重複送出。');
       }
+      // Only an unresolved attempt may reuse this receipt. A later booking of
+      // the same slot after cancellation must create a new registration.
+      if (state.lastSubmission && state.lastSubmission.requestId === payload.requestId) state.lastSubmission = null;
       if (result.studentToken && !state.usingOtherIdentity) {
         try { localStorage.setItem(STORAGE_KEY, result.studentToken); } catch (_storageError) { /* Registration is already saved. */ }
       }

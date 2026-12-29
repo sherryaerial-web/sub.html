@@ -5125,10 +5125,13 @@
             <span class="status-pill">${schedule.enabled ? "啟用中" : "已暫停"}</span>
           </div>
           <div class="item-meta">${escapeHtml(schedule.heading)}｜${escapeHtml(schedule.content)}</div>
+          ${schedule.enabled && schedule.audienceMode === "selected" && Array.isArray(data.teachers) &&
+            !(schedule.teacherNames || []).some(name => data.teachers.includes(name))
+              ? '<div class="notice visible error">沒有在職收件人，請更換名單或暫停這筆排程。</div>' : ""}
           <div class="admin-item-actions">
             <button class="compact-button" type="button" data-admin-action="edit-notification-schedule" data-schedule-id="${escapeHtml(schedule.id)}"><i data-lucide="pencil"></i>編輯</button>
             <button class="compact-button" type="button" data-admin-action="send-notification-schedule-now" data-schedule-id="${escapeHtml(schedule.id)}"><i data-lucide="send"></i>現在送出</button>
-            <button class="${schedule.enabled ? "danger-button" : "compact-button"}" type="button" data-admin-action="toggle-notification-schedule" data-schedule-id="${escapeHtml(schedule.id)}" data-enabled="${schedule.enabled ? "false" : "true"}">${schedule.enabled ? "暫停" : "啟用"}</button>
+            <button class="${schedule.enabled ? "danger-button" : "compact-button"}" type="button" data-admin-action="toggle-notification-schedule" data-revision="${Number(schedule.revision || 1)}" data-schedule-id="${escapeHtml(schedule.id)}" data-enabled="${schedule.enabled ? "false" : "true"}">${schedule.enabled ? "暫停" : "啟用"}</button>
           </div>
         </article>`).join("") || '<div class="state">尚未建立每月通知排程</div>';
       const history = (data.history || []).map((item) => {
@@ -5160,7 +5163,7 @@
         </section>`;
       const scheduleEditor = notificationScheduleEditorOpen ? `
         <section class="notification-panel full notification-schedule-editor">
-          <div class="notification-section-head"><div class="notification-section-head-copy"><h3>${"建立／編輯排程"}</h3><div class="item-meta">儲存後由既有觸發器依時間執行，不會重複發送。</div></div></div>
+          <div class="notification-section-head"><div class="notification-section-head-copy"><h3>${"建立／編輯排程"}</h3><div class="item-meta">當天已發過的排程，改時間、名單或內容後，若今天還有符合的新時段，會再發送一次。</div></div></div>
           <form id="notification-schedule-form" class="notification-form-grid">
             <input id="notification-schedule-id" type="hidden">
             <label class="notification-field">排程名稱<input id="notification-schedule-name" class="text-input" type="text" maxlength="60" required></label>
@@ -5221,6 +5224,8 @@
       if (!form) return;
       form.reset();
       byId("notification-schedule-id").value = "";
+      delete byId("notification-schedule-id").dataset.revision;
+      delete form.dataset.requestId;
       byId("notification-schedule-day").value = "last";
       document.querySelectorAll('input[name="schedule-recipient"]').forEach((input) => { input.checked = false; });
     }
@@ -5229,6 +5234,7 @@
       const schedule = ((notificationDashboard && notificationDashboard.schedules) || []).find((item) => item.id === scheduleId);
       if (!schedule) throw new Error("找不到這筆通知排程。");
       byId("notification-schedule-id").value = schedule.id;
+      byId("notification-schedule-id").dataset.revision = String(schedule.revision || 1);
       byId("notification-schedule-name").value = schedule.name;
       byId("notification-schedule-day").value = schedule.day;
       byId("notification-schedule-time").value = schedule.time;
@@ -5305,8 +5311,11 @@
     }
 
     async function submitNotificationSchedule() {
+      const form = byId("notification-schedule-form");
+      if (form.dataset.saving === "true") return;
+      const id = byId("notification-schedule-id");
       const schedule = {
-        id: byId("notification-schedule-id").value,
+        id: id.value,
         name: byId("notification-schedule-name").value.trim(),
         day: byId("notification-schedule-day").value,
         time: byId("notification-schedule-time").value,
@@ -5315,10 +5324,20 @@
         audienceMode: byId("notification-schedule-audience").value,
         teacherNames: selectedNotificationRecipients("schedule")
       };
-      await callApi("saveNotificationSchedule", { schedule });
-      setNotice("通知排程已儲存。");
-      notificationScheduleEditorOpen = false;
-      await fetchNotificationAdminDashboard();
+      if (schedule.id) schedule.revision = Number(id.dataset.revision);
+      else schedule.requestId = form.dataset.requestId || (form.dataset.requestId = window.crypto.randomUUID());
+      const submit = form.querySelector('button[type="submit"]');
+      form.dataset.saving = "true";
+      if (submit) setButtonBusy(submit, true, "儲存中...");
+      try {
+        await callApi("saveNotificationSchedule", { schedule });
+        setNotice("通知排程已儲存。");
+        notificationScheduleEditorOpen = false;
+        await fetchNotificationAdminDashboard();
+      } finally {
+        delete form.dataset.saving;
+        if (submit) setButtonBusy(submit, false, "");
+      }
     }
 
     async function performMonthlyOperation(operation, button, notificationOverrides = {}, operationMonth = "", invitationPreview = null) {
@@ -7128,10 +7147,7 @@
           }
         });
         const results = Array.isArray(result?.results) ? result.results : [];
-        results.forEach((item) => {
-          delete practiceState.dayCache[item.date];
-          delete practiceState.dayCacheFetchedAt[item.date];
-        });
+        results.forEach((item) => invalidatePracticeDays(item.date));
         const activeCount = results.filter((item) => item.status === "已成立").length;
         const waitlistCount = results.filter((item) => item.status === "候補").length;
         const failedDates = results.filter((item) => item.status === "成立失敗待處理").map((item) => item.date);
@@ -7425,8 +7441,7 @@
             reason: "老師從系統取消"
           }
         });
-        delete practiceState.dayCache[practiceState.date];
-        delete practiceState.dayCacheFetchedAt[practiceState.date];
+        invalidatePracticeDays(block.date || practiceState.date, cancelFuture);
         closePracticeEditor();
         setNotice(cancelFuture ? "已停止這次與之後的租借。" : "已取消這次租借。");
         await loadPracticeDay(practiceState.date, { forceRefresh: true });
@@ -7466,6 +7481,7 @@
           <span class="practice-history-status">${escapeHtml(item.status || "")}</span>
           <small>教室租借｜${escapeHtml(item.className || "")}${item.seriesId ? "｜每週循環" : "｜單次"}</small>
           ${item.status === "待確認轉正" ? `<small class="rental-offer-notice">請在 ${escapeHtml(item.offerExpiresAt || "開始前")} 前確認。確認前不會成立，教室可能先被其他安排占用；成立時距開始不足 6 小時，原則上不可取消或異動。</small><span class="rental-offer-actions"><button class="primary-button inline-button" type="button" data-rental-offer-accept="${escapeHtml(item.requestId)}" data-rental-date="${escapeHtml(item.date)}">確認要租</button><button class="compact-button" type="button" data-rental-offer-decline="${escapeHtml(item.requestId)}" data-rental-date="${escapeHtml(item.date)}">放棄</button></span>` : ""}
+          ${item.permissionDenied ? '<small class="rental-offer-notice">OB 寫入權限異常，場租未成立，已停止重送。請聯絡管理員。</small>' : ""}
           ${item.status === "成立結果待核對" ? '<small class="rental-offer-notice">OB 回應不明，系統正在核對是否已成立；請勿重新登記或取消，如需協助請聯絡管理員。</small>' : ""}
           ${isLateEstablishedRental(item) ? '<small class="rental-offer-notice">距開始不足 6 小時，不能從系統取消或異動；請聯絡管理員。</small>' : ""}
           ${cancellableStatuses.has(item.status) && !isLateEstablishedRental(item) ? `<span class="button-row"><button class="compact-button" type="button" data-rental-history-cancel="${escapeHtml(item.requestId)}" data-rental-date="${escapeHtml(item.date)}">取消這次</button>${item.seriesId ? `<button class="danger-button" type="button" data-rental-history-cancel-future="${escapeHtml(item.requestId)}" data-rental-date="${escapeHtml(item.date)}">停止之後租借</button>` : ""}</span>` : ""}
@@ -7520,9 +7536,9 @@
         const result = await callPostApi("respondRentalPromotion", {
           rental: { requestId, accept }
         });
-        delete practiceState.dayCache[date];
-        delete practiceState.dayCacheFetchedAt[date];
+        invalidatePracticeDays(date);
         setNotice(result.status === "已成立" ? "教室租借已成立。"
+          : result.status === "成立失敗待處理" ? "OB 寫入權限異常，場租未成立，已停止重送。請聯絡管理員。"
           : result.status === "已取消" ? "已放棄這筆場租候補。"
             : "確認期限已過或時段已被占用，這筆場租未成立。");
         await fetchMyPracticeBookings();
@@ -7539,11 +7555,12 @@
         await callPostApi("cancelTeacherRental", {
           rental: { requestId, cancelFuture, reason: "老師從我的登記取消" }
         });
-        delete practiceState.dayCache[date];
-        delete practiceState.dayCacheFetchedAt[date];
+        invalidatePracticeDays(date, cancelFuture);
         setNotice(cancelFuture ? "已停止這次與之後的租借。" : "已取消這次租借。");
         await fetchMyPracticeBookings();
-        if (date === practiceState.date) await loadPracticeDay(date, { forceRefresh: true });
+        if (date === practiceState.date || (cancelFuture && practiceState.date > date)) {
+          await loadPracticeDay(practiceState.date, { forceRefresh: true });
+        }
       } catch (error) {
         setNotice(error.message, "error");
       }
@@ -9408,12 +9425,17 @@
           await cancelVvipSelection(state.email, state.calendarId, state.recordKey, reason);
         } else if (state.action === "payroll-dispute") {
           await callPostApi("submitPayrollDispute", {
-            month: state.month, version: state.version, lineId: state.lineId, message: reason
+            month: state.month, version: state.version, lineId: state.lineId, message: reason, questionId: state.questionId
           });
           setNotice("薪資問題已送出。");
           await fetchMyPayroll();
         } else if (state.action === "resolve-payroll-dispute") {
           await resolvePayrollDispute(state.disputeId, reason);
+        } else if (state.action === "clear-payroll-adjustment") {
+          await callPostApi("adjustPayrollSummary", { month: state.month, version: state.version,
+            teacherName: state.teacherName, adjustment: 0, clearDraftAdjustment: "YES", reason });
+          setNotice("已撤回草稿調整。請重新試算，再核對是否需要補回調整。");
+          await fetchPayrollAdminDashboard();
         } else if (state.action === "adjust-payroll") {
           await adjustPayrollSummary(state.teacherName, state.version, adjustment, reason);
         } else if (["cancel-payroll-deduction", "cancel-payroll-noshow"].includes(state.action)) {
@@ -9713,7 +9735,7 @@
         const canDispute = !readOnly && summary.status !== "管理員已確認";
         const lines = (data.lines || []).map((line) => `<article class="list-item payroll-line"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(line.date)} ${escapeHtml(line.time)}</div><div class="item-course">${escapeHtml(line.courseName)}</div><div class="item-meta">${escapeHtml(line.ruleDetail)}${line.attendanceCount !== "" ? `｜出席 ${escapeHtml(line.attendanceCount)} 人` : ""}</div></div><strong class="money">${formatMoney(line.amount + line.manualAdjustment)}</strong>${canDispute ? `<button class="icon-button" type="button" data-payroll-dispute="${escapeHtml(line.lineId)}" title="回報這筆明細" aria-label="回報這筆明細"><i data-lucide="message-circle-warning"></i></button>` : ""}</article>`).join("");
         const disputes = payrollDeductionSummaryHtml(summary) + (data.disputes || []).map((item) => `<div class="payroll-note"><strong>${escapeHtml(item.status)}</strong> ${escapeHtml(item.message)}${item.reply ? `<br>回覆：${escapeHtml(item.reply)}` : ""}</div>`).join("");
-        content.innerHTML = `<div class="payroll-hero"><span>${escapeHtml(summary.teacherName)}｜${escapeHtml(summary.month)} 應領薪資</span>${readOnly ? '<div class="payroll-note">代查看（唯讀），薪資確認及異議請由老師本人操作。</div>' : ""}<strong>${formatMoney(summary.totalSalary)}</strong><div class="payroll-breakdown"><span>鐘點費 ${formatMoney(summary.subtotal)}</span><span>獎金 ${formatMoney(summary.bonusAmount)}</span><span>固定加扣 ${formatMoney(summary.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(summary.adminAdjustment)}</span></div>${summary.adjustmentReason ? `<div class="payroll-note">調整原因：${escapeHtml(summary.adjustmentReason)}</div>` : ""}<span class="status-pill ${payrollStatusClass(summary.status)}">${escapeHtml(summary.status)}</span>${summary.status === "管理員已確認" ? `<span class="payroll-final-meta">管理員已確認${summary.adminConfirmedAt ? `｜${escapeHtml(summary.adminConfirmedAt)}` : ""}</span>` : ""}</div><div class="list">${lines || '<div class="state">沒有薪資明細</div>'}</div>${disputes}<div class="payroll-actions">${!readOnly && summary.status === "待確認" ? `<button class="primary-button" type="button" data-payroll-confirm="${escapeHtml(summary.version)}"><i data-lucide="badge-check"></i>我已核對，確認薪資</button>` : ""}</div>`;
+        content.innerHTML = `<div class="payroll-hero"><span>${escapeHtml(summary.teacherName)}｜${escapeHtml(summary.month)} 應領薪資</span>${readOnly ? '<div class="payroll-note">代查看（唯讀），薪資確認及異議請由老師本人操作。</div>' : ""}<strong>${formatMoney(summary.totalSalary)}</strong><div class="payroll-breakdown"><span>鐘點費 ${formatMoney(summary.subtotal)}</span><span>獎金 ${formatMoney(summary.bonusAmount)}</span><span>固定加扣 ${formatMoney(summary.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(summary.adminAdjustment)}</span></div>${summary.adjustmentReason ? `<div class="payroll-note">調整原因：${escapeHtml(summary.adjustmentReason)}</div>` : ""}<span class="status-pill ${payrollStatusClass(summary.status)}">${escapeHtml(summary.status)}</span>${summary.status === "管理員已確認" ? `<span class="payroll-final-meta">管理員已確認${summary.adminConfirmedAt ? `｜${escapeHtml(summary.adminConfirmedAt)}` : ""}</span>` : ""}</div><div class="list">${lines || '<div class="state">沒有薪資明細</div>'}</div>${disputes}<div class="payroll-actions">${!readOnly && summary.status === "待確認" ? `<button class="primary-button" type="button" data-payroll-confirm="${escapeHtml(summary.version)}" data-confirmation-key="${escapeHtml(data.confirmationKey || "")}"><i data-lucide="badge-check"></i>我已核對，確認薪資</button>` : ""}</div>`;
         myPayrollSnapshotHtml.set(snapshotKey, content.innerHTML);
         refreshIcons();
       } catch (error) {
@@ -9725,8 +9747,14 @@
       }
     }
 
-    async function confirmMyPayroll(version) {
-      await callPostApi("confirmPayroll", { month: byId("payroll-month").value, version });
+    async function confirmMyPayroll(version, confirmationKey) {
+      const month = byId("payroll-month").value;
+      try {
+        await callPostApi("confirmPayroll", { month, version, confirmationKey });
+      } catch (error) {
+        if (byId("payroll-month").value === month) await fetchMyPayroll();
+        throw error;
+      }
       setNotice("薪資已確認。");
       await fetchMyPayroll();
     }
@@ -12778,10 +12806,14 @@
           || teacherLines.some(line => Number(line.manualAdjustment));
         const disputed = item.status === "有異議" || openDisputes.has(item.teacherName);
         const details = (visible ? payrollDeductionSummaryHtml(item) : "") + (teacherLines.map((line) => `<div class="payroll-detail-row"><span>${escapeHtml(line.date)} ${escapeHtml(line.time)}｜${escapeHtml(line.courseName)}</span><strong>${amount(line.amount + line.manualAdjustment)}</strong></div>`).join("") || '<div class="item-meta">沒有薪資明細</div>');
-        const canAdjust = visible && !issue && item.status !== "管理員已確認";
+        const canAdjust = visible && !issue && !data.deductionDraftError && item.status !== "管理員已確認";
         const marked = Boolean(bookmark && item.teacherName === bookmark);
         const markButton = owner && !issue ? payrollBookmarkButton(item.teacherName, marked) : "";
-        const actions = canAdjust ? `<button class="compact-button" type="button" data-admin-action="adjust-payroll" data-teacher-name="${escapeHtml(item.teacherName)}" data-version="${escapeHtml(item.version)}" data-adjustment="${escapeHtml(item.adminAdjustment)}" data-status="${escapeHtml(item.status)}"><i data-lucide="calculator"></i>調整薪資</button>` : "";
+        const canClear = visible && !issue && data.deductionDraftError && item.status === "草稿" &&
+          (item.adminAdjustment || item.adjustmentReason);
+        const actions = canClear
+          ? `<button class="compact-button" type="button" data-admin-action="clear-payroll-adjustment" data-month="${escapeHtml(data.month)}" data-teacher-name="${escapeHtml(item.teacherName)}" data-version="${escapeHtml(item.version)}" data-adjustment="${escapeHtml(item.adminAdjustment)}">撤回草稿調整</button>`
+          : canAdjust ? `<button class="compact-button" type="button" data-admin-action="adjust-payroll" data-teacher-name="${escapeHtml(item.teacherName)}" data-version="${escapeHtml(item.version)}" data-adjustment="${escapeHtml(item.adminAdjustment)}" data-status="${escapeHtml(item.status)}"><i data-lucide="calculator"></i>調整薪資</button>` : "";
         return `<article class="list-item payroll-admin-card" data-payroll-teacher="${escapeHtml(item.teacherName)}" data-payroll-status="${escapeHtml(item.status)}" data-payroll-adjusted="${adjusted}" data-payroll-disputed="${disputed}" data-payroll-bookmarked="${marked}" tabindex="-1"><div class="payroll-admin-head"><div><div class="item-course">${escapeHtml(item.teacherName)}</div>${visible ? `<div class="payroll-admin-breakdown"><span>鐘點費 ${formatMoney(item.subtotal)}</span><span>獎金 ${formatMoney(item.bonusAmount)}</span><span>固定加扣 ${formatMoney(item.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(item.adminAdjustment)}</span></div>` : ""}</div><strong class="money">${amount(item.totalSalary)}</strong><span class="status-pill ${payrollStatusClass(item.status)}">${escapeHtml(item.status)}</span></div>${visible && item.adjustmentReason ? `<div class="payroll-admin-note">調整原因：${escapeHtml(item.adjustmentReason)}</div>` : ""}${item.status === "管理員已確認" ? `<div class="payroll-final-meta">由 ${escapeHtml(item.adminConfirmedBy || "管理員")} 於 ${escapeHtml(item.adminConfirmedAt || "已確認")} 完成確認</div>` : ""}<details class="payroll-detail"><summary>查看課程明細（${teacherLines.length}）</summary><div class="payroll-detail-list">${details}</div></details>${actions || markButton ? `<div class="admin-item-actions payroll-admin-actions">${markButton}${actions}</div>` : ""}</article>`;
       }).join("") || '<div class="state">此月份尚無薪資草稿</div>';
       const disputes = (data.disputes || []).map((item) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(item.teacherName)}｜${escapeHtml(item.status)}</div>${visible ? `<div class="item-meta">${escapeHtml(item.message)}</div>` : ""}${visible && item.reply ? `<div class="item-meta">回覆：${escapeHtml(item.reply)}</div>` : ""}${visible && !issue && item.status === "待處理" ? `<div class="admin-item-actions"><button class="compact-button" type="button" data-admin-action="resolve-payroll-dispute" data-dispute-id="${escapeHtml(item.id)}"><i data-lucide="message-square-reply"></i>回覆異議</button></div>` : ""}</div></article>`).join("") || '<div class="state">目前沒有薪資異議</div>';
@@ -13725,9 +13757,13 @@
     async function adjustPayrollSummary(teacherName, version, adjustment, reason) {
       const month = byId("payroll-admin-month").value;
       const result = await callPostApi("adjustPayrollSummary", { month, version, teacherName, adjustment, reason });
-      setNotice(result.status === "有異議"
-        ? `${teacherName} 的薪資已調整，請先回覆異議，再請老師重新確認（零元薪資免確認）。`
-        : `${teacherName} 的薪資已調整，需由老師重新確認。`);
+      if (result.status === "有異議") {
+        setNotice(`${teacherName} 的薪資已調整，請先回覆異議，再請老師重新確認（零元薪資免確認）。`);
+      } else if (result.status === "無需確認" || result.totalSalary === 0) {
+        setNotice(`${teacherName} 的薪資已調整為零元，免確認。`);
+      } else {
+        setNotice(`${teacherName} 的薪資已調整，需由老師重新確認。`);
+      }
       await fetchPayrollAdminDashboard();
     }
 
@@ -14423,6 +14459,7 @@ https://sherryaerial-web.github.io/sub.html/
         if (action === "toggle-notification-schedule") {
           await callApi("setNotificationScheduleEnabled", {
             scheduleId: button.dataset.scheduleId,
+            revision: button.dataset.revision,
             enabled: button.dataset.enabled === "true"
           });
           setNotice(button.dataset.enabled === "true" ? "通知排程已啟用。" : "通知排程已暫停。");
@@ -14564,6 +14601,12 @@ https://sherryaerial-web.github.io/sub.html/
         }
         if (action === "load-payroll-noshow-courses") await loadPayrollNoShowCourses();
         if (action === "record-payroll-noshow") await recordPayrollNoShow();
+        if (action === "clear-payroll-adjustment") {
+          openRequestDialog({ action, teacherName: button.dataset.teacherName, version: button.dataset.version,
+            month: button.dataset.month, title: `撤回 ${button.dataset.teacherName} 的草稿調整`,
+            reasonLabel: "撤回原因（必填）", reasonRequired: true,
+            copy: `將撤回管理員加扣 ${formatMoney(Number(button.dataset.adjustment))}，原調整保留在操作紀錄。重新試算後請核對是否需要補回。` });
+        }
         if (action === "adjust-payroll") {
           openRequestDialog({
             action: "adjust-payroll",
@@ -14757,7 +14800,7 @@ https://sherryaerial-web.github.io/sub.html/
       const confirmButton = event.target.closest ? event.target.closest("[data-payroll-confirm]") : null;
       const disputeButton = event.target.closest ? event.target.closest("[data-payroll-dispute]") : null;
       try {
-        if (confirmButton) await confirmMyPayroll(confirmButton.dataset.payrollConfirm);
+        if (confirmButton) await confirmMyPayroll(confirmButton.dataset.payrollConfirm, confirmButton.dataset.confirmationKey);
         if (disputeButton && payrollDashboard !== false) {
           const data = await callApi("getMyPayroll", { month: byId("payroll-month").value });
           if (authState.actingTeacherName || data.readOnly || !data.summary || data.summary.teacherName !== authState.teacherName) {
@@ -14768,6 +14811,7 @@ https://sherryaerial-web.github.io/sub.html/
             month: data.summary.month,
             version: data.summary.version,
             lineId: disputeButton.dataset.payrollDispute,
+            questionId: window.crypto?.randomUUID?.() || "",
             title: "回報薪資問題",
             copy: "請填寫異議原因，說明這筆課程需要核對的地方，送出後由管理員處理。",
             reasonLabel: "異議原因（必填）",

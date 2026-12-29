@@ -24,7 +24,7 @@
     const restorable = item.status === 'cancelled' && !item.pickupBlocked && !permissions.pickupBlocked &&
       item.quantity === 1 && item.claimedQuantity === 0 && !item.claimedAt && !item.claimedBy;
     const action = (key,label) => `<button type="button" class="compact-button" data-raffle-action="${key}" data-claim-id="${escape(item.id)}">${label}</button>`;
-    const label = awaiting ? (redeemable ? '待兌換' : '已過期／期限待核對') : issued ? '已發課卡' : status(item.status);
+    const label = awaiting ? (redeemable ? '待兌換' : item.sourceBlocked ? '來源待核對，請勿發卡' : '已過期／期限待核對') : issued ? '已發課卡' : status(item.status);
     return `<div class="raffle-prize"><strong>${escape(item.prizeName)}</strong><span class="status-pill">${escape(label)}</span>
       <p class="item-meta">無須選館${issued && item.claimedAt ? '｜經手：'+escape(item.claimedBy)+'｜'+escape(item.claimedAt) : ''}</p>
       ${redeemable ? '<p>請先在 OB 發放此獎項對應的單堂課卡，再回來登記兌換。</p>' : ''}
@@ -62,18 +62,18 @@
         return `<div class="raffle-prize">
         <div><strong>${escape(item.prizeName)}</strong><span class="status-pill">${escape(onHold?'暫停領取':status(item.status))}</span></div>
         <p class="item-meta">${escape((campaigns.find(c => c.id === item.campaignId) || {}).name || '')}｜${escape(item.status === 'digital' ? '電子折價券・無須選館' : (item.venue || '待確認館別'))}｜${escape(item.claimedQuantity || 0)}／${escape(item.quantity || 1)} 件已領</p>
-        <p><strong>${onHold?'領取期限需核對，請暫停交付':['ready','partial'].includes(item.status) ? `尚可領取 ${escape(Number(item.quantity) - Number(item.claimedQuantity || 0))} 件` : item.status === 'waiting' ? '尚未備妥，請先等到館確認' : escape(status(item.status))}</strong> · 已領取 ${escape(item.claimedQuantity || 0)} 件</p>
+        <p><strong>${onHold?(item.sourceBlocked?'來源需核對，請暫停交付':'領取期限需核對，請暫停交付'):['ready','partial'].includes(item.status) ? `尚可領取 ${escape(Number(item.quantity) - Number(item.claimedQuantity || 0))} 件` : item.status === 'waiting' ? '尚未備妥，請先等到館確認' : escape(status(item.status))}</strong> · 已領取 ${escape(item.claimedQuantity || 0)} 件</p>
         ${Number.isInteger(item.waitDays)?`<p class="item-meta">已等 ${escape(item.waitDays)} 天</p>`:''}
         ${item.claimedAt ? `<p class="item-meta">領取：${escape(item.claimedAt)}｜經手：${escape(item.claimedBy)}</p>` : ''}
-        ${onHold ? `<p class="state error">已過領取期限／期限需核對：${escape(item.pickupDeadline || permissions.pickupDeadline || '待核對')}；暫停備貨與交付，原紀錄保留。</p>` : ''}
+        ${item.sourceBlocked ? '<p class="state error">來源已變更或暫時無法核對。請先聯絡店長，不可依原館別交付。</p>' : onHold ? `<p class="state error">已過領取期限／期限需核對：${escape(item.pickupDeadline || permissions.pickupDeadline || '待核對')}；暫停備貨與交付，原紀錄保留。</p>` : ''}
         <div class="admin-item-actions">
           ${permissions.readyDeliveryCampaign===item.campaignId && !onHold && ['ready','partial'].includes(item.status) ? `<button type="button" class="compact-button" data-ready-delivery="${escape(item.id)}" data-campaign-id="${escape(item.campaignId)}">通知學生（限定測試）</button>` : ''}
           ${permissions.readyPreviewCampaign && permissions.readyPreviewCampaign===item.campaignId && !onHold && ['ready','partial'].includes(item.status) ? `<button type="button" class="compact-button" data-raffle-ready-preview="${escape(item.id)}" data-campaign-id="${escape(item.campaignId)}">預覽到館通知（不寄送）</button>` : ''}
           ${permissions.readOnly === false && !permissions.pickupBlocked && !item.pickupBlocked && ['ready','partial'].includes(item.status) ? `<button type="button" class="compact-button" data-raffle-action="collect" data-claim-id="${escape(item.id)}">確認已領取</button>` : ''}
           ${permissions.readOnly === false && !permissions.pickupBlocked && !item.pickupBlocked && permissions.canPrepare && item.status === 'waiting' ? `<button type="button" class="compact-button" data-raffle-action="prepare" data-claim-id="${escape(item.id)}">${permissions.canCorrect ? '確認到館並通知學生' : '確認到館'}</button>` : ''}
           ${permissions.readOnly === false && permissions.canCorrect && ['waiting','ready','partial'].includes(item.status) && Number(item.claimedQuantity) < Number(item.quantity) ? `<button type="button" class="compact-button" data-raffle-action="revoke" data-claim-id="${escape(item.id)}">撤銷未領部分</button>` : ''}
-          ${permissions.readOnly === false && permissions.canCorrect && !item.pickupBlocked && item.status==='cancelled' && item.venue && Number(item.quantity)===1 && Number(item.claimedQuantity)===0 ? `<button type="button" class="compact-button" data-raffle-action="restore" data-claim-id="${escape(item.id)}">核對並恢復未領部分</button>` : ''}
-          ${permissions.canCorrect && item.status==='cancelled' && Number(item.quantity)>1 ? '<p class="item-meta">舊式多件紀錄須人工核對；現有來源每資格一件，不提供自動恢復。</p>' : ''}
+          ${permissions.readOnly === false && permissions.canCorrect && !item.pickupBlocked && item.status==='cancelled' && item.venue && (Number(item.quantity)===1 || item.fixedGift===true) && Number(item.claimedQuantity)===0 ? `<button type="button" class="compact-button" data-raffle-action="restore" data-claim-id="${escape(item.id)}">核對並恢復未領部分</button>` : ''}
+          ${permissions.canCorrect && item.status==='cancelled' && Number(item.quantity)>1 && (!item.fixedGift || Number(item.claimedQuantity)>0) ? '<p class="item-meta">來源不完整或已部分領取的多件紀錄須人工核對。</p>' : ''}
           ${permissions.readOnly === false && permissions.canCorrect && Number(item.claimedQuantity) > 0 && ['partial','claimed','ready'].includes(item.status) ? `<button type="button" class="compact-button" data-raffle-action="correct" data-claim-id="${escape(item.id)}">更正誤領</button>` : ''}
           ${permissions.canCorrect ? `<button type="button" class="compact-button" data-raffle-action="audit" data-claim-id="${escape(item.id)}">操作紀錄</button>` : ''}
         </div>
@@ -397,8 +397,16 @@
   }
   function renderObSyncPreview(data) {
     if (!data || data.dryRun !== true || typeof data.readOnly !== 'boolean' || !data.campaignId || !data.previewToken || !Array.isArray(data.passIds) ||
-        ['fetched','newCount','existing','skipped','batchCount','raffleCount','giftCount','excludedZeroPrice','needsReview'].some(k=>!Number.isInteger(data[k])||data[k]<0) || data.raffleCount+data.giftCount!==data.newCount || !Array.isArray(data.gifts) || !Array.isArray(data.reviewPurchases) || data.batchCount !== Math.min(25,data.newCount)) throw Error('未收到完整 OB 同步預覽，不能確認。');
-    return `<h3>同步 OB 購課名單 · 尚未寫入</h3><p>購課期間（台灣時間）：${escape(data.dateFrom)} 至 ${escape(data.dateTo)}<br>抽獎課卡 ID：${data.passIds.map(escape).join('、')||'無（僅直接送）'}</p><p>讀取 ${data.fetched} 筆購課 · 抽獎資格 ${data.raffleCount} 筆 · 固定贈品 ${data.giftCount} 件 · 已同步 ${data.existing} 筆資格／贈品</p><p>排除 0 元／免費课卡 ${data.excludedZeroPrice} 筆 · 金額待核對 ${data.needsReview} 筆 · 不符合共 ${data.skipped} 筆購課</p>${data.reviewPurchases.map(p=>`<p class="state error">購課 ${escape(p.purchaseId)}：${escape(p.reason)}</p>`).join('')}${data.gifts.map(g=>`<p>直接送：${escape(g.studentName)}｜${escape(g.prizeName)}｜${escape(g.venue)}｜購課 ${escape(g.purchaseId)}</p>`).join('')}<p>抽獎資格才產生驗證碼；直接送會新增固定贈品領取紀錄，每項 1 件，不需學生選獎。兩者可同時取得、各自防止重複。只追加紀錄，不修改舊資料、不扣抽獎池庫存、不寄信。</p>${!data.readOnly && data.batchCount ? `<button type="button" class="compact-button" data-ob-confirm>確認新增 ${data.batchCount} 筆資格／贈品（不寄信）</button>` : '<p>目前沒有可寫入的新增資格，或寫入尚未啟用。</p>'}`;
+        ['fetched','newCount','existing','skipped','batchCount','raffleCount','giftCount','excludedZeroPrice','needsReview'].some(k=>!Number.isInteger(data[k])||data[k]<0) || data.raffleCount+data.giftCount!==data.newCount || !Array.isArray(data.gifts) || !Array.isArray(data.reviewPurchases) || (data.newCount<=25 ? data.batchCount!==data.newCount : data.batchCount<1 || data.batchCount>25)) throw Error('未收到完整 OB 同步預覽，不能確認。');
+    const giftUnits=data.giftUnits ?? data.giftCount;
+    const listed=data.gifts.reduce((n,g)=>{
+      const units=g.quantity===undefined?1:g.quantity;
+      if(!Number.isSafeInteger(units)||units<1||units>20)throw Error('贈品件數需重新核對。');
+      return n+units;
+    },0);
+    if(!Number.isSafeInteger(giftUnits)||giftUnits<data.giftCount||giftUnits>data.giftCount*20||listed>giftUnits||data.gifts.length>data.giftCount||
+       (data.gifts.length===data.giftCount&&listed!==giftUnits))throw Error('贈品件數需重新核對。');
+    return `<h3>同步 OB 購課名單 · 尚未寫入</h3><p>購課期間（台灣時間）：${escape(data.dateFrom)} 至 ${escape(data.dateTo)}<br>抽獎課卡 ID：${data.passIds.map(escape).join('、')||'無（僅直接送）'}</p><p>讀取 ${data.fetched} 筆購課 · 抽獎資格 ${data.raffleCount} 筆 · 固定贈品 ${giftUnits} 件（${data.giftCount} 筆） · 已同步 ${data.existing} 筆資格／贈品</p><p>排除 0 元／免費课卡 ${data.excludedZeroPrice} 筆 · 金額待核對 ${data.needsReview} 筆 · 不符合共 ${data.skipped} 筆購課</p>${data.reviewPurchases.map(p=>`<p class="state error">購課 ${escape(p.purchaseId)}：${escape(p.reason)}</p>`).join('')}${data.gifts.map(g=>`<p>直接送：${escape(g.studentName)}｜${escape(g.prizeName)} ${g.quantity??1} 件｜${escape(g.venue)}｜購課 ${escape(g.purchaseId)}</p>`).join('')}<p>抽獎資格才產生驗證碼；直接送依購課規則新增固定贈品領取紀錄，不需學生選獎。同一筆購課的獎勵會一起同步。兩者可同時取得、各自防止重複。只追加紀錄，不修改舊資料、不扣抽獎池庫存、不寄信。</p>${!data.readOnly && data.batchCount ? `<button type="button" class="compact-button" data-ob-confirm>確認新增 ${data.batchCount} 筆資格／贈品（不寄信）</button>` : '<p>目前沒有可寫入的新增資格，或寫入尚未啟用。</p>'}`;
   }
   function mountObSync(root, options, campaignId) {
     let disposed=false,busy=false,plan=null;
@@ -414,7 +422,9 @@
           const data=await options.api('confirmRaffleObSync',{operation:JSON.stringify({campaignId,previewToken:plan.previewToken,requestId:global.crypto.randomUUID()})});
           if(disposed)return;
           if(!data||data.campaignId!==campaignId||data.inserted!==expected||data.mailSent!==false||!Number.isInteger(data.remaining)||data.remaining<0||!Number.isInteger(data.raffleInserted)||!Number.isInteger(data.giftInserted)||data.raffleInserted<0||data.giftInserted<0||data.raffleInserted+data.giftInserted!==data.inserted)throw Error('未收到完整同步結果');
-          plan=null;result.replaceChildren();message.textContent=`已新增 ${data.raffleInserted} 筆抽獎資格、${data.giftInserted} 件固定贈品，尚有 ${data.remaining} 筆；沒有寄信。可重新核對下一批；抽獎用「預覽邀請信」，贈品備妥後用「領獎通知」。`;
+          const units=data.giftUnitsInserted??data.giftInserted;
+          if(!Number.isSafeInteger(units)||units<data.giftInserted||units>data.giftInserted*20)throw Error('固定贈品件數需核對');
+          plan=null;result.replaceChildren();message.textContent=`已新增 ${data.raffleInserted} 筆抽獎資格、${units} 件固定贈品（${data.giftInserted} 筆），尚有 ${data.remaining} 筆；沒有寄信。可重新核對下一批；抽獎用「預覽邀請信」，贈品備妥後用「領獎通知」。`;
         }else{
           plan=null;result.replaceChildren();const data=await options.api('previewRaffleObSync',{campaignId});if(disposed)return;
           if(data?.campaignId!==campaignId)throw Error('OB 同步活動不符。');
@@ -769,7 +779,7 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
             if(disposed || generation!==serial)return;
             if(!p || p.campaignId!==campaignId || p.jobId!==record.id || p.email!==record.email || p.kind!==(record.kind||'invitation') || p.dryRun!==true || p.sendEnabled!==false || p.readOnly!==false || typeof p.previewToken!=='string' || !p.previewToken || !p.before || !p.after || [p.before.subject,p.before.body,p.after.subject,p.after.body].some(v=>typeof v!=='string'||!v.trim()))throw Error('未收到完整可重排預覽，或寫入尚未開放。');
             selected={action:'reopen',record,campaignId,preview:p};
-            node('[data-raffle-dialog-body]').innerHTML=`<h3>核對新內容，重新排入待寄</h3><p>${escape(p.email)}</p><p>只更新這封從未開始寄送的信，維持原收件人與資格／獎品範圍。保留舊內容紀錄；這裡不會寄信。</p>${[['原內容',p.before],['新內容',p.after]].map(([label,c])=>`<h4>${label}：${escape(c.subject)}</h4><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escape(c.body)}</div>`).join('')}<label>重新排入理由<textarea data-raffle-mail-reason class="text-input" maxlength="300" required></textarea></label>`;
+            node('[data-raffle-dialog-body]').innerHTML=`<h3>核對新內容，重新排入待寄</h3><p>${escape(p.email)}</p><p>只更新這封從未開始寄送的信，收件人不變。${p.omittedCount ? `本次略過已領完或已撤銷的 ${escape(p.omittedCount)} 筆，只排入下列剩餘品項。` : ''}保留原內容紀錄，這裡不會寄信。</p>${[['原內容',p.before],['新內容',p.after]].map(([label,c])=>`<h4>${label}：${escape(c.subject)}</h4><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escape(c.body)}</div>`).join('')}<label>重新排入理由<textarea data-raffle-mail-reason class="text-input" maxlength="300" required></textarea></label>`;
           } catch(error) {if(!disposed && generation===serial)node('[data-raffle-notice]').textContent=error.message;return;}
           finally {busy=false;if(!disposed)reopenButton.disabled=false;}
         } else if (resolveButton) {
@@ -820,7 +830,7 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
             ${selected.action === 'revoke' && !card ? `<p>停止剩餘 ${escape(maximum)} 件的交付，已領取 ${escape(claim.claimedQuantity)} 件及原紀錄會保留。恢復須由管理員重新核對；不會回補來源庫存、不寄信，也不撤銷學生其他獎品。</p>` : ''}
             ${selected.action === 'prepare' ? (workspace.canCorrect ? '<p>確認實物已放在指定館別後，會逐筆通知這位學生；沿用目前通知方式，結果不明不重送。</p>' : '<p>只登記實物已到館；學生通知請由管理者核對發送。</p>') : ''}
             ${selected.action === 'restore' && card ? '<p>核對來源與期限後，將課卡恢復為待兌換。保留原紀錄，不會發卡或通知學生。</p>' : ''}
-            ${selected.action === 'restore' && !card ? '<p>重新核對來源與期限；保留原紀錄，不寄信、不增減來源庫存。恢復為待備貨，須重新標記到館後才能交付。</p>' : ''}
+            ${selected.action === 'restore' && !card ? (claim.fixedGift ? `<p>請先確認原購課仍有效。恢復後將重新保留 ${escape(claim.quantity)} 件，須重新標記到館後才能交付，不會寄信。</p>` : '<p>重新核對來源與期限，保留原紀錄，不寄信、不增減來源庫存。恢復為待備貨，須重新標記到館後才能交付。</p>') : ''}
             ${['correct','correct-floor','revoke','restore'].includes(selected.action) ? '<label>操作理由<textarea class="text-input" data-raffle-reason maxlength="300" required></textarea></label>' : ''}`;
         }
         dialog.showModal();
@@ -892,7 +902,7 @@ if(data.activityGiftTestEnabled!==true)return;const panel=document.createElement
           const imported = selected.action === 'import';
           const queued = selected.action === 'queue';
           const mailOperation = ['send','reconcile'].includes(selected.action);
-          node('[data-raffle-notice]').innerHTML = `<div class="state">${selected.action === 'send' ? `本批 ${escape(response.total)} 封：已送出／核對 ${escape(response.sent)} 封，待確認 ${escape(response.pendingReview)} 封。待確認不會自動重寄；完成條件依該筆管道：LINE 已接受，或 OB＋Email 皆已接受／核對；仍不保證收件匣送達或手機跳提醒；各管道結果請看下方紀錄。` : selected.action === 'reconcile' ? '已保存核對結論與理由，沒有重寄。' : queued ? `已排入待寄 ${escape(response.queued)} 封，尚未寄出；可到寄信紀錄查看。` : imported ? `已同步 ${escape(response.imported)} 筆，剩餘 ${escape(response.remaining || 0)} 筆；沒有寄信。` : selected.action === 'prepare' ? (response.notification?.status === 'sent' ? '已登記到館，學生通知已送出。' : '已登記到館；通知尚未確認送出，請至寄信紀錄核對，勿重複操作。') : '這一筆已更新，已保留操作紀錄。'}</div>`;
+          node('[data-raffle-notice]').innerHTML = `<div class="state">${selected.action === 'send' ? `本批 ${escape(response.total)} 封：已送出／核對 ${escape(response.sent)} 封，待確認 ${escape(response.pendingReview)} 封。待確認不會自動重寄；完成條件依該筆管道：LINE 已接受，或 OB＋Email 皆已接受／核對；仍不保證收件匣送達或手機跳提醒；各管道結果請看下方紀錄。` : selected.action === 'reconcile' ? '已保存核對結論與理由，沒有重寄。' : queued ? `已排入待寄 ${escape(response.queued)} 封，尚未寄出；可到寄信紀錄查看。` : imported ? `已同步 ${escape(response.imported)} 筆，剩餘 ${escape(response.remaining || 0)} 筆；沒有寄信。` : selected.action === 'prepare' ? (response.notification?.status === 'sent' ? '已登記到館，學生通知已送出。' : response.notification?.reason==='changed_notice' ? '已登記到館。先前通知的內容與本次不同，尚未另寄。請核對並告知學生最新領取資訊。' : '已登記到館；通知尚未確認送出，請至寄信紀錄核對，勿重複操作。') : '這一筆已更新，已保留操作紀錄。'}</div>`;
           pending = null; dialog.close();
           if (fulfillmentView) await read('fulfillment', fulfillmentView.offset, fulfillmentView.groupId);
           else await read(mailOperation ? 'mailRecords' : queued ? (selected.preview?.kind === 'ready' ? 'ready' : 'mail') : imported || selected.action === 'resolve');

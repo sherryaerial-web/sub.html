@@ -181,7 +181,7 @@
       body += catalogue.rules.length ? table(title,
         ['老師', '課程條件', '計費類型', '人數門檻', '金額', '生效月份', '截止月份', '本月狀態'],
         catalogue.rules.map(rule => row([rule.teacherName || '共用', rule.courseKeyword || '不限課程',
-          rule.billingType, rule.threshold, number(rule.amount), rule.effectiveMonth || '未限定',
+          rule.billingType, rule.threshold, rule.amountIssue || number(rule.amount), rule.effectiveMonth || '未限定',
           rule.throughMonth || '未限定', rule.appliesThisMonth === true ? '本月適用' : rule.appliesThisMonth === false ? '本月不適用' : '適用狀態未取得'])))
         : state('目前沒有薪項規則。');
       body += list(catalogue.policies).map(meta).join('');

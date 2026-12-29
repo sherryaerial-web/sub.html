@@ -363,6 +363,16 @@ details.four-work{
 .pay-review .pr-file .pr-message{margin:0;flex:1 0 100%}
 .pay-review .pr-file input{max-width:100%;min-width:0;font-size:14px;line-height:1.6;padding:4px 0;color:var(--pr-sub)}
 .pay-review .pr-file input::file-selector-button{margin-right:12px}
+.pay-review .pr-rate-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,180px) auto;gap:12px;align-items:end;margin:14px 0}
+.pay-review .pr-rate-picker label{display:grid;min-width:0;gap:4px}
+.pay-review .pr-rate-picker :is(select,input){max-width:100%;min-width:0;font-size:16px;padding:8px;border:1px solid #b8cabc;border-radius:8px;background:white;color:inherit}
+.pay-review .pr-banks{overflow-wrap:anywhere}
+@container payReview (max-width:650px){
+  .pay-review .pr-nav{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .pay-review .pr-nav button{min-width:0;padding-inline:4px}
+  .pay-review .pr-rate-picker{grid-template-columns:minmax(0,1fr) auto}
+  .pay-review .pr-rate-picker label:first-child{grid-column:1/-1}
+}
 @container payReview (max-width:810px){
   .pay-review .pr-controls input{margin:4px 0 0;width:100%;font-size:16px}
   .pay-review .pr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -519,3 +529,16 @@ dialog.mb-tools[open] { display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   .mb-tools .mb-dock { position:static; }
   dialog.mb-tools[open] { display:block; overflow:auto; }
 }
+
+.four-work .four-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:8px 0; overflow-wrap:anywhere }
+.four-work .four-pair>div { padding:10px; background:var(--paper,#fffdf8); border-radius:10px }
+.four-work .four-pair h4 { margin:0 0 5px }
+.four-work .four-alt-item { border-top:1px solid var(--line); padding:10px 0; overflow-wrap:anywhere }
+.four-work .four-alternatives { padding:10px 0 }
+.my-pay-delta { margin:0 0 16px; font-variant-numeric:tabular-nums }
+.my-pay-delta summary { cursor:pointer; font-weight:700 }
+.my-pay-delta .payroll-detail-row { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:5px 0 }
+@media(max-width:520px){.four-work .four-pair{gap:5px}.four-work .four-pair>div{font-size:13px;padding:6px}}
+
+.ig-revision textarea { box-sizing:border-box; width:100%; margin:12px 0 6px; background:var(--paper,#fffdfa); color:inherit; padding:10px; border:1px solid var(--line); border-radius:10px; font:inherit; resize:vertical }
+.ig-revision [aria-pressed=true] {background:var(--sea-800,#194d42);color:white}

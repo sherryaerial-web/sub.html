@@ -6,7 +6,7 @@
     if (cls) node.className=cls;
     return node;
   }
-  const titles={checklist:'我的報到清單',roster:'新老師報到進度',report:'回報這個畫面',reports:'老師畫面回報',calendar:'訂閱我的課表',wallpaper:'週課表鎖屏桌布',recap:'2026 年度回顧卡',draw:'抽獎逐筆對帳',bell:'鈴鐺公告',drift:'發布後來源異動',comparison:'跨月薪資差額',deadline:'36 小時核薪進度'};
+  const titles={handover:'代課交接卡',preferences:'我的代課意願',matches:'按意願找老師',weekChanges:'這週哪些課變了？',checklist:'我的報到清單',roster:'新老師報到進度',report:'回報這個畫面',reports:'老師畫面回報',calendar:'訂閱我的課表',wallpaper:'週課表鎖屏桌布',recap:'2026 年度回顧卡',draw:'抽獎逐筆對帳',bell:'鈴鐺公告',drift:'發布後來源異動',comparison:'跨月薪資差額',deadline:'36 小時核薪進度'};
   const financeTools=['bell','drift','comparison','deadline'];
   function button(text,fn) {
     const n=element('button',text,'compact-button');n.type='button';n.addEventListener('click',fn);return n;
@@ -65,6 +65,33 @@
     },'image/png');
     return ()=>{disposed=true;if(url)URL.revokeObjectURL(url);};
   }
+  function timedInput(value) {
+    const input=element('input',null,'claim-control');
+    input.type='time';input.value=value;
+    return input;
+  }
+  function checkGroup(values, selected) {
+    const container=element('div',null,'teaching-days');
+    const boxes=values.map(([v,text])=>{
+      const input=element('input');input.type='checkbox';input.checked=selected.includes(v);
+      const label=element('label',null,'classroom-check');
+      label.append(input,document.createTextNode(text));container.append(label);
+      return {v,input};
+    });
+    return {container,read:()=>boxes.filter(b=>b.input.checked).map(b=>b.v)};
+  }
+  function describeWeekChange(change,initial) {
+    const a=change.from,b=change.to;
+    if(!a)return initial?'課表':'新增';
+    if(!b)return '已移出課表';
+    const clean=s=>s.title.replace(/^[A-D]\s*[－—–-]\s*/,'');
+    const fields=[];
+    if(a.date!==b.date || a.start!==b.start || a.end!==b.end) fields.push('改時段');
+    if(a.room!==b.room) fields.push('換教室');
+    if(clean(a)!==clean(b)) fields.push('換課');
+    return fields.join('、')||'授課方式變更';
+  }
+
   function install(options) {
     const dialog=document.getElementById('classroom-tool-dialog'), body=dialog.querySelector('[data-tool-body]'), status=dialog.querySelector('[role=status]');
     let epoch=0,cleanup=null;
@@ -73,7 +100,7 @@
     dialog.querySelector('[data-tool-close]').addEventListener('click',close);
     // A queued close from the last tool must not dispose a newly opened report or download.
     dialog.addEventListener('close',()=>{if(!dialog.open)clear();});
-    async function open(tool){
+    async function open(tool,substituteId){
       if(!titles[tool])return;
       const owner=options.context();
       if(!owner.teacher || owner.acting){options.notice('請回到本人帳號操作。');return;}
@@ -104,6 +131,120 @@
             action('送出回報',async()=>{await api('saveClassroomScreenReport',{page:owner.page,version:owner.version,course:course.value,classTime:time.value,message:note.value,reportId:id});body.replaceChildren(element('p','已送到管理端的「老師畫面回報」。'));}));return;
         }
         message('讀取中…');
+        if(tool==='preferences') {
+          const data=await api('getClassroomAvailability');
+          const prior=data.available || {days:[],venues:[],cross:true,start:'09:00',end:'22:00'};
+          const days=checkGroup([[1,'一'],[2,'二'],[3,'三'],[4,'四'],[5,'五'],[6,'六'],[0,'日']],prior.days);
+          const venues=checkGroup([['A/B','晴光 A、B'],['C/D','劍潭 C、D']],prior.venues);
+          const start=timedInput(prior.start),end=timedInput(prior.end);
+          const cross=choice([['yes','可跨館，預留 25 分鐘'],['no','同一天只接同館']]);
+          cross.value=prior.cross?'yes':'no';
+          async function save(remove) {
+            const available={days:days.read(),venues:venues.read(),start:start.value,end:end.value,cross:cross.value==='yes'};
+            if(!remove && (!available.days.length || !available.venues.length || !available.start || available.start>=available.end))
+              throw Error('請選星期、館別及有效起訖時間。');
+            await api('saveClassroomAvailability',{month:data.month,target:data.target,revision:data.revision,
+              remove:remove?'yes':'no',available:JSON.stringify(available)});
+            body.replaceChildren(element('p',remove?'已清除意願。':'已儲存。教室在邀請頁可查詢符合此時段的老師。'));
+          }
+          body.append(element('p',data.target+' 代課 · 填寫到 '+data.month+' 月底有效。只供教室篩選，不會替你領課或改掉已領的課。'),
+            field('每週可代日',days.container),field('可代館別',venues.container),
+            field('最早開始',start),field('最晚下課',end),field('換館',cross),action('儲存意願',()=>save(false)));
+          if(data.available)body.append(action('清除這輪意願',()=>save(true)));
+          message('');return;
+        }
+        if(tool==='matches') {
+          const data=await api('getClassroomWillingTeachers');
+          if(!data.items.length){message('目前沒有可比對的待領課程。');return;}
+          const select=choice(data.items.map((s,i)=>[i,s.date+' '+s.time+' '+s.course]));
+          const result=element('div'),roster=Array.from(document.querySelectorAll('.admin-teacher-checkbox'));
+          body.append(field('選擇次月待領的課',select),result);
+          function renderCandidates(){
+            const slot=data.items[Number(select.value)];
+            const matched=roster.filter(box=>slot.teachers.includes(box.value) && !box.disabled);
+            result.replaceChildren(element('p',slot.teachers.length?'符合時間與館別的老師：'+slot.teachers.join('、'):'無符合意願的老師，仍可查看完整邀請名單。'),
+              element('p','只比對本月填寫的意願、授課時段及換館。請另核對可教項目。原有邀請範圍不變。'));
+            if(matched.length)result.append(action('只勾符合的 '+matched.length+' 位，回去確認',async()=>{
+              if(roster.some(b=>!b.isConnected))throw Error('邀請頁已更新，請重新比對。');
+              if(roster.some(b=>b.checked&&!matched.includes(b))&&!root.confirm('取代前面這輪已勾選的老師？'))return;
+              for(const b of roster)if(!b.disabled)b.checked=matched.includes(b);
+              for(const b of matched)b.dispatchEvent(new Event('change',{bubbles:true}));
+              close();
+            }));
+          }
+          select.addEventListener('change',renderCandidates);renderCandidates();message('');return;
+        }
+        if(tool==='handover') {
+          const data=await api('getClassroomTeachingCard',{substituteId});
+          const params={substituteId,key:data.key,revision:data.revision};
+          body.append(element('h3',data.summary),element('p',(data.owner?'接手老師：':'原授課老師：')+data.counterpart));
+          const labels=['器材與場地','上次進度','下次練習與注意事項'];
+          if(data.owner){
+            body.append(element('p','只寫教學內容，不填學生姓名、身體狀況或聯絡資訊。儲存後由接手老師在「我的代課」查看。'));
+            const fields=labels.map((label,i)=>{
+              const input=element('textarea',null,'claim-control');input.maxLength=120;input.rows=2;
+              input.value=data.notes[i]||'';body.append(field(label,input));return input;
+            });
+            body.append(action('儲存交接',async()=>{
+              const notes=fields.map(f=>f.value.trim());
+              if(!notes.some(Boolean)&&!root.confirm('清空這堂課的交接內容？'))return;
+              await api('saveClassroomTeachingCard',{...params,notes:JSON.stringify(notes)});
+              body.replaceChildren(element('p',notes.some(Boolean)?'已儲存。接手老師可以在代課紀錄查看。':'已清除交接。'));
+              message('');
+            }));
+          } else if(data.notes.some(Boolean)){
+            data.notes.forEach((text,i)=>{if(text)body.append(element('strong',labels[i]),element('p',text));});
+            if(!data.readAt)body.append(action('標為已讀',async()=>{
+              const r=await api('ackClassroomTeachingCard',params);
+              body.replaceChildren(element('p','已於 '+r.readAt+' 確認看過。'));
+            }));
+          } else {message('這堂還沒有交接內容。');return;}
+          message(data.readAt?'接手老師已於 '+data.readAt+' 閱讀。':data.notes.some(Boolean)?'尚未標為已讀。':'');
+          return;
+        }
+        if(tool==='weekChanges') {
+          const choose=choice([[0,'本週'],[1,'下週']]),list=element('div');
+          body.append(field('查看區間',choose),list);
+          let serial=0;
+          async function renderChanges(){
+            const shift=Number(choose.value),request=++serial;
+            list.replaceChildren();message('正在比對課表…');
+            let data;
+            try{data=await api('getClassroomTeachingWeek',{shift});}catch(e){if(serial===request)message(e.message);return;}
+            if(request!==serial)return;
+            message(data.initial?'第一次檢視，先確認這週的課表，再記錄為比較基準。':'和上次記錄相比，有 '+data.changes.length+' 堂異動。');
+            list.append(element('p',data.week+' 起 · 只比對今天起的正課與代課。移出可能為停課、轉交或資料異動，請向教室確認。'));
+            const desc=i=>[i.date.slice(5),i.start+'–'+i.end,i.room+' 教室',i.title].join(' · ');
+            const groups=new Map();
+            data.changes.forEach(c=>{
+              const label=describeWeekChange(c,data.initial);
+              const key=label==='換教室'?[c.to.date.slice(5),c.from.room+' → '+c.to.room,'時段不變'].join(' · '):'';
+              if(!groups.has(key))groups.set(key,[]);
+              groups.get(key).push({c,label});
+            });
+            groups.forEach((rows,key)=>{
+              let section=list;
+              if(key&&rows.length>=2){
+                section=element('details');section.append(element('summary',key+' · '+rows.length+' 堂'));list.append(section);
+              }
+              rows.forEach(({c,label})=>{
+                const card=element('article',null,'list-item single-column');
+                card.append(element('strong',label));
+                if(c.from)card.append(element('p','原本 '+desc(c.from)));
+                if(c.to)card.append(element('p',desc(c.to)));
+                section.append(card);
+              });
+            });
+            if(data.initial||data.changes.length)list.append(action('記錄目前課表已看過',async()=>{
+              choose.disabled=true;
+              try{
+                await api('ackClassroomTeachingWeek',{shift,version:data.version});
+                list.replaceChildren(element('p','已記錄，下次可以只看異動。'));message('');
+              }finally{choose.disabled=false;}
+            }));
+          }
+          choose.addEventListener('change',renderChanges);await renderChanges();return;
+        }
         if(tool==='reports'){
           const list=element('div');body.append(element('p','更新處理進度只供管理端追蹤，不會傳送訊息給老師。'),list);
           let offset=0;const more=action('載入較早回報',async()=>load());
@@ -247,7 +388,7 @@
         message('');
       } catch(error){message(error.message||'無法載入，請稍後再試。');}
     }
-    document.addEventListener('click',event=>{const entry=event.target.closest('[data-classroom-open]');if(entry){event.preventDefault();open(entry.dataset.classroomOpen);}});
+    document.addEventListener('click',event=>{const entry=event.target.closest('[data-classroom-open]');if(entry){event.preventDefault();open(entry.dataset.classroomOpen,entry.dataset.substituteId);}});
     const logo=document.getElementById('classroom-egg');
     let taps=[], season=null;
     function seasonForLogo(){

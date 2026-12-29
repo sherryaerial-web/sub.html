@@ -353,6 +353,7 @@
         const [trips,switches]=travel(c.at,active);
         c.score=[1,enrolled>0 ? 1 : 0,enrolled,amount(s.row.waitlistCount),-trips,
           different(c.at.room,s.room) ? -1 : 0,-c.practice.length,-switches];
+        if (choices?.$sameRoom) c.score.splice(5,3,-switches,c.score[5],c.score[6]);
       }
       s.available.sort((a,b)=>compare(b.score,a.score));
       free.push(s);
@@ -376,7 +377,7 @@
         if (placed.some(b=>clash(c.at,b))) continue;
         const [trips,switches]=travel(c.at,placed);
         const next=sum(score,c.score);
-        next[4]-=trips; next[7]-=switches;
+        next[4]-=trips; next[choices?.$sameRoom ? 5 : 7]-=switches;
         options.push({candidate:c,next});
       }
       options.sort((a,b)=>compare(b.next,a.next));
@@ -504,11 +505,14 @@
   }
   function fourRemember(panel,report,values) {
     const work=fourState(panel);
-    const signature=JSON.stringify([report.date,report.proposal,report.blocks,report.roomHolds,report.schedule,report.sameVenueMinutes,report.crossVenueMinutes]);
+    const signature=JSON.stringify([report.date,report.proposal,report.blocks,report.roomHolds,report.schedule,report.closedLessons,report.sameVenueMinutes,report.crossVenueMinutes]);
     const old=work.days.get(report.date);
     const unchanged=old && old.signature===signature;
     const checked=!!(unchanged&&old.checked&&!old.needsReload);
-    const state={report,signature,checked,checks:checked?old.checks:null,checkedAt:checked?old.checkedAt:'',values:{...values},choices:unchanged?old.choices:Object.create(null),
+    const prior=(old?.plan?.rows||[]).filter(r=>r.kind==='course'&&['review','stop'].includes(r.action));
+    const state={report,signature,checked,saved:unchanged?old.saved:null,
+      previous:unchanged?old.previous:[...new Map([...(old?.previous||[]),...prior].filter(r=>r.calendarId).map(r=>[r.calendarId,r])).values()].slice(-256),
+      checks:checked?old.checks:null,checkedAt:checked?old.checkedAt:'',values:{...values},choices:unchanged?old.choices:Object.create(null),
       past:unchanged?old.past:[],view:'after',filter:'all',readAt:new Date().toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit'}),
       note:old&&!unchanged&&Object.keys(old.choices).length?'課表或包場條件有變動，已重新試排。上次的手動選擇未套用。':''};
     work.active=state;
@@ -611,6 +615,106 @@
   }
 
 
+  function fourPlanStats(plan) {
+    const stats={kept:0,changed:0,unknown:0,transfers:0,practice:[],stopped:0,review:0};
+    const byTeacher=new Map();
+    for(const r of plan.rows) {
+      if(r.action==='practice') stats.practice.push(fourTime(r)+' '+fourTeacher(r));
+      if(r.kind!=='course' && r.kind!=='fixed' && r.kind!=='special') continue;
+      if(r.action==='stop') stats.stopped++;
+      if(r.action==='review') stats.review++;
+      if(r.action!=='stay') {
+        if(Number.isSafeInteger(r.enrollmentCount)&&r.enrollmentCount>=0) stats.changed+=r.enrollmentCount;
+        else stats.unknown++;
+      }
+      if(!['stay','move'].includes(r.action))continue;
+      stats.kept++;
+      for(const teacher of new Set((r.teachers||[]).map(t=>String(t).normalize('NFKC').toLowerCase().trim()).filter(Boolean))) {
+        if(!byTeacher.has(teacher))byTeacher.set(teacher,[]);
+        byTeacher.get(teacher).push(r);
+      }
+    }
+    byTeacher.forEach(rows=>rows.sort(fourSort).forEach((r,i)=>{
+      if(i&&fourRooms.includes(r.target)&&fourRooms.includes(rows[i-1].target)&&
+        (r.target<'C')!==(rows[i-1].target<'C')) stats.transfers++;
+    }));
+    return stats;
+  }
+  function fourAlternatives(state) {
+    const pin=fourBtn('pin-plan',state.saved?'用目前草案更新甲案':'把目前草案留作甲案')+
+      fourBtn('priority',state.choices.$sameRoom?'恢復同館優先':'試排連堂同室優先','', 'aria-pressed="'+!!state.choices.$sameRoom+'"');
+    if(!state.saved)return '<div class="four-buttons four-alternatives">'+pin+line('再調整課表，就能並排看兩案。只保留在這次工作台。')+'</div>';
+    const a=state.saved.plan,b=state.plan;
+    const stats=plan=>{
+      const s=fourPlanStats(plan);
+      return '<strong>可保留 '+s.kept+' 堂</strong>'+line('擬停 '+s.stopped+' · 待確認 '+s.review)+
+        line('影響預約 '+s.changed+' 人次'+(s.unknown?'，另 '+s.unknown+' 堂人數待查':''))+
+        line('已知老師跨館 '+s.transfers+' 次 · 練習協調 '+s.practice.length+' 筆')+s.practice.map(line).join('');
+    };
+    const desc=r=>[fourActions[r.action],fourLocation(r.target),r.targetCapacity?'容額 '+r.targetCapacity:'',r.message].filter(Boolean).join(' · ');
+    const details=b.rows.map((r,i)=>desc(r)===desc(a.rows[i])?'':'<div class="four-alt-item"><b>'+
+      html(fourTime(r)+' '+fourTeacher(r)+' '+fourTitle(r))+'</b><div class="four-pair">'+line(desc(a.rows[i]))+line(desc(r))+'</div></div>').filter(Boolean);
+    return '<details open class="four-extra"><summary>同日兩案比較 · '+details.length+' 筆不同</summary>'+
+      '<div class="four-pair"><div><h4>甲案 · 已保留</h4>'+stats(a)+'</div><div><h4>乙案 · 目前草案</h4>'+stats(b)+'</div></div>'+
+      details.join('')+line('換館依已排課程順序計算。日期相同但場次或包場有異動時，會清掉舊案。')+
+      '<div class="four-buttons">'+fourBtn('swap-plan','切回甲案，保留乙案')+pin+fourBtn('drop-plan','結束比較')+'</div></details>';
+  }
+
+  // Check individual openings against the actual day, never treating a proposed move
+  // or stop as an already released room. Candidates do not reserve one another.
+  function fourRestorations(report, previous=[]) {
+    if(!report || report.warning || !Array.isArray(report.schedule)) return [];
+    const clean=t=>String(t||'').normalize('NFKC').toLowerCase().replace(/[\s\ufe0e\ufe0f]/g,'');
+    const team=r=>[...(r.teachers||[]),...(r.obTeachers||[])].map(clean).filter(Boolean);
+    const time=r=>[fourStartTime(r.startTime),fourStartTime(r.endTime)];
+    const valid=([a,b])=>a!==null&&b!==null&&a<b;
+    const live=report.schedule, candidates=new Map();
+    const blocks=[...fourPreviewBlocks(report),...(report.roomHolds||[])];
+    const add=(r,closed)=>{
+      if(!r.calendarId || r.local || r.kind!=='course')return;
+      const id=String(r.calendarId), found=live.filter(x=>String(x.calendarId)===id);
+      if(closed && found.length)return;
+      if(!closed && (!found.length||found.length!==1||found[0].kind!=='course'||found[0].local))return;
+      const slot=closed?r:found[0];
+      if(!closed && (r.room!==slot.room||r.startTime!==slot.startTime||r.endTime!==slot.endTime||
+          clean(fourTitle(r))!==clean(fourTitle(slot))))return;
+      candidates.set(id,{slot,closed});
+    };
+    previous.forEach(r=>add(r,false));
+    (report.closedLessons||[]).forEach(r=>add(r,true));
+    return [...candidates.values()].map(({slot:r,closed})=>{
+      const labels=[],stop=[],when=time(r),members=team(r);
+      const roomNamed=/^\s*([A-D])\s*(?:教室|館)?\s*[-－–—]/i.exec(r.courseName||'');
+      if(!fourRooms.includes(r.room)||!valid(when)||r.reason||(roomNamed&&roomNamed[1].toUpperCase()!==r.room))stop.push('場次資料待核對');
+      const near=(s,g)=>{const [start,end]=time(s);return !valid([start,end])||when[0]<end+g&&start<when[1]+g};
+      if(blocks.some(b=>(!fourRooms.includes(b.room)||b.room===r.room)&&near(b,15)))stop.push('包場或換場間隔不足');
+      for(const other of live) {
+        if(other===r)continue;
+        const shared=team(other).some(t=>members.includes(t));
+        const sameRoom=other.room===r.room||!fourRooms.includes(other.room);
+        const travel=!fourRooms.includes(other.room)||(other.room<'C')!==(r.room<'C');
+        if(!(sameRoom&&near(other,15))&&!(shared&&near(other,travel?Math.max(25,report.crossVenueMinutes||0):Math.max(15,report.sameVenueMinutes||0))))continue;
+        if(other.kind==='practice'&&!other.reason) labels.push('須協調練習 '+fourTeacher(other));
+        else stop.push(sameRoom?'同室已有安排或換場不足':'老師撞課或跨館時間不足');
+      }
+      if(!members.length||r.teacherPending)labels.push('須另確認授課老師');
+      if(!Number.isSafeInteger(r.capacity)||r.capacity<=0||!Number.isSafeInteger(r.enrollmentCount)||r.enrollmentCount<0||r.enrollmentCount>r.capacity)labels.push('容額或人數待核對');
+      const rule=r.destinationRules?.[r.room];
+      if(rule?.equipment==='unavailable'||(Number.isSafeInteger(rule?.capacity)&&rule.capacity<r.enrollmentCount))stop.push('器材或人數不符');
+      else if(rule?.equipment!=='confirmed')labels.push('須核對原教室器材');
+      return {slot:r,closed,free:stop.length===0,notes:[...new Set(stop.concat(labels))]};
+    }).sort((a,b)=>Number(b.free)-Number(a.free)||fourSort(a.slot,b.slot));
+  }
+  function fourRecoveryView(state) {
+    const rows=fourRestorations(state.report,state.previous);
+    if(!rows.length)return '';
+    return '<details class="four-extra"><summary>原時段可再評估 '+rows.filter(r=>r.free).length+' 堂 · 逐堂看復課條件</summary>'+
+      line('依當日 OB 回傳的停課與前次試排待處理課程逐堂檢查。候選間未互相占位，重開前仍須確認老師、器材及人數。')+
+      rows.map(({slot,closed,free,notes})=>'<div class="four-alt-item"><strong>'+html([fourTime(slot),fourLocation(slot.room),fourTitle(slot),fourTeacher(slot)].join(' · '))+'</strong>'+
+        line((closed?'OB 已取消':'前次待處理，OB 場次仍在')+' · '+(free?'原時段可再評估':'先保留')+(notes.length?' · '+notes.join('、'):''))+'</div>').join('')+
+        line('這裡不會恢復 OB、不發代課，也不取消自主練習。')+'</details>';
+  }
+
   function fourRender(state) {
     const {report,view,filter,past}=state, before=view==='before';
     const plan=state.plan=planFourRooms(report,state.choices);
@@ -637,6 +741,8 @@
           ${fourBtn('handoff','當日交接','list')}${fourBtn('bundle','多日交接','list','class="four-primary"')}</div>
       </div>
       ${alerts.filter(Boolean).map(a=>`<div class="four-alert">${html(a)}</div>`).join('')}
+      ${fourAlternatives(state)}
+      ${fourRecoveryView(state)}
       <div class="four-tools"><div role="group" aria-label="依試排結果篩選" class="four-filters">${bar}</div>
         <div class="four-switch" role="group" aria-label="課表版本">${toggle}</div></div>
       <div class="four-help">${before?'顯示原教室，切回試排後可換教室或標記擬停。':'點待確認課程，填入各教室的器材和本堂容額後即可試排。移課只列在新教室，待確認及擬停列在原教室。'}
@@ -1111,6 +1217,9 @@
       if(prefix&&prefix[1].toUpperCase()!==now.room) changed.push('課名與教室代號不同');
       if(now.startTime!==row.startTime||now.endTime!==row.endTime) changed.push('時間 '+fourTime(now));
       if(normalized(fourTitle(row))!==normalized(fourTitle(actual))||now.kind!==row.kind) changed.push('課別或難度有變');
+      const registered = now.registeredTitle ? {...now, courseName:now.registeredTitle} : now;
+      if (normalized(fourTitle(registered)) !== normalized(fourTitle(actual))) changed.push('教室登記課別與 OB 不同');
+      if (teachers(now) !== teachers(actual)) changed.push('教室登記老師與 OB 不同');
       if(row.teacherPending||now.teacherPending||!teachers(row)||teachers(row)!==teachers(actual)) changed.push('老師待核對');
       if(now.reason) changed.push(now.reason);
       if(occupiedRows.has(now.id) && !now.reason) changed.push('包場或場次資料待核對');
@@ -1175,6 +1284,28 @@
     const state=fourSnapshot(panel);
     if(!state) return;
     const step=state.past;
+    if(op==='priority'){
+      if(!state.saved)state.saved={choices:state.choices,plan:state.plan};
+      step.push(state.choices);if(step.length>60)step.shift();
+      state.choices={...state.choices,$sameRoom:!state.choices.$sameRoom};
+      state.filter='all';state.view='after';state.checks=null;state.checkedAt='';
+      state.note=(state.choices.$sameRoom?'連堂同室優先':'同館優先')+'，保留原時段、指定教室和擬停決定。';
+      fourRefresh(panel,state);return;
+    }
+    if(['pin-plan','swap-plan','drop-plan'].includes(op)) {
+      if(op==='pin-plan'&&state.saved&&!root.confirm('以目前草案取代甲案？'))return;
+      if(op==='swap-plan'&&state.saved) {
+        const saved=state.saved;
+        state.saved={choices:state.choices,plan:state.plan};
+        state.choices=saved.choices;
+        step.push(state.saved.choices);
+        if(step.length>60)step.shift();
+        state.checks=null;state.checkedAt='';state.filter='all';state.view='after';
+        state.note='已切換草案，請重新核對 OB。';
+      } else if(op==='pin-plan')state.saved={choices:state.choices,plan:state.plan};
+      else if(op==='drop-plan')state.saved=null;
+      fourRefresh(panel,state);return;
+    }
     if(op==='venue') return fourScroll(panel,value);
     if(op==='detail') return fourDetail(panel,state,Number(button.dataset.index));
     if(op==='bundle') return fourBundle(panel,state);
@@ -1699,7 +1830,7 @@
       c.stroke();
     }
     write('COURSE ANNOUNCEMENT · ' + english[month],76,134,23,650,900,'left','#ffffffe6',4);
-    const title = chinese[month] + '月份' + (stopped ? '停課' : '代課');
+    const title = chinese[month] + '月份' + (stopped ? '停課' : '代課') + (board.correction ? '更正' : '');
     const titleWidth = write(title,76,207,66,800,750);
     write('♥︎',76+titleWidth+42,207,52,800,62);
     const dateLabel = first === last ? first : first + '—' + last;
@@ -1775,8 +1906,53 @@
       }).join('')}</ul></details>`;
   }
 
+  // Rebuild only the public columns by reversing the diff. Delete all after-rows
+  // first, so swapping time slots cannot erase another class.
+  function igRevision(board) {
+    if(!board.closed||board.pending?.length||!board.changed||board.history!=='available'||!board.changes?.length)return null;
+    const key=r=>[r.date,r.time,r.room].join(' ');
+    const signature=r=>JSON.stringify([r.date,r.time,r.room,r.course,r.teacher,!!r.cancelled]);
+    const past=new Map(board.items.map(r=>[key(r),r]));
+    if(past.size!==board.items.length)return null;
+    for(const {after} of board.changes)if(after) {
+      const match=past.get(key(after));
+      if(!match||signature(match)!==signature(after))return null;
+      past.delete(key(after));
+    }
+    for(const {before} of board.changes)if(before) {
+      if(past.has(key(before)))return null;
+      past.set(key(before),before);
+    }
+    const old=igPages([...past.values()].sort((a,b)=>key(a).localeCompare(key(b))));
+    const current=igPages(board.items),replace=[],remove=[];
+    current.forEach((page,i)=>{
+      if(current.length!==old.length||page.map(signature).join('\n')!==old[i].map(signature).join('\n'))replace.push(i);
+    });
+    old.forEach((_,i)=>{if(i>=current.length)remove.push(i)});
+    const describe=r=>[igDate(r),r.time,r.room+' 教室',igCourse(r),igTeacher(r)].join(' ');
+    const text=[Number(board.month.slice(5))+' 月課表更正'];
+    for(const {before,after} of board.changes) {
+      if(!before&&!after)return null;
+      if(!after)text.push('原公告「'+describe(before)+'」已移除，請以 OB 課表為準。');
+      else if(!before)text.push('新增｜'+describe(after));
+      else text.push('原｜'+describe(before)+'\n改為｜'+describe(after));
+    }
+    return {replace,remove,text:text.join('\n\n')};
+  }
+  function igCorrectionMarkup(revision) {
+    if(!revision)return '';
+    return '<details open class="ig-changes ig-revision"><summary>更正限動 · 發布前請核對</summary>'+
+      (revision.remove.length?line('請手動撤下舊圖第 '+revision.remove.map(i=>i+1).join('、')+' 張。'):'')+
+      (revision.replace.length?'<p>點選要預覽的更正圖。總張數改變時，每張頁碼也會更新。</p>'+
+        '<div class="ig-actions">'+revision.replace.map(i=>'<button class="compact-button" type="button" data-ig="correction" data-page="'+i+'">更正第 '+(i+1)+' 張</button>').join('')+
+        '<button type="button" class="compact-button" data-ig="normal">看一般版</button></div>':'')+
+      '<textarea readonly aria-label="更正限動文案" rows="5">'+html(revision.text)+'</textarea>'+
+      '<button type="button" class="compact-button" data-ig="copyCorrection">核對並複製文案</button>'+
+      line('從公告移除不代表復課。更正圖只列最新課表，原圖與發文須自行處理。')+'</details>';
+  }
+
   function mountIg(container, board, request, message = '') {
-    const pages = igPages(board.items);
+    const pages = igPages(board.items), revision = igRevision(board);
     const total = pages.length;
     const ready = board.closed && !board.pending.length;
     const [year,month] = board.month.split('-');
@@ -1797,7 +1973,7 @@
             <h4>${title}</h4>
             <p>${board.items.length-stops} 堂代課　${stops} 堂停課${total ? '　共 ' + total + ' 張' : ''}</p>
             ${board.sentAt ? `<p class="item-meta">上次標記　${html(board.sentAt)}　${html(board.actor)}</p>` : ''}
-            ${igChanges(board)}
+            ${igChanges(board)}${igCorrectionMarkup(revision)}
             ${!board.closed ? '<p>目前是預覽。結束本輪代課後，再確認公告內容。</p>' : ''}
             ${board.changed && !total && !board.pending.length ? '<p>原公告的場次已全部移除，請先處理原貼文。</p>' : ''}
             ${board.pending.length ? `<details class="ig-issues" open><summary>還有 ${board.pending.length} 堂未放入圖中</summary>
@@ -1827,9 +2003,9 @@
     const feedback = panel.querySelector('.ig-feedback');
     const button = key => panel.querySelector('[data-ig="'+key+'"]');
     const canvas = container.ownerDocument.createElement('canvas');
-    let page = 0, busy = false;
+    let page = 0, busy = false, correction = false;
     const kind = i => pages[i][0].cancelled ? '停課' : '代課';
-    const filename = i => 'Sherry-Aerial-' + board.month + '-' + kind(i) + '-' + String(i+1).padStart(2,'0') + '.png';
+    const filename = i => 'Sherry-Aerial-' + board.month + '-' + (correction ? '更正-' : '') + kind(i) + '-' + String(i+1).padStart(2,'0') + '.png';
     function draw() {
       if (!panel.isConnected || !total) return;
       if (total > 1) {
@@ -1837,8 +2013,11 @@
         button('prev').disabled = !page || busy;
         button('next').disabled = page === total-1 || busy;
       }
-      image.src = igDraw(canvas,board,pages,page).toDataURL('image/png');
-      image.alt = monthLabel + kind(page) + '公告第 ' + (page+1) + ' 張。' + pages[page].map(text).join('。');
+      panel.querySelectorAll('[data-ig="correction"]').forEach(b=>b.setAttribute('aria-pressed',correction && Number(b.dataset.page)===page));
+      if (button('zip')) button('zip').disabled=correction||busy;
+      if (button('download')) button('download').textContent=correction?'下載更正圖 PNG':'下載本張 PNG';
+      image.src = igDraw(canvas,{...board,correction},pages,page).toDataURL('image/png');
+      image.alt = monthLabel + (correction?'更正':'') + kind(page) + '公告第 ' + (page+1) + ' 張。' + pages[page].map(text).join('。');
     }
     if (total) draw();
     function save(href, name) {
@@ -1855,7 +2034,20 @@
       if (!target || busy || target.disabled) return;
       const action = target.dataset.ig;
       if (action === 'month' && target.dataset.monthKey === board.month) return;
+      if (action === 'correction' || action === 'normal') {
+        if(!revision)return;
+        if(action==='correction') {
+          const i=Number(target.dataset.page);
+          if(!revision.replace.includes(i))return;
+          page=i;
+        }
+        correction=action==='correction';
+        draw();
+        image?.scrollIntoView?.({block:'nearest'});
+        return;
+      }
       if (action === 'prev' || action === 'next') {
+        correction=false;
         page = Math.min(total-1,Math.max(0,page + (action === 'next' ? 1 : -1)));
         draw();
         return;
@@ -1879,6 +2071,15 @@
           return mountIg(container,latest,request,action === 'refresh' ? '名單已更新。' : '資料有變動，請確認新名單後再操作。');
         }
         if (!ready) return;
+        if (action === 'copyCorrection' || correction && action==='download') {
+          const checked=igRevision(latest);
+          if(!checked||JSON.stringify(checked)!==JSON.stringify(revision))return mountIg(container,latest,request,'比對內容有變動，請重新核對。');
+          if(action==='copyCorrection') {
+            try {await root.navigator.clipboard.writeText(checked.text);feedback.textContent='已複製更正文案。';}
+            catch {const box=panel.querySelector('.ig-revision textarea');box.focus();box.select();feedback.textContent='已選取文案，請複製。';}
+            return;
+          }
+        }
         if (action === 'receipt') {
           const result = await request('setSubstituteIgReceipt',{month:board.month,signature:board.signature,
             revision:board.revision,sent:!board.done},panel);
@@ -2245,6 +2446,6 @@
   }
   root.MonthlyBatches=monthlyWorkspace();
 
-  root.ClassroomCourseTools={planFourRooms,compareFourRooms,buildFourHandoff,buildFourWorkbook,bind,adminPanel,obPanel,applyPlan,resetTeacher,
-    ig:{pages:igPages, draw:igDraw, mount:mountIg, changes:igChanges}};
+  root.ClassroomCourseTools={planFourRooms,fourRestorations,fourPlanStats,compareFourRooms,buildFourHandoff,buildFourWorkbook,bind,adminPanel,obPanel,applyPlan,resetTeacher,
+    ig:{pages:igPages, draw:igDraw, mount:mountIg, changes:igChanges,revision:igRevision}};
 })(typeof window==='undefined' ? globalThis : window);

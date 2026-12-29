@@ -601,6 +601,15 @@
     .status-tag.success { background: var(--success-soft); color: var(--success); }
     .status-tag.warning { background: var(--warm-soft); color: var(--warm); }
 
+    .teaching-days { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+    .teaching-days label { display:inline-flex; align-items:center; gap:4px; min-height:36px; }
+    .teaching-days input { width:auto; }
+    .teaching-pick { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:12px 0; margin:12px 0; }
+    .teaching-pick summary { cursor:pointer; font-weight:700; }
+    .teaching-fields { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); margin:12px 0; }
+    .teaching-fields label, .teaching-fields input, .teaching-fields select { width:100%; min-width:0; display:block; }
+    .teaching-choice { display:grid; gap:6px; padding:12px 0; border-bottom:1px solid var(--line); }
+    .teaching-choice button { justify-self:start; }
     .claim-date-group + .claim-date-group { margin-top: 26px; }
     .claim-date-heading {
       width: 100%;
@@ -2460,6 +2469,7 @@
             <div id="teacher-home-week-axis" class="teacher-week-axis" aria-hidden="true"></div>
             <div id="teacher-home-week-days"></div>
           </section>
+          <button type="button" class="compact-button" data-classroom-open="weekChanges">這週有哪些課被改過？</button>
           <p id="teacher-home-feedback" class="teacher-timetable-feedback" role="status" hidden></p>
           <div class="teacher-home-grid">
             <section class="teacher-home-panel">
@@ -2487,6 +2497,19 @@
               <button id="clear-leave-dates" class="compact-button" type="button"><i data-lucide="x"></i>清除</button>
             </div>
           </div>
+          <details class="teaching-pick">
+            <summary>一段假期一次選</summary>
+            <div class="teaching-fields">
+              <label>從哪天開始<input id="teaching-first" type="date"></label>
+              <label>到哪天結束<input id="teaching-last" type="date"></label>
+              <label>開課時間從<input id="teaching-from" type="time" value="00:00"></label>
+              <label>開課時間到<input id="teaching-until" type="time" value="23:59"></label>
+            </div>
+            <div class="teaching-days" role="group" aria-label="星期，留空表示每天"><label><input type="checkbox" name="teaching-day" value="1">週一</label><label><input type="checkbox" name="teaching-day" value="2">週二</label><label><input type="checkbox" name="teaching-day" value="3">週三</label><label><input type="checkbox" name="teaching-day" value="4">週四</label><label><input type="checkbox" name="teaching-day" value="5">週五</label><label><input type="checkbox" name="teaching-day" value="6">週六</label><label><input type="checkbox" name="teaching-day" value="0">週日</label></div>
+            <p class="hint">不勾星期就選每天。套用會取代目前勾選，可以逐堂取消後再送出。</p>
+            <button class="compact-button" type="button" id="teaching-apply">預選符合的課</button>
+            <p class="hint" id="teaching-count" role="status"></p>
+          </details>
           <div id="leave-date-list" class="date-list"><div class="state">載入中...</div></div>
           <div class="toolbar"><span class="step-title"><i data-lucide="book-open-check"></i>2. 選擇課程</span></div>
           <div id="leave-course-list" class="list"><div class="state">請先選擇日期</div></div>
@@ -2515,6 +2538,7 @@
         <section id="view-claim" class="view">
           <div class="teacher-flow-switcher" data-teacher-flow="substitute" role="tablist" aria-label="代課功能"><button class="active" type="button" data-view="view-claim">領取代課</button><button type="button" data-view="view-mysubs">代課紀錄</button></div>
           <div class="view-header"><div><span class="eyebrow">Substitute</span><h2 class="section-heading">領取代課</h2><p class="section-copy">同館授課至少間隔 15 分鐘，晴光與劍潭跨館授課至少間隔 25 分鐘。</p></div></div>
+          <button type="button" class="compact-button" data-classroom-open="preferences">設定代課意願</button>
           <section id="claim-preselection" class="preselect-box" aria-label="代課預選" hidden></section>
           <div class="claim-mode-switch" role="group" aria-label="代課安排方式">
             <label class="handling-option claim-mode-option"><input type="radio" name="claim-mode" value="ordinary" checked>普通代課</label>
@@ -2539,6 +2563,17 @@
             </div>
             <div id="special-claim-similarity-warning" class="claim-similarity-warning" role="status" hidden></div>
           </section>
+          <details class="teaching-pick" id="teaching-route" hidden>
+            <summary>幫我找順路代課</summary>
+            <div class="teaching-fields">
+              <label>最早開始<input id="teaching-start" type="time" value="00:00"></label>
+              <label>最晚結束<input id="teaching-end" type="time" value="23:59"></label>
+              <label>最多等多久<select id="teaching-gap"><option value="15" >15 分鐘</option><option value="30" selected>30 分鐘</option><option value="45" >45 分鐘</option><option value="60" >60 分鐘</option><option value="90" >90 分鐘</option><option value="120" >120 分鐘</option></select></label>
+            </div>
+            <div class="teaching-days"><label><input type="checkbox" id="teaching-transfer">接受換館（至少 25 分鐘）</label></div>
+            <button class="compact-button" type="button" id="teaching-find">找可直接認領的原時段</button>
+            <div id="teaching-options" role="status"></div>
+          </details>
           <div id="pending-leaves-list" class="list"><div class="state">載入中...</div></div>
           <button id="claim-submit" class="primary-button" type="button"><i data-lucide="hand"></i>確認領取勾選課程</button>
         </section>
@@ -3029,10 +3064,10 @@
     <p role="status" aria-live="polite"></p>
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261227-batches">
-  <script src="classroom-course-tools.js?v=20261227-batches"></script>
-  <script src="classroom-finance-tools.js?v=20261227-operations"></script>
-  <script src="classroom-personal-tools.js?v=20261227-batches"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261229-classroom">
+  <script src="classroom-course-tools.js?v=20261229-classroom"></script>
+  <script src="classroom-finance-tools.js?v=20261229-classroom"></script>
+  <script src="classroom-personal-tools.js?v=20261229-classroom"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="assets/xlsx.full.min.js"></script>
@@ -3042,7 +3077,7 @@
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
   <script src="admin-transport.js?v=20261227-batches"></script>
-  <script src="main-assurance-ui.js?v=20261227-operations"></script>
+  <script src="main-assurance-ui.js?v=20261229-classroom"></script>
   <script src="personal-appearance.js?v=20261226-spring"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
@@ -3113,6 +3148,7 @@
     let notificationInbox = null;
     let inboxFilter = "all";
     let inboxNavigationId = 0, mySubsReadId = 0, practiceHistoryReadId = 0;
+    let myCoursesReadId = 0, myLeavesReadId = 0;
     let practiceAdminDashboard = null;
     let studentPracticeAdminDashboard = null;
     function emptyPracticeState() {
@@ -4019,7 +4055,9 @@
         const statusClass = ["substitute", "practice", "waitlist"].includes(item.kind) ? item.kind : "regular";
         return `${getTeacherTransfer(entries, index)}<${rowTag} class="teacher-schedule-row"${rowAction}>
           <time>${escapeHtml(Number.isFinite(entry.start) ? item.startTime : "待確認")}</time>
-          <span class="teacher-schedule-copy"><strong>${escapeHtml(item.title)}</strong><small>${[teacherScheduleLocation(item), escapeHtml(teacherScheduleTime(entry))].filter(Boolean).join(" · ")}</small></span>
+          <span class="teacher-schedule-copy"><strong>${escapeHtml(item.title)}</strong><small>${[teacherScheduleLocation(item), escapeHtml(teacherScheduleTime(entry))].filter(Boolean).join(" · ")}</small>
+            ${item.kind==="substitute" && String(item.id).startsWith("substitute:") && !/調課待/.test(item.status)
+              ? teachingCardButton({"代課編號":item.id.slice(11),"日期":item.date}) : ""}</span>
           <span class="teacher-status-pill ${statusClass}">${escapeHtml(item.status)}</span>
         </${rowTag}>
       `;
@@ -4456,6 +4494,15 @@
         blocked = true;
         blockedReason = "提早時間與上一堂課衝突，請聯絡管理員。";
       }
+      const originalDuration = Number(availability.durationMinutes) || getOrdinaryCourseDurationMinutes(originalTitle);
+      if (!delay && durationMinutes > originalDuration && Number.isFinite(nextMinutes) && endMinutes + 15 > nextMinutes) {
+        blocked = true;
+        blockedReason = `延長後與下一堂課衝突，請在 ${formatClaimTimeMinutes(nextMinutes - 15)} 前結束並保留 15 分鐘換場。`;
+      }
+      if (availability.claimTaken) {
+        blocked = true;
+        blockedReason = "本時段已有其他老師安排，請重新整理。";
+      }
       if (delay !== 0 && Number.isFinite(nextMinutes) && endMinutes + 15 > nextMinutes) {
         occupiedSubstituteId = String((availability.mergePartnerIds || [])[0] || "")
           .replace(/^leave:/, "");
@@ -4482,7 +4529,7 @@
     function getSpecialCourseStartTimeOptions(startId, durationMinutes, availabilityMap) {
       const availability = availabilityMap || {};
       const first = availability[startId];
-      if (!first) return [];
+      if (!first || first.claimTaken) return [];
       const occupancyStartMinutes = parseClaimTimeMinutes(first.startTime);
       const duration = Number(durationMinutes);
       if (!Number.isFinite(occupancyStartMinutes) || !Number.isInteger(duration) || (duration !== 75 && duration < 90) || duration > 240) {
@@ -4511,6 +4558,7 @@
       const availability = availabilityMap || {};
       const first = availability[startId];
       if (!first) throw new Error("找不到起始時段，請重新整理後再試。");
+      if (first.claimTaken) throw new Error("本時段已有其他老師安排，請重新整理。");
       const occupancyStartMinutes = parseClaimTimeMinutes(first.startTime);
       if (!Number.isFinite(occupancyStartMinutes)) throw new Error("起始時段資料不完整，請通知管理員。");
       const normalizedActualStartTime = String(actualStartTime || first.startTime || "").trim();
@@ -4563,6 +4611,7 @@
           }
           const continuationStartMinutes = nextMinutes + 15;
           const continuationEndMinutes = continuationStartMinutes + duration;
+          if (continuationEndMinutes >= 24 * 60) throw new Error("接續常態課延後後不可跨日，請縮短特別課。");
           const continuationConflict = crossVenueClaimConflict(first, continuationStartMinutes, continuationEndMinutes);
           if (continuationConflict) throw new Error("接續常態課延後後無法換館。" + continuationConflict);
           const followingMinutes = parseClaimTimeMinutes(partner.nextCourseTime);
@@ -4886,7 +4935,10 @@
         await state.onConfirm(messages);
         if (notificationPreviewState === state) closeNotificationPreview();
       } catch (error) {
-        if (notificationPreviewState === state) byId("invitation-opening-result").textContent = error.message;
+        if (notificationPreviewState === state && /營運月份已變更|本月這個階段已結束/.test(error.message)) {
+          closeNotificationPreview();
+          await fetchNotificationAdminDashboard();
+        } else if (notificationPreviewState === state) byId("invitation-opening-result").textContent = error.message;
         throw error;
       } finally {
         state.sending = false;
@@ -4901,7 +4953,7 @@
     }
 
     function monthlyAutomaticStatusLabel(status) {
-      return ({ sent: "已通知", skipped: "已略過", due: "待補送", upcoming: "尚未到期" })[status] || "待處理";
+      return ({ sent: "已通知", review: "通道待核對", skipped: "已略過", due: "待補送", upcoming: "尚未到期" })[status] || "待處理";
     }
 
     function monthlyOperationStatusLabel(item) {
@@ -4958,6 +5010,9 @@
         const audience = template?.audienceMode ? "（" + notificationAudienceLabel(template.audienceMode) + "）" : "";
         return '<div>' + escapeHtml((template?.heading || item.label) + audience + "｜" + notificationChannelSummary(result)) + '</div>';
       }));
+      for (const notice of monthly?.automaticReminders || []) {
+        if (notice.status === "review") reviews.push('<div>' + escapeHtml(notice.label + "｜" + notificationChannelSummary(notice)) + '</div>');
+      }
       return reviews.length ? '<div class="notice visible error" role="status"><strong>通知待核對</strong>' +
         reviews.join("") + '<div>請查閱發送紀錄，以上通知不會整則重送。</div></div>' : "";
     }
@@ -5011,6 +5066,124 @@
         else reminders.push(item);
       }
       return { pending, history, reminders, pastReminders };
+    }
+
+
+    function classroomCycleSteps(schedule) {
+      const times = [
+        ["open","開放請假",schedule.leaveOpenReminderAt],
+        ["end","請假截止",schedule.leaveSuggestedCloseAt],
+        ["start","開放代課",schedule.leaveSuggestedCloseAt],
+        ["stop","代課截止",schedule.substituteSuggestedCloseAt],
+        ["vip","VVIP 開放",schedule.vvipOpenAt],
+        ["cut","VVIP 截止",schedule.vvipCloseAt],
+        ["general","一般預約",schedule.generalBookingAt]
+      ];
+      return times.map(([id,label,at])=>({id,label,at:String(at || "").replace(" ","T").slice(0,16)}));
+    }
+
+    function classroomCycleMonth(month) {
+      return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),1)).toISOString().slice(0,7);
+    }
+
+    function simulateClassroomCycle(schedule, changes, blocks) {
+      const rows = classroomCycleSteps(schedule);
+      const time = Object.fromEntries(rows.map(({id,at}) => [id,changes[id] ?? at]));
+      const ms = stamp => Date.parse(stamp + ":00+08:00");
+      const conflicts = [], reminders = [];
+      const invalid = rows.filter(({id})=>!Number.isFinite(ms(time[id])) || !time[id].startsWith(schedule.month + "-"));
+      if (invalid.length) return {conflicts:[`請在 ${schedule.month} 內填寫${invalid.map(r=>r.label).join("、")}的日期和時間。`],reminders};
+      if (time.open >= time.end) conflicts.push("請假截止須晚於開放時間。");
+      if (time.end > time.start) conflicts.push("開放代課前請先結束請假。");
+      if (ms(time.stop)-ms(time.start) < 5*86400000) conflicts.push("代課開放未滿完整 5 天。");
+      if (ms(time.general)-ms(time.stop) < 2*86400000) conflicts.push("代課截止到一般預約不足 2 天，請預留核對時間。");
+      if (time.vip >= time.cut || time.cut >= time.general) conflicts.push("請依序安排 VVIP 開放、截止和一般預約。");
+      if (time.open <= schedule.month + "-05T23:59") conflicts.push("次月課程調整尚未結束就會開放請假。");
+      const fixed = v => String(v).replace(" ","T").slice(0,16);
+      const tip = (at,label,memo) => reminders.push([fixed(at).replace("T"," "),label,memo]);
+      const early = (actual,at) => actual <= fixed(at) ? "若已完成，會略過" : "仍按原定時間提醒";
+      tip(schedule.leaveOpenReminderAt,"開放請假",early(time.open,schedule.leaveOpenReminderAt));
+      const reminder = fixed(schedule.leaveDeadlineAdminReminderAt);
+      tip(reminder,"請假截止前提醒",time.end <= reminder ? "已截止會略過" :
+        time.open > reminder ? "提醒時尚未開放" : reminder.slice(0,10) !== new Date(Date.parse(time.end.slice(0,10)) - 86400000).toISOString().slice(0,10)
+          ? "原提醒不在截止前一天，請調整文案或人工提醒" : "前一天提醒，若已送出則略過");
+      tip(schedule.leaveSuggestedCloseAt,"結束請假",early(time.end,schedule.leaveSuggestedCloseAt));
+      tip(time.stop,"IG 公告",time.stop > time.start ? "代課截止後可出圖，發文前仍要核對 OB" : "請先修正代課時間");
+      tip(schedule.vvipPrepareAt,"準備 VVIP",early(time.vip,schedule.vvipPrepareAt));
+      tip(schedule.vvipOpenAt,"VVIP 開放",early(time.vip,schedule.vvipOpenAt));
+      tip(schedule.vvipCloseAt,"VVIP 截止",early(time.cut,schedule.vvipCloseAt));
+      tip(schedule.generalBookingAt,"一般預約",time.general === fixed(schedule.generalBookingAt) ? "原定時間" : "原提醒不會跟著試排移動");
+      for (const row of rows) if (time[row.id] !== row.at) tip(time[row.id],row.label,"試排，原建議 " + row.at.slice(5).replace("T"," "));
+      const target = classroomCycleMonth(schedule.month);
+      for (const block of blocks) {
+        if (!block.date || !block.date.startsWith(target+"-") || !block.startTime || !block.endTime || block.startTime >= block.endTime) {
+          conflicts.push(`包場請選 ${target} 的有效日期，同日結束時間須晚於開始。`);continue;
+        }
+        tip(block.date+"T"+block.startTime,block.room+" 教室包場","至 "+block.endTime+"，請在開放代課前核對四館課表");
+        if (blocks.some(other => other !== block && block.room === other.room && block.date === other.date &&
+          other.startTime < block.endTime && other.endTime > block.startTime))
+          conflicts.push(`${block.date} ${block.room} 教室有兩筆重疊包場。`);
+      }
+      return {conflicts:[...new Set(conflicts)],reminders:reminders.sort((a,b)=>a[0].localeCompare(b[0]))};
+    }
+
+    function renderClassroomCycleResult(schedule,changes,blocks) {
+      const plan = simulateClassroomCycle(schedule,changes,blocks);
+      return `<div role="status" class="item-meta${plan.conflicts.length ? " error" : ""}">
+        ${plan.conflicts.length ? plan.conflicts.map(escapeHtml).join("<br>") : "時序檢查完成。代課與 VVIP 可同時進行。"}
+        </div>${plan.reminders.map(([date,title,detail]) => `<div class="notification-history-row"><strong>${escapeHtml(date)} · ${escapeHtml(title)}</strong>
+          <div class="item-meta">${escapeHtml(detail)}</div></div>`).join("")}`;
+    }
+
+    function renderClassroomCycleBlock(target) {
+      return `<div data-sim-block class="notification-form-grid">
+        <label class="notification-field">包場日期<input type="date" value="${target}-01" data-sim-value="date" class="text-input"></label>
+        <label class="notification-field">教室<select data-sim-value="room" class="text-input"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+        <label class="notification-field">開始<input type="time" value="09:30" data-sim-value="startTime" class="text-input"></label>
+        <label class="notification-field">結束<input type="time" value="18:00" data-sim-value="endTime" class="text-input"></label>
+        <button type="button" class="compact-button" data-admin-action="remove-cycle-block">移除這筆試排</button></div>`;
+    }
+
+    function renderClassroomCycleInputs(preview,schedule) {
+      const target = classroomCycleMonth(schedule.month);
+      const blocks = preview.blocks.filter(b=>b.date.startsWith(target+"-"));
+      return `<div class="notification-form-grid">${classroomCycleSteps(schedule).map(r=>`<label class="notification-field">${escapeHtml(r.label)}
+        <input class="text-input" type="datetime-local" data-sim-key="${r.id}" value="${escapeHtml(r.at)}"></label>`).join("")}</div>
+        <div class="item-meta">${target} 包場只帶入教室登記，未查 OB。${preview.blocksUnavailable ? "本次未能讀取教室包場。" : ""}</div>
+        <div data-sim-blocks></div><div class="admin-item-actions">
+        <button type="button" class="compact-button" data-admin-action="add-cycle-block">加入包場試排</button>
+        <button type="button" class="compact-button" data-admin-action="reset-cycle">還原建議日期</button></div>
+        <div data-sim-output>${renderClassroomCycleResult(schedule,{},blocks)}</div>`;
+    }
+
+    function renderClassroomCycle(monthly) {
+      const p = monthly?.cyclePreview;
+      if (!p?.schedules?.length) return "";
+      return `<details class="monthly-flow-details" data-sim-cycle><summary>試排下月流程</summary><div class="monthly-flow-body">
+        <div class="item-meta">台北時間。試排只留在這一頁，不會改正式開關、排程、課表或發送通知。</div>
+        <label class="notification-field">作業月份<select class="text-input" data-sim-month>${p.schedules.map((s,i)=>`<option value="${s.month}" ${i===1 ? "selected":""}>${s.month} 作業 · ${classroomCycleMonth(s.month)} 課表</option>`).join("")}</select></label>
+        <div data-sim-body>${renderClassroomCycleInputs(p,p.schedules[1] || p.schedules[0])}</div>
+        </div></details>`;
+    }
+
+    function updateClassroomCycle(target,action) {
+      const panel = target.closest("[data-sim-cycle]"), p = notificationDashboard?.monthlyOperations?.cyclePreview;
+      if (!panel || !p) return;
+      const schedule = p.schedules.find(s=>s.month === panel.querySelector("[data-sim-month]").value);
+      if (!schedule) return;
+      if (target.hasAttribute("data-sim-month") || action === "reset-cycle") {
+        panel.querySelector("[data-sim-body]").innerHTML = renderClassroomCycleInputs(p,schedule);
+        return;
+      }
+      const month = classroomCycleMonth(schedule.month);
+      if (action === "add-cycle-block") panel.querySelector("[data-sim-blocks]").insertAdjacentHTML("beforeend",renderClassroomCycleBlock(month));
+      if (action === "remove-cycle-block") target.closest("[data-sim-block]").remove();
+      const edits = Object.fromEntries([...panel.querySelectorAll("[data-sim-key]")].map(input=>[input.dataset.simKey,input.value]));
+      const blocks = [...p.blocks.filter(b=>b.date.startsWith(month+"-"))];
+      for (const block of panel.querySelectorAll("[data-sim-block]")) {
+        blocks.push(Object.fromEntries([...block.querySelectorAll("[data-sim-value]")].map(input=>[input.dataset.simValue,input.value])));
+      }
+      panel.querySelector("[data-sim-output]").innerHTML = renderClassroomCycleResult(schedule,edits,blocks);
     }
 
     function renderMonthlyOperationsPanel(data) {
@@ -5108,6 +5281,7 @@
             ${archiveRows ? `<details class="admin-control monthly-history"><summary><strong>已完成與略過（${archived.length}）</strong></summary><div class="monthly-automatic-list">${archiveRows}</div></details>` : ""}
           </div>
           </details>
+          ${renderClassroomCycle(monthly)}
         </section>`;
     }
 
@@ -5185,7 +5359,11 @@
           ${closureWindows ? `<div class="notification-window-strip">${closureWindows}</div>` : ""}
           <div class="notification-schedule-list">${schedules}</div>
         </section>${scheduleEditor}`;
-      const historyPanel = `<section class="notification-panel full"><div class="notification-section-head"><div class="notification-section-head-copy"><h3>最近發送紀錄</h3><div class="item-meta">由新到舊顯示最近的通知結果。</div></div></div><div class="notification-history-list">${history}</div></section>`;
+      const gapsPanel = `<section class="notification-panel full"><div class="notification-section-head">
+        <div class="notification-section-head-copy"><h3>哪些通知需要補？</h3><div class="item-meta">核對最近 50 筆發送紀錄。推播只能確認整批受理，不能推定個人已收到。薪資發布請到財務核對。</div></div>
+        <button type="button" class="compact-button" data-admin-action="load-notice-gaps">核對通知缺口</button></div>
+        ${data.gaps ? renderClassroomGapRows(data.gaps) : ""}</section>`;
+      const historyPanel = `${gapsPanel}<section class="notification-panel full"><div class="notification-section-head"><div class="notification-section-head-copy"><h3>最近發送紀錄</h3><div class="item-meta">由新到舊顯示最近的通知結果。</div></div></div><div class="notification-history-list">${history}</div></section>`;
       content.innerHTML = `
         <div class="notification-layout">
           ${navigation}
@@ -5626,6 +5804,8 @@
       claimModeDrafts.clear();
       expandedClaimDates.clear();
       resetClaimSimilarityConfirmation();
+      byId("teaching-route").hidden = true;
+      byId("teaching-options").innerHTML = "";
       byId("pending-leaves-list").innerHTML = "";
       for (const id of ["special-course-name", "special-course-difficulty", "special-course-note", "special-actual-start"]) {
         byId(id).value = "";
@@ -5651,6 +5831,17 @@
     function resetTeacherViewSnapshots() {
       window.MonthlyRequests?.clear();
       window.MonthlyBatches?.clear();
+      ++myCoursesReadId;
+      ++myLeavesReadId;
+      ++mySubsReadId;
+      byId("teaching-count").textContent = "";
+      byId("teaching-first").value = byId("teaching-last").value = "";
+      document.querySelectorAll('input[name="teaching-day"]').forEach(box => { box.checked = false; });
+      ["leave-date-list", "leave-course-list", "my-leaves-list", "my-subs-list"].forEach(id => {
+        const list = byId(id);
+        if (list) { endReadRefresh(list); list.innerHTML = ""; }
+      });
+      byId("leave-confirmation")?.removeAttribute("inert");
       resetClaimPreselection();
       clearRaffleWorkspace();
       myPayrollRequestSerial++;
@@ -7567,6 +7758,9 @@
     }
 
     async function loadMyCourses() {
+      const owner = authState.sessionToken, acting = authState.actingTeacherName, request = ++myCoursesReadId;
+      const current = () => owner === authState.sessionToken && acting === authState.actingTeacherName && request === myCoursesReadId;
+      byId("teaching-apply").disabled = true;
       const dateList = byId("leave-date-list");
       const courseList = byId("leave-course-list");
       if (hasCourseSnapshot) {
@@ -7582,18 +7776,164 @@
       beginReadRefresh(courseList, hasCourseSnapshot, '<div class="state">請先選擇日期</div>');
       byId("leave-confirmation").setAttribute("inert", "");
       try {
-        globalCourseList = await callApi("getMyCourses");
+        const courses = await callApi("getMyCourses");
+        if (!current()) return;
+        globalCourseList = courses;
+        const dateKeys = [...new Set(courses.map(item => String(item["日期"] || "").replaceAll("/", "-")).filter(Boolean))].sort();
+        if (!hasCourseSnapshot) {
+          byId("teaching-first").value = dateKeys[0] || "";
+          byId("teaching-last").value = dateKeys[dateKeys.length-1] || "";
+        }
+        byId("teaching-count").textContent = "";
         hasCourseSnapshot = true;
         renderLeaveDates();
         renderLeaveCourses();
       } catch (error) {
+        if (!current()) return;
         if (!hasCourseSnapshot) dateList.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
         else setNotice(`課程更新失敗：${error.message}`, "error");
       } finally {
-        endReadRefresh(dateList);
-        endReadRefresh(courseList);
-        byId("leave-confirmation").removeAttribute("inert");
+        if (current()) {
+          byId("teaching-apply").disabled = !hasCourseSnapshot;
+          endReadRefresh(dateList);
+          endReadRefresh(courseList);
+          byId("leave-confirmation").removeAttribute("inert");
+        }
       }
+    }
+
+    // Rank plans without modifying any invitation. Existing courses are mandatory waypoints.
+    function teachingRoutes(slots, anchors, maxGap, allowTransfer) {
+      const plans = [], rejected = [];
+      const venue = slot => getClaimRoomVenue(slot.room);
+      const compare = (a,b) => b.ids.length-a.ids.length || a.moves-b.moves || a.wait-b.wait;
+      for (const date of [...new Set(slots.map(s=>s.date))].sort()) {
+        const fixed = anchors.filter(s=>s.date===date);
+        const free = slots.filter(s=>s.date===date && fixed.every(f=>{
+          const gap = Math.max(s.start-f.end, f.start-s.end);
+          const cross = venue(f)!==venue(s);
+          if (cross && gap >= 0 && gap < 25) rejected.push({slot:s,minutes:25-gap});
+          return gap >= (cross ? 25 : 15) && (!cross || allowTransfer);
+        }));
+        const ordered = [...fixed,...free].sort((a,b)=>a.start-b.start);
+        const choices = [];
+        for (const s of ordered) {
+          const paths = [{items:[s],ids:s.id?[s.id]:[],wait:0,moves:0,connected:!s.id}];
+          for (const prev of choices) {
+            const last = prev.items[prev.items.length-1];
+            const gap = s.start-last.end;
+            const cross = venue(last)!==venue(s);
+            if (gap < (cross ? 25 : 15) || gap>maxGap || (cross && !allowTransfer)) continue;
+            if (fixed.some(f=>f.start>=last.end && f.end<=s.start)) continue;
+            paths.push({items:[...prev.items,s],ids:s.id?[...prev.ids,s.id]:prev.ids,
+              wait:prev.wait+gap,moves:prev.moves+Number(cross),connected:prev.connected||!s.id});
+          }
+          // Preserve the best anchored and unanchored paths separately.
+          for(const flag of [true,false]) choices.push(...paths.filter(p=>p.connected===flag).sort(compare).slice(0,3));
+        }
+        const seen = new Set();
+        for (const path of choices.sort(compare)) {
+          if (!path.ids.length || (fixed.length && !path.connected)) continue;
+          const key = JSON.stringify(path.ids);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const hours = [...fixed,...free.filter(s=>path.ids.includes(s.id))].reduce((sum,s)=>sum+s.end-s.start,0);
+          plans.push({...path,date,total:hours});
+          if (seen.size>=3) break;
+        }
+      }
+      return {plans,rejected};
+    }
+
+    function findTeachingRoute() {
+      const out = byId("teaching-options");
+      const start = parseClaimTimeMinutes(byId("teaching-start").value);
+      const end = parseClaimTimeMinutes(byId("teaching-end").value);
+      if (!(start<end)) { out.textContent = "請確認可授課的時間。"; return; }
+      const slots = [];
+      const availability = claimOptions.specialAvailability || {};
+      for (const item of pendingLeaves) {
+        if (item["可沿用原課程"] !== true) continue;
+        const id = String(item["代課編號"]);
+        const title = item["課程"];
+        const room = availability[id]?.room || String(title).trim().charAt(0);
+        if (!getClaimRoomVenue(room)) continue;
+        try {
+          // Handle cross-venue limits below so we can show the precise missing time.
+          const preview = buildOrdinaryDelayPreview(item,0,{[id]:{...availability[id],otherVenueTimes:[]}},pendingLeaves,{handlingType:"original"});
+          const s = parseClaimTimeMinutes(preview.actualStartTime), e = parseClaimTimeMinutes(preview.endTime);
+          if (preview.blocked || s<start || e>end) continue;
+          slots.push({id,title,room,date:normalizeClaimSimilarityDate(item["日期"]),start:s,end:e});
+        } catch (_) { /* Incomplete rows stay in the normal queue. */ }
+      }
+      const fixed = [...new Map((claimOptions.routeCommitments || []).map(c=>[
+        [c.date,c.room,c.start,c.end].join("|"),{...c,date:normalizeClaimSimilarityDate(c.date)}
+      ])).values()];
+      const {plans,rejected} = teachingRoutes(slots,fixed,Number(byId("teaching-gap").value),byId("teaching-transfer").checked);
+      (claimOptions.transferHints || []).forEach(slot=>{
+        if (slot.start>=start && slot.end<=end) rejected.push({slot,minutes:slot.minutes});
+      });
+      out.innerHTML = (plans.length ? plans.map((p,i)=>`
+        <div class="teaching-choice">
+          <strong>${escapeHtml(p.date)}｜整天授課 ${p.total} 分鐘</strong>
+          <span>${p.items.map(s=>formatClaimTimeMinutes(s.start)+"–"+formatClaimTimeMinutes(s.end)+" "+escapeHtml(s.title||s.room+"（已排）")).join(" → ")}</span>
+          <span class="hint">這段空檔共 ${p.wait} 分鐘 · 換館 ${p.moves} 次</span>
+          <button type="button" class="compact-button" data-route-index="${i}">勾選 ${p.ids.length} 堂，先不送出</button>
+        </div>`).join("") : '<p class="hint">沒有符合的原時段。仍可在下方逐堂挑選。</p>') +
+        rejected.slice(0,3).map(r=>`<p class="hint">${escapeHtml(r.slot.date)} ${formatClaimTimeMinutes(r.slot.start)} ${escapeHtml(r.slot.room)} 跨館少 ${r.minutes} 分鐘</p>`).join("");
+      out.querySelectorAll("[data-route-index]").forEach(button=>button.addEventListener("click",()=>{
+        const p = plans[Number(button.dataset.routeIndex)];
+        const boxes = [...document.querySelectorAll(".claim-checkbox")];
+        const targets = p.ids.map(id=>boxes.find(box=>box.dataset.substituteId===id));
+        if (targets.some(box=>!box || box.disabled || box.indeterminate ||
+          box.closest(".claim-card").querySelector('input[type="radio"]:checked')?.value!=="original" ||
+          Number(box.closest(".claim-card").querySelector(".claim-start-delay")?.value || 0))) {
+          setNotice("時段或課程已調整，請在下方逐堂確認。","error");
+          return;
+        }
+        if (!expandedClaimDates.has(p.date)) toggleClaimDateGroup(p.date);
+        targets.forEach(box=>{ if (!box.checked && !box.disabled) box.click(); });
+        const blocked = targets.some(b=>!b.checked || b.closest(".claim-card").querySelector(".claim-delay-summary")?.dataset.blocked==="true");
+        setNotice(blocked?"和已勾選的安排有衝突，請逐堂核對。":"已加入勾選。請核對後再按下方的確認領取。",blocked?"error":"success");
+      }));
+    }
+
+    function teachingCardButton(item) {
+      if (authState.actingTeacherName || !item["代課編號"] || /取消|退出|調課待/.test(item["異動狀態"] || "")) return "";
+      if (item["日期"] && normalizeClaimSimilarityDate(item["日期"]) < getTaipeiToday()) return "";
+      return `<button class="compact-button" type="button" data-classroom-open="handover" data-substitute-id="${escapeHtml(item["代課編號"])}">${item["時段"] ? escapeHtml(item["時段"])+" " : ""}代課交接卡</button>`;
+    }
+
+    function filterTeachingLeave(items, first, last, days, from, until) {
+      return items.filter(item => {
+        const day = String(item["日期"] || "").replaceAll("/", "-");
+        const start = parseClaimTimeMinutes(item["時間"]);
+        return day >= first && day <= last && start >= from && start <= until &&
+          (!days.length || days.includes(new Date(day + "T00:00:00Z").getUTCDay()));
+      });
+    }
+
+    function applyTeachingLeave() {
+      const first = byId("teaching-first").value;
+      const last = byId("teaching-last").value;
+      const from = parseClaimTimeMinutes(byId("teaching-from").value);
+      const until = parseClaimTimeMinutes(byId("teaching-until").value);
+      const result = byId("teaching-count");
+      if (!first || !last || last < first || !(from <= until)) {
+        result.textContent = "請確認起訖日期與時段。";
+        return;
+      }
+      const days = [...document.querySelectorAll('input[name="teaching-day"]:checked')].map(box => Number(box.value));
+      const items = filterTeachingLeave(globalCourseList, first, last, days, from, until);
+      if (!items.length) {
+        result.textContent = "找不到符合的課，保留目前勾選。";
+        return;
+      }
+      selectedLeaveDates = new Set(items.map(row => row["日期"]));
+      selectedLeaveCourses = new Set(items.map(row => row["OB Calendar ID"]));
+      renderLeaveDates();
+      renderLeaveCourses();
+      result.textContent = `已預選 ${items.length} 堂，請在下方核對。尚未送出。`;
     }
 
     function renderLeaveDates() {
@@ -7829,6 +8169,8 @@
     }
 
     async function fetchMyLeaves(recordMonth = "") {
+      const owner = authState.sessionToken, acting = authState.actingTeacherName, request = ++myLeavesReadId;
+      const current = () => owner === authState.sessionToken && acting === authState.actingTeacherName && request === myLeavesReadId;
       const list = byId("my-leaves-list");
       const normalizedMonth = String(recordMonth || "").trim();
       myLeavesRecordMonth = normalizedMonth;
@@ -7837,6 +8179,7 @@
       beginReadRefresh(list, hadSnapshot, '<div class="state">查詢中...</div>');
       try {
         const items = await callApi("getMyLeaves", normalizedMonth ? { recordMonth: normalizedMonth } : {});
+        if (!current()) return;
         byId("my-leaves-period-label").textContent = normalizedMonth
           ? `顯示 ${normalizedMonth.replace("-", " 年 ")} 月`
           : "顯示本月＋下個月";
@@ -7869,6 +8212,7 @@
                 ${renderAuditHistory(item["異動紀錄"])}
                 ${item["異動鎖定提示"] ? `<div class="hint">${escapeHtml(item["異動鎖定提示"])}</div>` : ""}
                 <div class="record-actions">
+                  ${item["狀態"] === "已領取" ? teachingCardButton(item) : ""}
                   ${item["可自行取消"] ? `<button class="danger-button" type="button" data-leave-action="cancel" data-substitute-id="${escapeHtml(item["代課編號"])}"><i data-lucide="calendar-x"></i>取消請假</button>` : ""}
                   ${item["可申請取消"] ? `<button class="danger-button" type="button" data-leave-action="request-cancel" data-substitute-id="${escapeHtml(item["代課編號"])}"><i data-lucide="message-square-warning"></i>申請取消</button>` : ""}
                 </div>
@@ -7880,10 +8224,11 @@
         myLeavesSnapshotMonth = normalizedMonth;
         refreshIcons();
       } catch (error) {
+        if (!current()) return;
         if (!hadSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
         else setNotice(`請假紀錄更新失敗：${error.message}`, "error");
       } finally {
-        endReadRefresh(list);
+        if (current()) endReadRefresh(list);
       }
     }
 
@@ -8100,6 +8445,7 @@
       const current = () => serial === claimReadSerial && token === authState.sessionToken &&
         account === authState.teacherName && acting === authState.actingTeacherName;
       const list = byId("pending-leaves-list");
+      byId("teaching-find").disabled = true;
       if (hasClaimSnapshot) renderAvailableSubstitutes();
       const refreshOwner = beginReadRefresh(list, hasClaimSnapshot, '<div class="state">載入中...</div>');
       byId("claim-submit").disabled = true;
@@ -8139,6 +8485,7 @@
         else setNotice(`代課清單更新失敗：${error.message}`, "error");
         byId("claim-submit").disabled = true;
       } finally {
+        if (current()) byId("teaching-find").disabled = !hasClaimSnapshot;
         endReadRefresh(list, refreshOwner);
       }
     }
@@ -9053,6 +9400,8 @@
 
     function updateClaimMode() {
       const special = getCurrentClaimMode() === "special";
+      byId("teaching-route").hidden = special || (!pendingLeaves.length && !claimOptions.transferHints?.length);
+      byId("teaching-options").innerHTML = "";
       byId("special-claim-panel").hidden = !special;
       const custom = document.querySelector('input[name="special-duration"]:checked')?.value === "custom";
       byId("special-custom-duration-field").hidden = !special || !custom;
@@ -9248,7 +9597,7 @@
         const timeChange = Number(item["延後分鐘數"]) !== 0
           ? `<div class="item-meta">調整開始時間：${escapeHtml(item["時段"])} → ${escapeHtml(item["實際開始時間"])}</div>`
           : "";
-        return `<article class="list-item single-column" data-inbox-record="${escapeHtml(recordIds)}"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["時段"])}</div><div class="item-course">${escapeHtml(item["課程"])}</div><div class="item-meta">原老師：${escapeHtml(item["原老師"])}</div>${timeChange}<div class="item-meta">處理方式：${escapeHtml(item["處理類型"] || "尚未填寫")}</div><div class="item-meta">實際課程：${escapeHtml(item["實際課程名稱"] || item["課程"])}</div>${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}<div class="item-meta">異動狀態：${escapeHtml(item["異動狀態"] || "無")}</div>${renderAuditHistory(item["異動紀錄"])}${changeLockHint}<div class="record-actions">${item["可申請退出"] ? `<button class="danger-button" type="button" data-sub-action="withdraw" data-substitute-id="${escapeHtml(item["代課編號"])}"><i data-lucide="log-out"></i>申請退出代課</button>` : ""}</div></div></article>`;
+        return `<article class="list-item single-column" data-inbox-record="${escapeHtml(recordIds)}"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["時段"])}</div><div class="item-course">${escapeHtml(item["課程"])}</div><div class="item-meta">原老師：${escapeHtml(item["原老師"])}</div>${timeChange}<div class="item-meta">處理方式：${escapeHtml(item["處理類型"] || "尚未填寫")}</div><div class="item-meta">實際課程：${escapeHtml(item["實際課程名稱"] || item["課程"])}</div>${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}<div class="item-meta">異動狀態：${escapeHtml(item["異動狀態"] || "無")}</div>${renderAuditHistory(item["異動紀錄"])}${changeLockHint}<div class="record-actions">${teachingCardButton(item)}${item["可申請退出"] ? `<button class="danger-button" type="button" data-sub-action="withdraw" data-substitute-id="${escapeHtml(item["代課編號"])}"><i data-lucide="log-out"></i>申請退出代課</button>` : ""}</div></div></article>`;
       }
 
       const isOwnCourseRequest = item["紀錄類型"] === "特別課安排";
@@ -9274,7 +9623,7 @@
           ? '<div class="hint">此筆取消後，請讓 A 教室 10/11 16:00–17:00 保持空堂，並保留 17:00–18:30 的另一堂特別課；完成 OB 核對前不會釋放時段。</div>'
           : '<div class="hint">取消需由管理員審核；OB 原課程回復核對前不會釋放時段。</div>'
         : '<div class="hint">若要退出，請依原始時段分別提出申請。</div>');
-      return `<article class="list-item single-column special-record-group" data-inbox-record="${escapeHtml(recordIds)}"><div><div class="special-record-heading"><i data-lucide="sparkles"></i> 特別課群組｜${escapeHtml(item["特別課模式"] || "特別課")}</div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["特別課實際開始時間"] || item["時段"])}–${escapeHtml(item["特別課結束時間"] || "待確認")}</div><div class="item-course">${escapeHtml(item["實際課程名稱"] || item["課程"])}</div><div class="item-meta">課程長度：${escapeHtml(item["特別課分鐘數"] || "待確認")} 分鐘｜原始時段 ${sourceCount} 堂</div>${continuationRow}${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}${isOwnCourseRequest ? `<div class="item-meta">狀態：${escapeHtml(item["異動狀態"] || "待處理")}</div>` : ""}<details class="special-source-list"><summary>查看來源課程與編號（${sourceCount}）</summary>${sourceRows}</details>${exitHint}<div class="record-actions">${specialCancellationAction}${actions}</div></div></article>`;
+      return `<article class="list-item single-column special-record-group" data-inbox-record="${escapeHtml(recordIds)}"><div><div class="special-record-heading"><i data-lucide="sparkles"></i> 特別課群組｜${escapeHtml(item["特別課模式"] || "特別課")}</div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(formatDateWithWeekday(item["日期"]))} ${escapeHtml(item["特別課實際開始時間"] || item["時段"])}–${escapeHtml(item["特別課結束時間"] || "待確認")}</div><div class="item-course">${escapeHtml(item["實際課程名稱"] || item["課程"])}</div><div class="item-meta">課程長度：${escapeHtml(item["特別課分鐘數"] || "待確認")} 分鐘｜原始時段 ${sourceCount} 堂</div>${continuationRow}${item["預計難度"] ? `<div class="item-meta">難度：${escapeHtml(item["預計難度"])}</div>` : ""}${item["備註"] ? `<div class="item-meta">備註：${escapeHtml(item["備註"])}</div>` : ""}${isOwnCourseRequest ? `<div class="item-meta">狀態：${escapeHtml(item["異動狀態"] || "待處理")}</div>` : ""}<details class="special-source-list"><summary>查看來源課程與編號（${sourceCount}）</summary>${sourceRows}</details>${exitHint}<div class="record-actions">${(isOwnCourseRequest ? sourceSlots.map(s => ({ "代課編號":s.substituteId, "時段":s.time, "日期":item["日期"] })) : rows).map(teachingCardButton).join("")}${specialCancellationAction}${actions}</div></div></article>`;
     }
 
     async function fetchMySubs(recordMonth = "", route = null) {
@@ -9309,7 +9658,7 @@
         if (!hadSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
         else setNotice(`代課紀錄更新失敗：${error.message}`, "error");
       } finally {
-        endReadRefresh(list);
+        if (current()) endReadRefresh(list);
       }
     }
 
@@ -9706,6 +10055,34 @@
       }
     }
 
+    function renderMyPublishedDelta(data, month) {
+      const d = data.publishedDelta, current = data.summary;
+      if (!d || data.readOnly || authState.actingTeacherName || current?.teacherName !== authState.teacherName ||
+          current.month !== month || !/^\d{4}-\d{2}$/.test(month) ||
+          !["待確認","已確認","管理員已確認","無需確認"].includes(current.status)) return "";
+      const [y, m] = month.split("-").map(Number);
+      if (new Date(Date.UTC(y, m-2, 1)).toISOString().slice(0,7) !== d.previousMonth ||
+          ![d.previousAmount,d.delta,current.totalSalary].every(Number.isSafeInteger) ||
+          d.previousAmount + d.delta !== current.totalSalary || !Array.isArray(d.parts) ||
+          d.parts.length !== 5 || !d.parts.every(Number.isSafeInteger) ||
+          d.parts.reduce((a,b)=>a+b,0) !== d.delta) return "";
+      const labels = ["鐘點費","獎金","固定加扣","管理員加扣","單月扣款對應領的影響"];
+      const diff = n => n === 0 ? "持平" : (n > 0 ? "多 " : "少 ") + formatMoney(Math.abs(n));
+      const items = d.parts.map((n,i)=>n ? '<div class="payroll-detail-row"><span>'+labels[i]+'</span><strong>'+diff(n)+'</strong></div>' : "").join("");
+      const pair = v => Array.isArray(v) && v.length === 2;
+      const valid = x => Number.isSafeInteger(x) && x >= 0;
+      const counts = pair(d.counts) && d.counts.every(valid) && d.counts.some(Boolean)
+        ? '<div class="item-meta">薪資明細場次　上月 '+d.counts[0]+' 堂 → 本月 '+d.counts[1]+' 堂</div>' : "";
+      const rates = pair(d.hourlyRates) && d.hourlyRates.every(x => Array.isArray(x) && x.every(valid)) &&
+        d.hourlyRates.some(x=>x.length) ? '<div class="item-meta">明細列明的時薪　'+d.hourlyRates.map(
+          (xs,i)=>(i?"本月 ":"上月 ")+(xs.length?xs.map(x=>formatMoney(x)).join("、"):"未列")).join(" → ")+'</div>' : "";
+      return '<details class="payroll-note my-pay-delta"><summary>與 '+escapeHtml(d.previousMonth)+' 相比，應領'+diff(d.delta)+'</summary>' +
+        '<div class="item-meta">上月應領 '+formatMoney(d.previousAmount)+'　當月應領 '+formatMoney(current.totalSalary)+'</div>' +
+        counts + rates + (items || '<div class="item-meta">各項金額都相同。</div>')+
+        '<p class="item-meta">僅比較本人已發布的應領金額。'+(d.parts[4] ? "扣款減少時，應領金額會增加。" : "")+
+        (current.status === '管理員已確認' ? '' : '如有疑問，可在下方回報。')+'</p></details>';
+    }
+
     async function fetchMyPayroll() {
       const content = byId("my-payroll-content");
       const month = byId("payroll-month").value;
@@ -9732,10 +10109,13 @@
         }
         const summary = data.summary;
         const readOnly = !!authState.actingTeacherName || data.readOnly === true;
-        const canDispute = !readOnly && summary.status !== "管理員已確認";
-        const lines = (data.lines || []).map((line) => `<article class="list-item payroll-line"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(line.date)} ${escapeHtml(line.time)}</div><div class="item-course">${escapeHtml(line.courseName)}</div><div class="item-meta">${escapeHtml(line.ruleDetail)}${line.attendanceCount !== "" ? `｜出席 ${escapeHtml(line.attendanceCount)} 人` : ""}</div></div><strong class="money">${formatMoney(line.amount + line.manualAdjustment)}</strong>${canDispute ? `<button class="icon-button" type="button" data-payroll-dispute="${escapeHtml(line.lineId)}" title="回報這筆明細" aria-label="回報這筆明細"><i data-lucide="message-circle-warning"></i></button>` : ""}</article>`).join("");
+        const canDispute = !readOnly && ["待確認","已確認","有異議","無需確認"].includes(summary.status);
+        const monthQuestion = canDispute ? `<button type="button" class="compact-button" data-payroll-dispute="@month" data-review-version="${escapeHtml(summary.version)}">回報整月金額／漏列課程</button>` : "";
+        const lines = (data.lines || []).map((line) => `<article class="list-item payroll-line"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(line.date)} ${escapeHtml(line.time)}</div><div class="item-course">${escapeHtml(line.courseName)}</div><div class="item-meta">${escapeHtml(line.ruleDetail)}${line.attendanceCount !== "" ? `｜出席 ${escapeHtml(line.attendanceCount)} 人` : ""}</div></div><strong class="money">${formatMoney(line.amount + line.manualAdjustment)}</strong>${canDispute ? `<button class="icon-button" type="button" data-payroll-dispute="${escapeHtml(line.lineId)}" data-review-version="${escapeHtml(summary.version)}" title="回報這筆明細" aria-label="回報這筆明細"><i data-lucide="message-circle-warning"></i></button>` : ""}</article>`).join("");
         const disputes = payrollDeductionSummaryHtml(summary) + (data.disputes || []).map((item) => `<div class="payroll-note"><strong>${escapeHtml(item.status)}</strong> ${escapeHtml(item.message)}${item.reply ? `<br>回覆：${escapeHtml(item.reply)}` : ""}</div>`).join("");
-        content.innerHTML = `<div class="payroll-hero"><span>${escapeHtml(summary.teacherName)}｜${escapeHtml(summary.month)} 應領薪資</span>${readOnly ? '<div class="payroll-note">代查看（唯讀），薪資確認及異議請由老師本人操作。</div>' : ""}<strong>${formatMoney(summary.totalSalary)}</strong><div class="payroll-breakdown"><span>鐘點費 ${formatMoney(summary.subtotal)}</span><span>獎金 ${formatMoney(summary.bonusAmount)}</span><span>固定加扣 ${formatMoney(summary.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(summary.adminAdjustment)}</span></div>${summary.adjustmentReason ? `<div class="payroll-note">調整原因：${escapeHtml(summary.adjustmentReason)}</div>` : ""}<span class="status-pill ${payrollStatusClass(summary.status)}">${escapeHtml(summary.status)}</span>${summary.status === "管理員已確認" ? `<span class="payroll-final-meta">管理員已確認${summary.adminConfirmedAt ? `｜${escapeHtml(summary.adminConfirmedAt)}` : ""}</span>` : ""}</div><div class="list">${lines || '<div class="state">沒有薪資明細</div>'}</div>${disputes}<div class="payroll-actions">${!readOnly && summary.status === "待確認" ? `<button class="primary-button" type="button" data-payroll-confirm="${escapeHtml(summary.version)}" data-confirmation-key="${escapeHtml(data.confirmationKey || "")}"><i data-lucide="badge-check"></i>我已核對，確認薪資</button>` : ""}</div>`;
+        content.innerHTML = `<div class="payroll-hero"><span>${escapeHtml(summary.teacherName)}｜${escapeHtml(summary.month)} 應領薪資</span>${readOnly ? '<div class="payroll-note">代查看（唯讀），薪資確認及異議請由老師本人操作。</div>' : ""}<strong>${formatMoney(summary.totalSalary)}</strong><div class="payroll-breakdown"><span>鐘點費 ${formatMoney(summary.subtotal)}</span><span>獎金 ${formatMoney(summary.bonusAmount)}</span><span>固定加扣 ${formatMoney(summary.fixedAdjustment)}</span><span>管理員加扣 ${formatMoney(summary.adminAdjustment)}</span></div>${summary.adjustmentReason ? `<div class="payroll-note">調整原因：${escapeHtml(summary.adjustmentReason)}</div>` : ""}<span class="status-pill ${payrollStatusClass(summary.status)}">${escapeHtml(summary.status)}</span>${summary.status === "管理員已確認" ? `<span class="payroll-final-meta">管理員已確認${summary.adminConfirmedAt ? `｜${escapeHtml(summary.adminConfirmedAt)}` : ""}</span>` : ""}</div><div class="list">${lines || '<div class="state">沒有薪資明細</div>'}</div>${disputes}<div class="payroll-actions">${monthQuestion}${!readOnly && summary.status === "待確認" ? `<button class="primary-button" type="button" data-payroll-confirm="${escapeHtml(summary.version)}" data-confirmation-key="${escapeHtml(data.confirmationKey || "")}"><i data-lucide="badge-check"></i>我已核對，確認薪資</button>` : ""}</div>`;
+        const deltaHtml = renderMyPublishedDelta(data, month);
+        if (deltaHtml) content.querySelector(".payroll-hero")?.insertAdjacentHTML("afterend",deltaHtml);
         myPayrollSnapshotHtml.set(snapshotKey, content.innerHTML);
         refreshIcons();
       } catch (error) {
@@ -10063,7 +10443,7 @@
       return `${parts.year}-${parts.month}-${parts.day}`;
     }
 
-    function payrollPaymentReady(payroll, requestedAt = Date.now()) {
+    function payrollPaymentReady(payroll, requestedAt = payroll?.requestedAt ?? Date.now()) {
       const policy = payroll?.payrollExport, check = payroll?.paymentCheck, audit = payroll?.payrollAudit;
       const empty = value => Array.isArray(value) && value.length === 0;
       const source = policy?.source, elapsed = Date.now() - requestedAt;
@@ -10228,7 +10608,9 @@
             return;
           }
         }
+        const requestedAt = Date.now();
         const dashboard = await callApi("getPayrollAdminDashboard", { month });
+        if (dashboard) dashboard.requestedAt = requestedAt;
         if (!isCurrent()) return;
         if (dashboard?.month && dashboard.month !== month) throw new Error("回傳的薪資月份不符");
         if (payrollDashboard?.month !== month) {
@@ -10616,7 +10998,7 @@
         });
       }
       if (authState.managementCapabilities.includes("vvip_admin")) {
-        const count = Number(vvipDashboard && vvipDashboard.metrics && vvipDashboard.metrics.pendingSelections) || 0;
+        const count = Number(vvipDashboard?.metrics?.monthPendingSelections ?? vvipDashboard?.metrics?.pendingSelections) || 0;
         if (count > 0) items.push({ label: "VVIP 待確認", count, tab: "vvip" });
       }
       return items;
@@ -10693,11 +11075,14 @@
               date: item.date || "", time: item.specialActualStartTime || item.actualStartTime || item.time || "", urgency: item.urgency || "待處理" }, true);
           });
         });
-        ((studentPracticeAdminDashboard && studentPracticeAdminDashboard.requests) || []).filter(item => item.status === "待確認資格" ||
-          item.status === "時段異動待處理" || item.changeStatus === "時段異動待處理").forEach(item => {
+        const practiceQueue = course.practiceHome ?? studentPracticeAdminDashboard;
+        (practiceQueue?.requests || []).filter(item => item.status !== "已取消" && item.groupStatus !== "已取消" &&
+          (item.status === "待確認資格" || item.status === "時段異動待處理" || item.changeStatus === "時段異動待處理")).forEach(item => {
           add({ key: `practice:${item.participantId}`, targetId: item.participantId, tab: "practice", label: item.appName || "學生自主練習",
             date: item.date || "", time: item.startTime || "", owner: item.owner, followAt: item.followAt, urgency: item.urgency || "待處理" });
         });
+        if (practiceQueue?.unavailable) add({key:"practice:unavailable",tab:"practice",
+          label:"自主練習待辦未能讀取，請進入教室核對",urgency:"需核對"});
         (course.monthlyOwnPending || []).forEach(r => add({
           key: "own:" + r.id, targetId: r.id, tab: "obWork", date: r.date, time: r.time,
           label: r.teacher + " · 本人調課", urgency: r.status === "待審核" ? "待審核" : "待核對"
@@ -10715,7 +11100,7 @@
         }));
       }
       if (authState.managementCapabilities.includes("vvip_admin")) {
-        const count = Number(vvipDashboard && vvipDashboard.metrics && vvipDashboard.metrics.pendingSelections);
+        const count = Number(vvipDashboard?.metrics?.monthPendingSelections ?? vvipDashboard?.metrics?.pendingSelections);
         if (Number.isSafeInteger(count) && count > 0) add({ key: "summary:vvip", tab: "vvip", summaryOnly: true, summaryCount: count });
       }
       // An assigned, resolved case can still need closure even when the lesson left the OB queue.
@@ -10731,7 +11116,7 @@
     function updateAdminTabCounts(data = adminDashboard || {}) {
       document.querySelectorAll("[data-admin-count]").forEach((badge) => {
         if (badge.dataset.adminCount === "vvip") {
-          badge.textContent = String((vvipDashboard && vvipDashboard.metrics && vvipDashboard.metrics.pendingSelections) || 0);
+          badge.textContent = String((vvipDashboard?.metrics?.monthPendingSelections ?? vvipDashboard?.metrics?.pendingSelections) || 0);
           return;
         }
         if (badge.dataset.adminCount === "payroll") {
@@ -10841,7 +11226,8 @@
       const vvipCloseDate = monthlyOperationDate(schedule.vvipCloseAt);
       const generalBookingDate = monthlyOperationDate(schedule.generalBookingAt);
 
-      if (currentDate && vvipPrepareDate && vvipCloseDate && currentDate <= vvipCloseDate) {
+      if (currentDate && vvipPrepareDate && vvipCloseDate && currentDate <= vvipCloseDate &&
+          !monthly.systemState?.vvipClosed && !monthly.systemState?.vvipStarted) {
         candidates.push({
           kind: "vvip",
           sortDate: currentDate >= vvipPrepareDate ? currentDate : vvipPrepareDate,
@@ -11026,6 +11412,91 @@
       });
     }
 
+
+    function renderClassroomShiftReview(tasks) {
+      const r = adminDashboard?.shiftReview;
+      if (!authState.managementCapabilities.includes("course_admin") || !r) return "";
+      if (r.unavailable) return '<div class="state error">交班紀錄未能讀取，請更新資料。</div>';
+      const rows = (r.entries || []).map(item => `<div class="notification-history-row">
+        <strong>${escapeHtml(item.action)}</strong> · ${escapeHtml(item.actor || "未記名")}
+        <div class="item-meta">${escapeHtml([item.at,item.lesson].filter(Boolean).join("｜"))}</div></div>`).join("");
+      const pending = tasks.filter(t => !t.summaryOnly && t.tab !== "notifications");
+      const outstanding = pending.slice(0,5).map(item => `<div class="monthly-automatic-row">
+        <div>${escapeHtml([item.date,item.time,item.label].filter(Boolean).join(" "))}<div class="item-meta">${escapeHtml(item.owner ? "負責人 " + item.owner : item.urgency || "待處理")}</div></div>
+        <button class="compact-button" type="button" data-admin-go-tab="${escapeHtml(item.tab)}" data-main-target-id="${escapeHtml(item.targetId || "")}">查看</button></div>`).join("");
+      const previous = r.initial ? "首次顯示最近 20 筆" : r.reset ? "紀錄順序曾調整，請重新核對" : "上次看到 " + (r.seenAt || "尚無紀錄");
+      return `<details class="admin-home-card"><summary><strong>交班 · ${Number(r.unread)||0} 項${r.initial ? "近期紀錄" : "新變化"}</strong>　${escapeHtml(previous)}</summary>
+        <div class="item-meta">只更新妳自己的閱讀進度，已看過的待辦仍保留。顯示課務、請假、練習與獲授權的 VVIP 異動。</div>
+        ${rows || '<div class="item-meta">目前沒有新變化</div>'}
+        ${r.signature ? `<button type="button" class="compact-button" data-admin-action="mark-classroom-shift" data-version="${escapeHtml(r.signature)}">這 ${r.entries.length} 筆已看過${r.hasMore ? "，繼續看下一批" : ""}</button>` : ""}
+        ${outstanding ? `<h4>仍待處理 · ${pending.length} 項</h4>${outstanding}<div class="item-meta">其餘請見下方完整待辦。</div>` : ""}
+        </details>`;
+    }
+
+    async function markClassroomShiftSeen(button) {
+      if (authState.actingTeacherName || button.dataset.version !== adminDashboard?.shiftReview?.signature)
+        throw Error("請用自己的工作台重新核對交班內容。");
+      const token = authState.sessionToken;
+      setButtonBusy(button,true,"更新中…");
+      try {
+        await callApi("markClassroomShiftSeen",{signature:button.dataset.version});
+        if (token === authState.sessionToken && activeAdminSection === "dashboard") {
+          await fetchAdminDashboard(true);
+          if (token === authState.sessionToken && activeAdminSection === "dashboard") {
+            const panel = byId("admin-tab-content").querySelector('[data-admin-action="mark-classroom-shift"]')?.closest("details");
+            if (panel) panel.open = true;
+            setNotice("已更新妳的交班閱讀進度，沒有變更任何待辦。","success");
+          }
+        }
+      } finally { setButtonBusy(button,false); }
+    }
+
+    function renderClassroomGapRows(rows) {
+      return rows.map((r,index) => `<article class="notification-history-row">
+          <div class="notification-schedule-head"><strong>${escapeHtml(r.heading)}</strong><span class="item-meta">${escapeHtml(r.at)}</span></div>
+          <div class="item-meta">原收件人 ${escapeHtml(r.recipients || "未記錄")}</div>
+          <div>${escapeHtml(notificationChannelSummary(r))}</div>
+          ${r.saved.length ? `<div class="item-meta">站內信已存入 ${escapeHtml(r.saved.join("、"))}</div>` : ""}
+          ${r.missing.length ? `<div class="item-meta error">查無站內信 ${escapeHtml(r.missing.join("、"))}</div>` : ""}
+          ${r.channel ? `<details><summary>核對單一管道與原文</summary>
+            <p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.content)}</p>
+            <div>只補給 ${escapeHtml(r.targets.join("、"))}</div>
+            <button type="button" class="compact-button" data-admin-action="repair-notice-gap" data-gap-index="${index}" data-version="${escapeHtml(r.signature)}">只補${r.channel === "push" ? "手機推播" : "站內信"}</button></details>`
+          : '<div class="item-meta">請先人工核對。結果不明、名單異動、過期或仍在排程處理中的通知不在這裡補送。</div>'}
+        </article>`).join("") || '<div class="item-meta">最近的紀錄沒有待核對的課務通知。</div>';
+    }
+
+    async function loadClassroomNoticeGaps(button) {
+      const data = notificationDashboard, token = authState.sessionToken;
+      if (!data || authState.actingTeacherName) throw Error("請切回本人帳號再核對通知。");
+      setButtonBusy(button,true,"核對中…");
+      try {
+        const list = await callApi("getClassroomNoticeGaps");
+        if (token !== authState.sessionToken || data !== notificationDashboard || activeAdminTab !== "notifications") return;
+        data.gaps = list;
+        if (notificationCenterSection === "history") renderNotificationAdminTab();
+      } finally { setButtonBusy(button,false); }
+    }
+
+    async function repairClassroomNoticeGap(button) {
+      const r = notificationDashboard?.gaps?.[Number(button.dataset.gapIndex)];
+      const token = authState.sessionToken;
+      if (!r?.signature || r.signature !== button.dataset.version || !r.targets.length || authState.actingTeacherName)
+        throw Error("請重新核對通知。");
+      const what = r.channel === "push" ? "只補手機推播，不新增站內信" : "只補站內信，不重送手機推播";
+      if (!window.confirm(`${what}？\n${r.heading}\n${r.content}\n收件人 ${r.targets.join("、")}`)) return;
+      setButtonBusy(button,true,"補送中…");
+      try {
+        const response = await callApi("repairClassroomNoticeGap",{channel:r.channel,signature:r.signature,confirm:"single-channel"});
+        if (token !== authState.sessionToken) return;
+        if (response.pushStatus !== "accepted") setNotice("推播尚未確認，請核對紀錄，勿重送。","error");
+        else setNotice(`${response.count} 人 · ${r.channel === "push" ? "推播服務已受理，尚未確認裝置送達" : "已補存站內信，沒有發送推播"}。`,"success");
+      } finally {
+        setButtonBusy(button,false);
+        if (token === authState.sessionToken && activeAdminTab === "notifications") await fetchNotificationAdminDashboard();
+      }
+    }
+
     function renderAdminHome() {
       const content = byId("admin-tab-content");
       const monthly = notificationDashboard && notificationDashboard.monthlyOperations;
@@ -11076,7 +11547,7 @@
       const healthAlert = (mainOperations?.systemHealth?.checks || []).some(check =>
         check.hasUnresolvedCutoff || check.practiceReview?.current)
         ? '<button type="button" class="ig-reminder" data-admin-go-tab="mainOperations" data-main-target-id="schedule-health">代課截止或練習通知待核對 · 查看執行紀錄</button>' : "";
-      content.innerHTML = `${healthAlert}${currentReminder}${renderIgReminder(adminDashboard?.substituteIg)}${mainTasks}<div class="admin-home-grid">
+      content.innerHTML = `${healthAlert}${currentReminder}${renderIgReminder(adminDashboard?.substituteIg)}${renderClassroomShiftReview(tasks)}${mainTasks}<div class="admin-home-grid">
         <section class="admin-home-card">
           <div class="admin-panel-heading"><h3>本月流程</h3><button class="compact-button" type="button" data-admin-go-section="operations">查看完整流程</button></div>
           ${renderMonthlyCloseStamp()}
@@ -12229,6 +12700,7 @@
               <span class="invite-teacher-count">${availableTeacherCount} 位可邀請${invitedTeacherCount ? `｜${invitedTeacherCount} 位邀請中` : ""}</span>
             </summary>
             <div class="invite-teacher-body">
+              <button type="button" class="compact-button" data-classroom-open="matches">按意願找老師</button>
               ${renderAdminInvitationRounds(data.teachers, activeInvitees)}
               <div class="admin-item-actions">
                 <button class="compact-button" type="button" data-admin-action="open-invitations"><i data-lucide="send"></i>開放給勾選老師</button>
@@ -12755,6 +13227,30 @@
       </div>${notice ? `<div class="main-state" role="status">${escapeHtml(payrollNotificationSummary(notice))}</div>` : ""}`;
     }
 
+    function trackPayrollPaymentExpiry(data) {
+      const button = byId("payroll-export");
+      const label = byId("payroll-check-expiry");
+      if (!button || !label || !data?.requestedAt || !data.payrollExport?.source) return;
+      const source = data.payrollExport.source;
+      function tick() {
+        if (!label.isConnected || !button.isConnected || data !== payrollDashboard) return;
+        const elapsed = Date.now() - data.requestedAt;
+        const remaining = source.validUntil - source.serverNow - elapsed;
+        if (elapsed < 0 || !Number.isFinite(remaining) || remaining <= 0) {
+          label.textContent = "付款來源核對已逾時，請重新核對。";
+          if (button.dataset.exportMode === "payment") {
+            button.dataset.exportMode = "draft";
+            button.dataset.exportSource = "";
+            button.textContent = "匯出本月薪資 Excel｜核對草稿";
+          }
+          return;
+        }
+        label.textContent = "剩餘 " + Math.ceil(remaining / 60000) + " 分鐘，匯出時再次驗證";
+        setTimeout(tick, Math.min(remaining, 30000));
+      }
+      tick();
+    }
+
     function renderPayrollPaymentCheck(data, visible) {
       const check = data?.paymentCheck;
       if (!check || !data.version) return "";
@@ -12770,6 +13266,7 @@
         ${!payrollPaymentReady(data) ? `<div class="item-meta"><strong>${check.errors?.length ? "請先處理名單差異再匯出。" : "僅供核對，請勿付款。"}</strong>${escapeHtml(data.payrollExport?.reasons?.join("、") || "")}</div>` : ""}
         <div class="item-meta">
           <button type="button" class="compact-button" data-classroom-open="drift">核對付款來源</button>
+          <span role="status" id="payroll-check-expiry"></span>
           ${expiry ? `核對有效至台灣時間 ${escapeHtml(expiry)}${source.count ? (source.accepted ? "，已核對例外 " : "，待核對差異 ") + Number(source.count) + " 項" : "，來源無差異"}` : "核對效期 15 分鐘，匯出時會再次檢查。"}
         </div>
         ${list("需要核對", check.errors)}${list("匯款方式待確認", check.pendingBank)}${list("固定薪項適用月份待核對", check.undatedFixedPay)}${list("比上月新增的應領老師", check.newPayees)}${list("自動補列", check.added)}</div>`;
@@ -12841,13 +13338,16 @@
           <div class="summary-item"><span>老師已確認</span><strong>${confirmedCount}</strong></div>
           <div class="summary-item"><span>異議</span><strong>${data.metrics.openDisputes}</strong></div>
         </div>
-        ${data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}
+        ${!issue && data.sourceReview?.ruleErrors?.length
+          ? `<div class="state error">最新試算的薪項設定需要核對，請修正後重新試算。${visible ? data.sourceReview.ruleErrors.map(error => "<br>" + escapeHtml(error)).join("") : ""}</div>`
+          : data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}
         ${issue ? "" : renderPayrollPaymentCheck(data, visible)}
         ${!issue && owner && data.payrollAudit ? '<div id="payroll-audit-desk"></div>' : ""}
         <div class="admin-control payroll-roster-heading"><strong>月結名單</strong>${rosterSearch}</div>${bookmarkNav}
         <div class="payroll-admin-list">${summaries}</div>
         <div class="admin-control"><strong>薪資異議</strong></div>${disputes}`
         + (issue ? "" : (visible ? renderPayrollNoShowForm(data) : "") + renderPayrollDeductionRegistry(data, visible));
+      if (!issue) trackPayrollPaymentExpiry(data);
       if (!issue && owner && data.payrollAudit && window.ClassroomFinanceTools?.mountPayrollAudit) {
         const desk = byId("payroll-audit-desk");
         const token = authState.sessionToken;
@@ -13917,7 +14417,11 @@ https://sherryaerial-web.github.io/sub.html/
         activeAdminTab = "pendingInvitations";
         monthlyCloseRead = null;
         renderAdminDashboard();
-        if (authState.managementCapabilities.includes("course_admin")) fetchNotificationAdminDashboard();
+        if (authState.managementCapabilities.includes("course_admin")) {
+          fetchAdminDashboard();
+          fetchNotificationAdminDashboard();
+        }
+        if (authState.managementCapabilities.includes("vvip_admin")) fetchVvipReminderData();
         return;
       }
       if (section === "tools") {
@@ -14320,6 +14824,10 @@ https://sherryaerial-web.github.io/sub.html/
           await resolveInvoiceRefund(button.dataset.invoiceId, button.dataset.version, button);
           return;
         }
+        if (["add-cycle-block","remove-cycle-block","reset-cycle"].includes(action)) return updateClassroomCycle(button,action);
+        if (action === "mark-classroom-shift") return await markClassroomShiftSeen(button);
+        if (action === "load-notice-gaps") return await loadClassroomNoticeGaps(button);
+        if (action === "repair-notice-gap") return await repairClassroomNoticeGap(button);
         if (action === "switch-notification-section") {
           notificationCenterSection = button.dataset.notificationSection || "schedules";
           notificationScheduleEditorOpen = false;
@@ -14716,6 +15224,7 @@ https://sherryaerial-web.github.io/sub.html/
     });
     byId("admin-tab-content").addEventListener("change", (event) => {
       if (!event.target.matches) return;
+      if (event.target.closest?.("[data-sim-cycle]")) return updateClassroomCycle(event.target);
       if (event.target.id === "invite-tracker-month") return filterAdminInviteTracker("month");
       if (event.target.id === "payroll-roster-filter") {
         filterPayrollTeachers(byId("payroll-teacher-search"));
@@ -14802,9 +15311,18 @@ https://sherryaerial-web.github.io/sub.html/
       try {
         if (confirmButton) await confirmMyPayroll(confirmButton.dataset.payrollConfirm, confirmButton.dataset.confirmationKey);
         if (disputeButton && payrollDashboard !== false) {
-          const data = await callApi("getMyPayroll", { month: byId("payroll-month").value });
+          const month = byId("payroll-month").value;
+          const actor = authState.sessionToken;
+          const wholeMonth = disputeButton.dataset.payrollDispute === "@month";
+          const data = await callApi("getMyPayroll", { month });
+          if (actor !== authState.sessionToken || month !== byId("payroll-month").value) return;
           if (authState.actingTeacherName || data.readOnly || !data.summary || data.summary.teacherName !== authState.teacherName) {
             throw new Error("請由老師本人提出薪資異議。");
+          }
+          if (data.summary.month !== month || (disputeButton.dataset.reviewVersion &&
+              disputeButton.dataset.reviewVersion !== data.summary.version) ||
+              ["管理員已確認", "草稿"].includes(data.summary.status)) {
+            throw new Error("薪資狀態或版本有變動，請重新查詢。");
           }
           openRequestDialog({
             action: "payroll-dispute",
@@ -14812,10 +15330,10 @@ https://sherryaerial-web.github.io/sub.html/
             version: data.summary.version,
             lineId: disputeButton.dataset.payrollDispute,
             questionId: window.crypto?.randomUUID?.() || "",
-            title: "回報薪資問題",
-            copy: "請填寫異議原因，說明這筆課程需要核對的地方，送出後由管理員處理。",
+            title: wholeMonth ? month + " 整月金額／漏列課程" : "回報薪資問題",
+            copy: wholeMonth ? "請填寫異議原因。若有漏列課程，請附上日期、時間和教室，方便管理員核對。" : "請填寫異議原因，說明這筆課程需要核對的地方，送出後由管理員處理。",
             reasonLabel: "異議原因（必填）",
-            reasonPlaceholder: "例如：少算一位學生，或課程金額需要核對。",
+            reasonPlaceholder: wholeMonth ? "例如 1/8 10:00 劍潭 C 的代課沒有列到" : "例如：少算一位學生，或課程金額需要核對。",
             reasonRequired: true
           });
         }
@@ -14835,6 +15353,8 @@ https://sherryaerial-web.github.io/sub.html/
         updateOrdinarySelectionConstraints();
       }
     }
+    byId("teaching-apply").addEventListener("click", applyTeachingLeave);
+    byId("teaching-find").addEventListener("click", findTeachingRoute);
     byId("claim-preselection").addEventListener("change", updatePreselectionForm);
     byId("claim-preselection").addEventListener("click", event => {
       if (event.target.id === "preselect-submit") void submitPreselection();

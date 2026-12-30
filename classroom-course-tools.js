@@ -2644,9 +2644,27 @@
       }
       nav.append(sub);
     }
+    let noticeRef=api.cancelRef;
     async function refresh(){
       body.replaceChildren();nav.replaceChildren();
       data=await read('dashboard');preview=null;
+      if(noticeRef){
+        const ref=noticeRef;
+        noticeRef='';
+        const hits=data.pendingCancellations?.filter(item=>item.ref===ref && item.source==='member')||[];
+        const match=hits.length===1 && data.published && hits[0];
+        const member=match && data.members.find(p=>p.active && p.memberId===match.memberId);
+        if(!member){
+          setupNav();status('這筆免費取消已處理或不在待辦中，請回名單確認。');
+          body.append(button('返回名單',refresh));
+          return;
+        }
+        month=match.month;
+        setupNav();
+        await showMember(member,ref);
+        body.querySelector?.('.vvb-panel details[open] summary')?.focus();
+        return;
+      }
       setupNav();await draw();
     }
     function personDetails(p){
@@ -2685,9 +2703,18 @@
       }
       return details;
     }
-    async function showMember(member){
+    async function showMember(member,expectedRef){
       selected=member.memberId;
       const {entries}=await read('history',{memberId:selected});
+      // A new request may have replaced this one since the dashboard read.
+      if(expectedRef){
+        const latest=entries.filter(e=>e.month===month && /^cancel(Hold|Release|Confirm)$/.test(e.kind)).at(-1);
+        if(latest?.kind!=='cancelHold' || latest.ref!==expectedRef || latest.detail.source!=='member'){
+          selected='';status('這筆免費取消已異動，請回名單確認。');
+          body.append(button('返回名單',refresh));
+          return;
+        }
+      }
       const box=el('div');
       const back=button('返回名單',()=>{selected='';return refresh();});
       body.replaceChildren(line(back,head(member.name)),note('OB '+member.obUserId+' · '+member.email+' · '+month),box);

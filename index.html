@@ -3065,7 +3065,7 @@
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
   <link rel="stylesheet" href="classroom-tools.css?v=20261230-member">
-  <script src="classroom-course-tools.js?v=20261230-practice"></script>
+  <script src="classroom-course-tools.js?v=20261231-cancel"></script>
   <script src="classroom-finance-tools.js?v=20261230-vvip"></script>
   <script src="classroom-personal-tools.js?v=20261230-refund"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -3146,7 +3146,7 @@
     let manualInvoiceState = null;
     let notificationDashboard = null;
     let notificationInbox = null;
-    let inboxReadId = 0, openingPracticeCharge = null;
+    let inboxReadId = 0, openingVvipNotice = null;
     let inboxFilter = "all";
     let inboxNavigationId = 0, mySubsReadId = 0, practiceHistoryReadId = 0;
     let myCoursesReadId = 0, myLeavesReadId = 0;
@@ -4198,6 +4198,15 @@
         String(item.relatedId || "").startsWith("practice-charge:");
     }
 
+    function canOpenCancellationNotice() {
+      return !!authState.sessionToken && !authState.actingTeacherName &&
+        ["Tako", "冠蓉"].includes(authState.teacherName) && authState.managementCapabilities.includes("vvip_admin");
+    }
+
+    function isCancellationNotice(item) {
+      return item.type === "VVIP 免費取消" || String(item.relatedId || "").startsWith("vvip-cancel:");
+    }
+
     function validPracticeChargeDay(day) {
       if (typeof day !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(day) || day < "2027-01-01") return false;
       const time = Date.parse(day + "T00:00:00Z");
@@ -4207,7 +4216,7 @@
     function resetNotificationInbox() {
       inboxReadId++;
       inboxNavigationId++;
-      openingPracticeCharge = null;
+      openingVvipNotice = null;
       notificationInbox = null;
       inboxFilter = "all";
       byId("inbox-list").innerHTML = "";
@@ -4218,7 +4227,9 @@
       const list = byId("inbox-list");
       const data = notificationInbox || { items: [], unreadCount: 0 };
       const allItems = Array.isArray(data.items) ? data.items : [];
-      const items = allItems.filter(item => !isPracticeChargeNotice(item) || (data.teacherName === "Tako" && canReviewPracticeCharges()));
+      const items = allItems.filter(item =>
+        (!isPracticeChargeNotice(item) || (data.teacherName === "Tako" && canReviewPracticeCharges())) &&
+        (!isCancellationNotice(item) || (data.teacherName === authState.teacherName && canOpenCancellationNotice())));
       const visibleItems = inboxFilter === "unread"
         ? items.filter((item) => item.unread === true)
         : items;
@@ -4236,7 +4247,8 @@
           <span class="inbox-message-copy">
             <h3>${escapeHtml(item.heading || "系統通知")}</h3>
             <p>${escapeHtml(item.content)}</p>
-            ${isPracticeChargeNotice(item) && getInboxMessageRoute(item).practiceDay ? "<strong>前往核對 →</strong>" : ""}
+            ${(isPracticeChargeNotice(item) && getInboxMessageRoute(item).practiceDay) ||
+              (isCancellationNotice(item) && getInboxMessageRoute(item).cancelRef) ? "<strong>前往核對 →</strong>" : ""}
           </span>
           <span class="inbox-message-meta">
             <span class="inbox-message-type">${escapeHtml(item.type || "系統通知")}</span>
@@ -4272,6 +4284,12 @@
         const appHome = "https://sherryaerial-web.github.io/sub.html/";
         const url = new URL(String(item.url || ""), appHome);
         if (url.origin + url.pathname !== appHome) return { viewId: "", adminTab: "" };
+        if (isCancellationNotice(item) || url.searchParams.has("cancelRef")) {
+          const route = getInitialAppRoute(url.search);
+          if (!route.cancelRef || item.type !== "VVIP 免費取消" || item.relatedId !== "vvip-cancel:" + route.cancelRef ||
+              url.href !== appHome + "?view=admin&tab=vvip&cancelRef=" + route.cancelRef) return { viewId: "", adminTab: "" };
+          return route;
+        }
         if (isPracticeChargeNotice(item) || url.searchParams.has("practiceDay")) {
           const day = url.searchParams.get("practiceDay");
           if (!canReviewPracticeCharges() || item.type !== "自主練習扣點" || item.heading !== "自主練習扣點待核對" ||
@@ -4325,22 +4343,24 @@
     async function openInboxMessage(itemValue) {
       if (authState.actingTeacherName) return setNotice("請切回自己的帳號再開啟通知。", "error");
       const item = itemValue || {};
-      const charge = isPracticeChargeNotice(item);
-      if (charge && (activeViewId !== "view-inbox" || !getInboxMessageRoute(item).practiceDay ||
-          (openingPracticeCharge && openingPracticeCharge.request === inboxNavigationId && openingPracticeCharge.id === item.messageId))) return;
+      const charge = isPracticeChargeNotice(item), cancellation = isCancellationNotice(item);
+      const privateNotice = charge || cancellation;
+      if (privateNotice && (activeViewId !== "view-inbox" ||
+          !(charge ? getInboxMessageRoute(item).practiceDay : getInboxMessageRoute(item).cancelRef) ||
+          (openingVvipNotice && openingVvipNotice.request === inboxNavigationId && openingVvipNotice.id === item.messageId))) return;
       const owner = authState.sessionToken, account = authState.teacherName, request = ++inboxNavigationId;
       const current = () => owner === authState.sessionToken && account === authState.teacherName &&
         !authState.actingTeacherName && request === inboxNavigationId &&
-        (!charge || (canReviewPracticeCharges() && activeViewId === "view-inbox"));
+        (!privateNotice || (activeViewId === "view-inbox" && (charge ? canReviewPracticeCharges() : canOpenCancellationNotice())));
       if (item.messageId && item.unread === true) {
-        if (charge) openingPracticeCharge = { request, id: item.messageId };
+        if (privateNotice) openingVvipNotice = { request, id: item.messageId };
         try {
           await callApi("markNotificationRead", { messageId: item.messageId });
         } catch (error) {
           if (current()) setNotice(error.message, "error");
           return;
         } finally {
-          if (openingPracticeCharge?.request === request) openingPracticeCharge = null;
+          if (openingVvipNotice?.request === request) openingVvipNotice = null;
         }
         if (!current()) return;
         item.unread = false;
@@ -5993,6 +6013,12 @@
         viewId: viewId,
         adminTab: viewId === "view-admin" && allowedAdminTabs.has(requestedTab) ? requestedTab : ""
       };
+      if (params.has("cancelRef")) {
+        const ref = params.get("cancelRef");
+        if (!canOpenCancellationNotice() || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(ref) ||
+            String(searchValue).replace(/^\?/, "") !== "view=admin&tab=vvip&cancelRef=" + ref) return { viewId: "", adminTab: "" };
+        route.cancelRef = ref;
+      }
       if (viewId === "view-claim" && params.has("preselection")) {
         const batch = params.get("preselection");
         route.preselectionId = /^[A-Za-z0-9_-]{1,80}$/.test(batch) ? batch : "";
@@ -6776,9 +6802,9 @@
       if (viewId === "view-payroll") fetchMyPayroll();
       if (viewId === "view-inbox") fetchNotificationInbox();
       if (viewId === "view-raffle") renderRaffleWorkspace("teacher");
-      if (viewId === "view-admin" && inboxRoute?.practiceDay) {
+      if (viewId === "view-admin" && (inboxRoute?.practiceDay || inboxRoute?.cancelRef)) {
         // The annual desk owns this read. A parallel selection dashboard would overwrite it.
-        openVvipAnnualDesk(null, inboxRoute.practiceDay);
+        openVvipAnnualDesk(null, inboxRoute.practiceDay, inboxRoute.cancelRef);
       } else if (viewId === "view-admin") {
         fetchAdminDashboard();
         if (["dashboard", "operations"].includes(activeAdminSection) && authState.managementCapabilities.includes("course_admin")) fetchNotificationAdminDashboard();
@@ -13114,14 +13140,15 @@
         <span>${escapeHtml(detail)} · 查看待辦</span></span><i data-lucide="chevron-right"></i></button>`;
     }
 
-    function openVvipAnnualDesk(link, practiceDay) {
+    function openVvipAnnualDesk(link, practiceDay, cancelRef) {
       const pendingMonth = link?.dataset.vvipPendingMonth;
-      const practiceAllowed = () => practiceDay === undefined || (canReviewPracticeCharges() && validPracticeChargeDay(practiceDay));
+      const noticeAllowed = () => (practiceDay === undefined || (canReviewPracticeCharges() && validPracticeChargeDay(practiceDay))) &&
+        (cancelRef === undefined || (canOpenCancellationNotice() && practiceDay === undefined));
       const onHome = activeAdminSection === "dashboard" && activeAdminTab === "pendingInvitations";
       const onVvip = activeAdminSection === ADMIN_TAB_SECTIONS.vvip && activeAdminTab === "vvip";
       const allowedEntry = pendingMonth === undefined ? onVvip
         : (onVvip || onHome) && pendingMonth === vvipCancellationReminder()?.month;
-      if (!canManageVvipDesk() || !window.vvipAnnualDesk || !allowedEntry || !practiceAllowed()) {
+      if (!canManageVvipDesk() || !window.vvipAnnualDesk || !allowedEntry || !noticeAllowed()) {
         return setNotice("請切回 VVIP 管理帳號並重新整理。", "error");
       }
       const token = authState.sessionToken, account = authState.teacherName;
@@ -13135,11 +13162,11 @@
       activeAdminTab = "vvip";
       activeAdminSection = ADMIN_TAB_SECTIONS.vvip;
       renderAdminDashboard();
-      const valid = () => request === mainAssuranceState.vvipRequest && canManageVvipDesk() && practiceAllowed() &&
+      const valid = () => request === mainAssuranceState.vvipRequest && canManageVvipDesk() && noticeAllowed() &&
         token === authState.sessionToken && account === authState.teacherName &&
         activeAdminTab === "vvip" && activeAdminSection === ADMIN_TAB_SECTIONS.vvip;
       window.vvipAnnualDesk(host, {
-        valid, post: callPostApi, today: getTaipeiDateStamp(), pendingMonth, practiceDay,
+        valid, post: callPostApi, today: getTaipeiDateStamp(), pendingMonth, practiceDay, cancelRef,
         back: () => { if (valid()) return fetchVvipAdminDashboard(); }
       });
     }

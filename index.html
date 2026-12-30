@@ -3064,10 +3064,10 @@
     <p role="status" aria-live="polite"></p>
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261229-classroom">
-  <script src="classroom-course-tools.js?v=20261229-classroom"></script>
-  <script src="classroom-finance-tools.js?v=20261229-classroom"></script>
-  <script src="classroom-personal-tools.js?v=20261229-classroom"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261230-member">
+  <script src="classroom-course-tools.js?v=20261230-practice"></script>
+  <script src="classroom-finance-tools.js?v=20261230-vvip"></script>
+  <script src="classroom-personal-tools.js?v=20261230-refund"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="assets/xlsx.full.min.js"></script>
@@ -3076,8 +3076,8 @@
   <link rel="stylesheet" href="raffle-tools.css?v=ops-tools-20261031">
   <script src="raffle-tools.js?v=course-card-20261129"></script>
   <script src="raffle.js?v=prize-venues-20261129"></script>
-  <script src="admin-transport.js?v=20261227-batches"></script>
-  <script src="main-assurance-ui.js?v=20261229-classroom"></script>
+  <script src="admin-transport.js?v=20261230-vvip"></script>
+  <script src="main-assurance-ui.js?v=20261230-refund"></script>
   <script src="personal-appearance.js?v=20261226-spring"></script>
   <script>
     const APP_URL = "https://script.google.com/macros/s/AKfycbyJADHe_DZdNIbfv_KPewAcBekEond-5Fw63i-RWCd1mHl_O9uGAQ-LTnzENZshjnhe/exec";
@@ -3146,6 +3146,7 @@
     let manualInvoiceState = null;
     let notificationDashboard = null;
     let notificationInbox = null;
+    let inboxReadId = 0, openingPracticeCharge = null;
     let inboxFilter = "all";
     let inboxNavigationId = 0, mySubsReadId = 0, practiceHistoryReadId = 0;
     let myCoursesReadId = 0, myLeavesReadId = 0;
@@ -4187,15 +4188,43 @@
       });
     }
 
+    function canReviewPracticeCharges() {
+      return !!authState.sessionToken && authState.teacherName === "Tako" && !authState.actingTeacherName &&
+        authState.managementCapabilities.includes("vvip_admin") && authState.managementCapabilities.includes("course_admin");
+    }
+
+    function isPracticeChargeNotice(item) {
+      return item.type === "自主練習扣點" || item.heading === "自主練習扣點待核對" ||
+        String(item.relatedId || "").startsWith("practice-charge:");
+    }
+
+    function validPracticeChargeDay(day) {
+      if (typeof day !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(day) || day < "2027-01-01") return false;
+      const time = Date.parse(day + "T00:00:00Z");
+      return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day;
+    }
+
+    function resetNotificationInbox() {
+      inboxReadId++;
+      inboxNavigationId++;
+      openingPracticeCharge = null;
+      notificationInbox = null;
+      inboxFilter = "all";
+      byId("inbox-list").innerHTML = "";
+      renderInboxBadge(0);
+    }
+
     function renderNotificationInbox() {
       const list = byId("inbox-list");
       const data = notificationInbox || { items: [], unreadCount: 0 };
-      const items = Array.isArray(data.items) ? data.items : [];
+      const allItems = Array.isArray(data.items) ? data.items : [];
+      const items = allItems.filter(item => !isPracticeChargeNotice(item) || (data.teacherName === "Tako" && canReviewPracticeCharges()));
       const visibleItems = inboxFilter === "unread"
         ? items.filter((item) => item.unread === true)
         : items;
-      renderInboxBadge(data.unreadCount);
-      byId("inbox-mark-all").disabled = Number(data.unreadCount || 0) === 0;
+      const unread = items.length === allItems.length ? data.unreadCount : items.filter(item => item.unread).length;
+      renderInboxBadge(unread);
+      byId("inbox-mark-all").disabled = Number(unread || 0) === 0;
       if (!visibleItems.length) {
         list.innerHTML = `<div class="state"><i data-lucide="${inboxFilter === "unread" ? "check-check" : "inbox"}"></i>${inboxFilter === "unread" ? "目前沒有未讀訊息" : "目前沒有訊息"}</div>`;
         refreshIcons();
@@ -4207,6 +4236,7 @@
           <span class="inbox-message-copy">
             <h3>${escapeHtml(item.heading || "系統通知")}</h3>
             <p>${escapeHtml(item.content)}</p>
+            ${isPracticeChargeNotice(item) && getInboxMessageRoute(item).practiceDay ? "<strong>前往核對 →</strong>" : ""}
           </span>
           <span class="inbox-message-meta">
             <span class="inbox-message-type">${escapeHtml(item.type || "系統通知")}</span>
@@ -4220,16 +4250,20 @@
     async function fetchNotificationInbox() {
       const list = byId("inbox-list");
       const hadSnapshot = notificationInbox !== null;
-      beginReadRefresh(list, hadSnapshot, '<div class="state">載入訊息中...</div>');
+      const token = authState.sessionToken, account = authState.teacherName, request = ++inboxReadId;
+      const current = () => request === inboxReadId && token === authState.sessionToken && account === authState.teacherName;
+      const owner = beginReadRefresh(list, hadSnapshot, '<div class="state">載入訊息中...</div>');
       try {
-        notificationInbox = await callApi("getNotificationInbox");
+        const data = await callApi("getNotificationInbox");
+        if (!current() || (data.teacherName && data.teacherName !== account)) return null;
+        notificationInbox = data;
         renderNotificationInbox();
         return notificationInbox;
       } catch (error) {
-        if (!hadSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
+        if (current() && !hadSnapshot) list.innerHTML = `<div class="state error">${escapeHtml(error.message)}</div>`;
         return null;
       } finally {
-        endReadRefresh(list);
+        endReadRefresh(list, owner);
       }
     }
 
@@ -4238,6 +4272,13 @@
         const appHome = "https://sherryaerial-web.github.io/sub.html/";
         const url = new URL(String(item.url || ""), appHome);
         if (url.origin + url.pathname !== appHome) return { viewId: "", adminTab: "" };
+        if (isPracticeChargeNotice(item) || url.searchParams.has("practiceDay")) {
+          const day = url.searchParams.get("practiceDay");
+          if (!canReviewPracticeCharges() || item.type !== "自主練習扣點" || item.heading !== "自主練習扣點待核對" ||
+              !validPracticeChargeDay(day) || item.relatedId !== "practice-charge:" + day ||
+              url.href !== appHome + "?view=admin&tab=vvip&practiceDay=" + day) return { viewId: "", adminTab: "" };
+          return { viewId: "view-admin", adminTab: "vvip", practiceDay: day };
+        }
         if (item.type === "手動" && item.url && url.href === appHome) {
           const month = /^請核對 (\d{4}) 年 ([1-9]|1[0-2]) 月薪資$/.exec(item.heading || "");
           if (month) return { viewId: "view-payroll", adminTab: "", payrollMonth: `${month[1]}-${month[2].padStart(2, "0")}` };
@@ -4284,10 +4325,23 @@
     async function openInboxMessage(itemValue) {
       if (authState.actingTeacherName) return setNotice("請切回自己的帳號再開啟通知。", "error");
       const item = itemValue || {};
-      const owner = authState.sessionToken, request = ++inboxNavigationId;
-      const current = () => owner === authState.sessionToken && !authState.actingTeacherName && request === inboxNavigationId;
+      const charge = isPracticeChargeNotice(item);
+      if (charge && (activeViewId !== "view-inbox" || !getInboxMessageRoute(item).practiceDay ||
+          (openingPracticeCharge && openingPracticeCharge.request === inboxNavigationId && openingPracticeCharge.id === item.messageId))) return;
+      const owner = authState.sessionToken, account = authState.teacherName, request = ++inboxNavigationId;
+      const current = () => owner === authState.sessionToken && account === authState.teacherName &&
+        !authState.actingTeacherName && request === inboxNavigationId &&
+        (!charge || (canReviewPracticeCharges() && activeViewId === "view-inbox"));
       if (item.messageId && item.unread === true) {
-        await callApi("markNotificationRead", { messageId: item.messageId });
+        if (charge) openingPracticeCharge = { request, id: item.messageId };
+        try {
+          await callApi("markNotificationRead", { messageId: item.messageId });
+        } catch (error) {
+          if (current()) setNotice(error.message, "error");
+          return;
+        } finally {
+          if (openingPracticeCharge?.request === request) openingPracticeCharge = null;
+        }
         if (!current()) return;
         item.unread = false;
         if (notificationInbox) {
@@ -5709,7 +5763,10 @@
         window.MonthlyBatches?.clear();
         obBatchState = null;
       }
-      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) resetClaimPreselection();
+      if (previousAccount !== authState.teacherName || previousToken !== authState.sessionToken) {
+        resetClaimPreselection();
+        resetNotificationInbox();
+      }
       if (manualInvoiceState && !manualInvoiceCurrent(manualInvoiceState)) closeManualInvoiceDialog();
       window.classroomAnnualUi?.checkSession();
       if (previousAccount !== authState.teacherName) {
@@ -6462,8 +6519,7 @@
       payrollRosterFilter = "all";
       payrollSyncReceipts.clear();
       notificationDashboard = null;
-      notificationInbox = null;
-      inboxFilter = "all";
+      resetNotificationInbox();
       practiceAdminDashboard = null;
       studentPracticeAdminDashboard = null;
       extraCostRecord = null;
@@ -6495,7 +6551,6 @@
       window.clearTimeout(pushRecheckTimer);
       pushRecheckTimer = null;
       byId("push-permission-card").hidden = true;
-      renderInboxBadge(0);
       byId("admin-entry").hidden = true;
       byId("account-admin-entry").hidden = true;
       byId("app-shell").hidden = true;
@@ -6721,7 +6776,10 @@
       if (viewId === "view-payroll") fetchMyPayroll();
       if (viewId === "view-inbox") fetchNotificationInbox();
       if (viewId === "view-raffle") renderRaffleWorkspace("teacher");
-      if (viewId === "view-admin") {
+      if (viewId === "view-admin" && inboxRoute?.practiceDay) {
+        // The annual desk owns this read. A parallel selection dashboard would overwrite it.
+        openVvipAnnualDesk(null, inboxRoute.practiceDay);
+      } else if (viewId === "view-admin") {
         fetchAdminDashboard();
         if (["dashboard", "operations"].includes(activeAdminSection) && authState.managementCapabilities.includes("course_admin")) fetchNotificationAdminDashboard();
         if (authState.managementCapabilities.includes("vvip_admin")) fetchVvipReminderData();
@@ -11116,7 +11174,8 @@
     function updateAdminTabCounts(data = adminDashboard || {}) {
       document.querySelectorAll("[data-admin-count]").forEach((badge) => {
         if (badge.dataset.adminCount === "vvip") {
-          badge.textContent = String((vvipDashboard?.metrics?.monthPendingSelections ?? vvipDashboard?.metrics?.pendingSelections) || 0);
+          const pending = vvipDashboard?.metrics?.monthPendingSelections ?? vvipDashboard?.metrics?.pendingSelections;
+          badge.textContent = Number.isSafeInteger(pending) && pending >= 0 ? String(pending) : "—";
           return;
         }
         if (badge.dataset.adminCount === "payroll") {
@@ -11529,7 +11588,9 @@
         </div>
       </article>` : reviews ? "" : `<article class="monthly-next-card"><div><div class="monthly-next-label">本月進度</div><h3 class="monthly-next-title">目前沒有待處理流程</h3></div></article>`;
       const mainOperations = adminDashboard && adminDashboard.operations;
+      const cancellationReminder = renderVvipCancellationReminder();
       const taskOptions = () => ({ pages: mainAssuranceState.pages, today: getTaipeiToday(),
+        hasPriorityTask: !!cancellationReminder,
         invitationCourseMonth: invitationMonth(adminDashboard?.invitationCourseMonth) });
       const tasks = buildAdminHomeTasks();
       const taskUi = window.SherryMainAssurance;
@@ -11547,7 +11608,7 @@
       const healthAlert = (mainOperations?.systemHealth?.checks || []).some(check =>
         check.hasUnresolvedCutoff || check.practiceReview?.current)
         ? '<button type="button" class="ig-reminder" data-admin-go-tab="mainOperations" data-main-target-id="schedule-health">代課截止或練習通知待核對 · 查看執行紀錄</button>' : "";
-      content.innerHTML = `${healthAlert}${currentReminder}${renderIgReminder(adminDashboard?.substituteIg)}${renderClassroomShiftReview(tasks)}${mainTasks}<div class="admin-home-grid">
+      content.innerHTML = `${cancellationReminder}${healthAlert}${currentReminder}${renderIgReminder(adminDashboard?.substituteIg)}${renderClassroomShiftReview(tasks)}${mainTasks}<div class="admin-home-grid">
         <section class="admin-home-card">
           <div class="admin-panel-heading"><h3>本月流程</h3><button class="compact-button" type="button" data-admin-go-section="operations">查看完整流程</button></div>
           ${renderMonthlyCloseStamp()}
@@ -13022,6 +13083,67 @@
       refreshIcons();
     }
 
+    function canManageVvipDesk() {
+      return activeViewId === "view-admin" && !!authState.sessionToken && !authState.actingTeacherName &&
+        authState.managementCapabilities.includes("vvip_admin");
+    }
+
+    function vvipCancellationReminder() {
+      const metrics = vvipDashboard?.metrics;
+      if (!canManageVvipDesk() || !Number.isSafeInteger(metrics?.pendingCancellations) || metrics.pendingCancellations < 1) return null;
+      const month = metrics.nextCancellationMonth;
+      const deadline = metrics.nextCancellationDeadlineMs;
+      return {
+        count: metrics.pendingCancellations,
+        month: typeof month === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(month) && month >= "2027-01" ? month : "",
+        deadline: Number.isSafeInteger(deadline) && deadline > 0 && deadline < Date.UTC(2100, 0, 1) ? deadline : null
+      };
+    }
+
+    function renderVvipCancellationReminder() {
+      const pending = vvipCancellationReminder();
+      if (!pending) return "";
+      const date = pending.deadline && new Date(pending.deadline);
+      const due = date ? getTaipeiDateStamp(date) + " " + date.toLocaleTimeString("en-GB", {
+        timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }) : "";
+      const detail = !due ? "辦理期限待核對" : pending.deadline < Date.now()
+        ? `最早一筆已逾期（${due}），僅核對紀錄` : `最早辦理期限 ${due}（台灣時間）`;
+      return `<button type="button" class="ig-reminder" data-vvip-pending-month="${pending.month}">
+        <i data-lucide="clock-alert"></i><span><strong>VVIP 免費取消待核對 · ${pending.count} 筆</strong>
+        <span>${escapeHtml(detail)} · 查看待辦</span></span><i data-lucide="chevron-right"></i></button>`;
+    }
+
+    function openVvipAnnualDesk(link, practiceDay) {
+      const pendingMonth = link?.dataset.vvipPendingMonth;
+      const practiceAllowed = () => practiceDay === undefined || (canReviewPracticeCharges() && validPracticeChargeDay(practiceDay));
+      const onHome = activeAdminSection === "dashboard" && activeAdminTab === "pendingInvitations";
+      const onVvip = activeAdminSection === ADMIN_TAB_SECTIONS.vvip && activeAdminTab === "vvip";
+      const allowedEntry = pendingMonth === undefined ? onVvip
+        : (onVvip || onHome) && pendingMonth === vvipCancellationReminder()?.month;
+      if (!canManageVvipDesk() || !window.vvipAnnualDesk || !allowedEntry || !practiceAllowed()) {
+        return setNotice("請切回 VVIP 管理帳號並重新整理。", "error");
+      }
+      const token = authState.sessionToken, account = authState.teacherName;
+      const host = byId("admin-tab-content");
+      captureMainWorkspacePosition();
+      endReadRefresh(host);
+      mainAssuranceState.restoreTab = "";
+      // Discard the pre-review snapshot. Returning to either screen fetches current counts.
+      const request = ++mainAssuranceState.vvipRequest;
+      vvipDashboard = null;
+      activeAdminTab = "vvip";
+      activeAdminSection = ADMIN_TAB_SECTIONS.vvip;
+      renderAdminDashboard();
+      const valid = () => request === mainAssuranceState.vvipRequest && canManageVvipDesk() && practiceAllowed() &&
+        token === authState.sessionToken && account === authState.teacherName &&
+        activeAdminTab === "vvip" && activeAdminSection === ADMIN_TAB_SECTIONS.vvip;
+      window.vvipAnnualDesk(host, {
+        valid, post: callPostApi, today: getTaipeiDateStamp(), pendingMonth, practiceDay,
+        back: () => { if (valid()) return fetchVvipAdminDashboard(); }
+      });
+    }
+
     function renderVvipAdminTab() {
       const content = byId("admin-tab-content");
       const data = vvipDashboard;
@@ -13033,7 +13155,13 @@
       const visibleRows = (data.members || []).filter((item) =>
         vvipAdminFilter === "all" || item.status === "待人工確認");
       const statusLabel = (item) => item.courseCancelled ? "課程已取消"
-        : item.status === "已確認" ? "已完成" : "待處理";
+        : item.status === "已確認" ? "已完成"
+        : item.waitlist > 0 ? `候補第 ${Number(item.waitlist)} 位`
+        : item.position ? `登記第 ${Number(item.position)} 位` : "待處理";
+      const queueDetail = (item) => item.position && item.status === "待人工確認"
+        ? [item.registeredAt, item.capacity ? `OB 上限快照 ${item.capacity} 人` : "請在 OB 核對上限", item.blockReason]
+          .filter(Boolean).map(escapeHtml).join("｜")
+        : "";
       const grouped = {};
       visibleRows.forEach((item) => {
         (grouped[item.email] ||= []).push(item);
@@ -13041,7 +13169,7 @@
       const members = Object.keys(grouped).sort().map((email) => {
         const rows = grouped[email];
         const memberName = rows.find((item) => item.memberName)?.memberName || "暱稱未填";
-        return `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(memberName)}</div><div class="item-meta">${escapeHtml(email)}｜${rows.length} 筆登記</div>${rows.map((item) => `<div class="item-meta">${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.courseName)}｜${escapeHtml(item.teacherName)}｜<strong>${statusLabel(item)}</strong><div class="admin-item-actions">${item.status === "待人工確認" && !item.courseCancelled ? `<button class="compact-button" type="button" data-admin-action="complete-vvip-selection" data-vvip-email="${escapeHtml(email)}" data-vvip-calendar-id="${escapeHtml(item.calendarId)}" data-vvip-record-key="${escapeHtml(item.recordKey)}" data-vvip-course-name="${escapeHtml(item.courseName)}"><i data-lucide="badge-check"></i>已在 OB 選課，標記完成</button>` : ""}${item.courseCancelled ? "" : `<button class="danger-button" type="button" data-admin-action="cancel-vvip" data-vvip-email="${escapeHtml(email)}" data-vvip-calendar-id="${escapeHtml(item.calendarId)}" data-vvip-record-key="${escapeHtml(item.recordKey)}"><i data-lucide="x"></i>取消此筆</button>`}</div></div>`).join("")}</div></article>`;
+        return `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(memberName)}</div><div class="item-meta">${escapeHtml(email)}｜${rows.length} 筆登記</div>${rows.map((item) => `<div class="item-meta">${escapeHtml(item.date)} ${escapeHtml(item.time)}｜${escapeHtml(item.courseName)}｜${escapeHtml(item.teacherName)}｜<strong>${statusLabel(item)}</strong><div>${queueDetail(item)}</div><div class="admin-item-actions">${item.status === "待人工確認" && !item.courseCancelled && !item.blockReason ? `<button class="compact-button" type="button" data-admin-action="complete-vvip-selection" data-vvip-email="${escapeHtml(email)}" data-vvip-calendar-id="${escapeHtml(item.calendarId)}" data-vvip-record-key="${escapeHtml(item.recordKey)}" data-vvip-course-name="${escapeHtml(item.courseName)}"><i data-lucide="badge-check"></i>已在 OB 選課，標記完成</button>` : ""}${item.courseCancelled ? "" : `<button class="danger-button" type="button" data-admin-action="cancel-vvip" data-vvip-email="${escapeHtml(email)}" data-vvip-calendar-id="${escapeHtml(item.calendarId)}" data-vvip-record-key="${escapeHtml(item.recordKey)}"><i data-lucide="x"></i>取消此筆</button>`}</div></div>`).join("")}</div></article>`;
       }).join("") || `<div class="state">${vvipAdminFilter === "pending" ? "目前沒有待處理的 VVIP 選課" : "目前沒有符合條件的 VVIP 選課紀錄"}</div>`;
       const coursesById = {};
       visibleRows.forEach((item) => {
@@ -13051,12 +13179,15 @@
       });
       const courseView = Object.values(coursesById).sort((a, b) =>
         `${a.date}|${a.time}|${a.courseName}`.localeCompare(`${b.date}|${b.time}|${b.courseName}`)).map((course) => {
-        const labels = course.registrants.map((item) => `${item.memberName || item.email}（${statusLabel(item)}）`);
-        return `<article class="list-item single-column"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(course.date)} ${escapeHtml(course.time)}</div><div class="item-course">${escapeHtml(course.courseName)}</div><div class="item-meta">${escapeHtml(course.teacherName)}｜${labels.length} 人：${escapeHtml(labels.join("、"))}</div></div></article>`;
+        const ranked = course.registrants.slice().sort((a, b) => (a.position || Infinity) - (b.position || Infinity));
+        const labels = ranked.map((item) => `${item.memberName || item.email}（${statusLabel(item)}）`);
+        const active = ranked.find((item) => item.position);
+        const capacity = active && active.capacity ? `OB 上限快照 ${active.capacity} 人，空位請查 OB` : "請在 OB 核對上限及空位";
+        return `<article class="list-item single-column"><div><div class="item-date"><i data-lucide="calendar-clock"></i>${escapeHtml(course.date)} ${escapeHtml(course.time)}</div><div class="item-course">${escapeHtml(course.courseName)}</div><div class="item-meta">${escapeHtml(course.teacherName)}｜${active ? `${capacity}｜` : ""}本頁 ${labels.length} 筆登記</div><div class="item-meta">${escapeHtml(labels.join("、"))}</div></div></article>`;
       }).join("") || `<div class="state">${vvipAdminFilter === "pending" ? "目前沒有待處理的課程" : "目前沒有選課紀錄"}</div>`;
       const whitelist = (data.whitelist || []).map((member) => `<article class="list-item single-column"><div><div class="item-course">${escapeHtml(member.name)}</div><div class="item-meta">${escapeHtml(member.email)}${member.note ? `｜${escapeHtml(member.note)}` : ""}</div><div class="admin-item-actions"><button class="${member.active ? "danger-button" : "compact-button"}" type="button" data-admin-action="toggle-vvip-member" data-vvip-id="${escapeHtml(member.id)}" data-vvip-active="${member.active ? "false" : "true"}">${member.active ? "停用" : "啟用"}</button></div></div></article>`).join("") || '<div class="state">尚未建立 VVIP 名單</div>';
       const closeAtInput = escapeHtml(String(data.closeAt || "").replace(" ", "T").slice(0, 16));
-      content.innerHTML = `<div class="admin-control"><strong>${escapeHtml(data.month)} VVIP 選課：${data.isOpen ? "開放中" : "已關閉"}</strong><div class="item-meta">登記會員：${data.metrics.members}｜有效選課：${data.metrics.activeSelections}｜待處理：${pendingCount}${data.closeAt ? `｜截止：${escapeHtml(data.closeAt)}` : ""}</div><div class="admin-item-actions"><input id="vvip-close-at" class="text-input" type="datetime-local" value="${closeAtInput}" aria-label="VVIP 截止時間"><button class="compact-button" type="button" data-admin-action="toggle-vvip" data-vvip-open="${data.isOpen ? "false" : "true"}"><i data-lucide="${data.isOpen ? "lock" : "unlock"}"></i>${data.isOpen ? "關閉本期選課" : "開放本期選課"}</button><button class="compact-button" type="button" data-admin-action="export-vvip"><i data-lucide="download"></i>匯出 CSV</button></div></div><div class="inbox-filter-bar" role="tablist" aria-label="VVIP 選課紀錄"><button class="inbox-filter ${vvipAdminFilter === "pending" ? "active" : ""}" type="button" role="tab" aria-selected="${vvipAdminFilter === "pending"}" data-admin-action="filter-vvip" data-vvip-filter="pending">待處理 ${pendingCount}</button><button class="inbox-filter ${vvipAdminFilter === "all" ? "active" : ""}" type="button" role="tab" aria-selected="${vvipAdminFilter === "all"}" data-admin-action="filter-vvip" data-vvip-filter="all">全部 ${data.members.length}</button></div><div class="admin-control"><strong>選課結果｜依課程查看</strong></div><div class="vvip-course-view">${courseView}</div><form id="vvip-admin-search-form" class="admin-control"><label for="vvip-admin-search">依 Email 查詢登記</label><div class="admin-item-actions"><input id="vvip-admin-search" class="text-input" type="email" value="" placeholder="name@example.com"><button class="compact-button" type="submit"><i data-lucide="search"></i>查詢</button><button class="compact-button" type="button" data-admin-action="clear-vvip-search"><i data-lucide="rotate-ccw"></i>顯示全部</button></div></form><div class="admin-control"><strong>會員登記</strong></div>${members}<div class="admin-control"><strong>VVIP 名單管理</strong></div><form id="vvip-member-form" class="admin-control"><strong>新增 VVIP 名單</strong><div class="admin-item-actions"><input id="vvip-member-name" class="text-input" type="text" placeholder="OB 名稱" required><input id="vvip-member-email" class="text-input" type="email" placeholder="Email" required><input id="vvip-member-note" class="text-input" type="text" placeholder="備註（選填）"><button class="compact-button" type="submit"><i data-lucide="user-plus"></i>新增</button></div></form>${whitelist}`;
+      content.innerHTML = `${renderVvipCancellationReminder()}<div class="admin-control vy-launch"><strong>VVIP 年度會員與福利</strong><button type="button" class="compact-button" data-vvip-year-go><i data-lucide="crown"></i>年度名單與福利</button></div><div class="admin-control"><strong>${escapeHtml(data.month)} VVIP 選課：${data.isOpen ? "開放中" : "已關閉"}</strong><div class="item-meta">登記會員：${data.metrics.members}｜有效選課：${data.metrics.activeSelections}｜待處理：${pendingCount}${data.closeAt ? `｜截止：${escapeHtml(data.closeAt)}` : ""}</div><div class="admin-item-actions"><input id="vvip-close-at" class="text-input" type="datetime-local" value="${closeAtInput}" aria-label="VVIP 截止時間"><button class="compact-button" type="button" data-admin-action="toggle-vvip" data-vvip-open="${data.isOpen ? "false" : "true"}"><i data-lucide="${data.isOpen ? "lock" : "unlock"}"></i>${data.isOpen ? "關閉本期選課" : "開放本期選課"}</button><button class="compact-button" type="button" data-admin-action="export-vvip"><i data-lucide="download"></i>匯出 CSV</button></div></div><div class="inbox-filter-bar" role="tablist" aria-label="VVIP 選課紀錄"><button class="inbox-filter ${vvipAdminFilter === "pending" ? "active" : ""}" type="button" role="tab" aria-selected="${vvipAdminFilter === "pending"}" data-admin-action="filter-vvip" data-vvip-filter="pending">待處理 ${pendingCount}</button><button class="inbox-filter ${vvipAdminFilter === "all" ? "active" : ""}" type="button" role="tab" aria-selected="${vvipAdminFilter === "all"}" data-admin-action="filter-vvip" data-vvip-filter="all">全部 ${data.members.length}</button></div><div class="admin-control"><strong>選課結果｜依課程查看</strong></div><div class="vvip-course-view">${courseView}</div><form id="vvip-admin-search-form" class="admin-control"><label for="vvip-admin-search">依 Email 查詢登記</label><div class="admin-item-actions"><input id="vvip-admin-search" class="text-input" type="email" value="" placeholder="name@example.com"><button class="compact-button" type="submit"><i data-lucide="search"></i>查詢</button><button class="compact-button" type="button" data-admin-action="clear-vvip-search"><i data-lucide="rotate-ccw"></i>顯示全部</button></div></form><div class="admin-control"><strong>會員登記</strong></div>${members}<div ${data.annualRoster ? 'hidden' : ''}><div class="admin-control"><strong>VVIP 名單管理</strong></div><form id="vvip-member-form" class="admin-control"><strong>新增 VVIP 名單</strong><div class="admin-item-actions"><input id="vvip-member-name" class="text-input" type="text" placeholder="OB 名稱" required><input id="vvip-member-email" class="text-input" type="email" placeholder="Email" required><input id="vvip-member-note" class="text-input" type="text" placeholder="備註（選填）"><button class="compact-button" type="submit"><i data-lucide="user-plus"></i>新增</button></div></form>${whitelist}</div>`;
       refreshIcons();
     }
 
@@ -14744,6 +14875,8 @@ https://sherryaerial-web.github.io/sub.html/
       if (event.target.matches?.("details[data-main-lazy]")) materializeMainDisclosure(event.target);
     }, true);
     byId("admin-tab-content").addEventListener("click", async (event) => {
+      const annualLink = event.target.closest?.("[data-vvip-year-go], [data-vvip-pending-month]");
+      if (annualLink) return openVvipAnnualDesk(annualLink);
       if (event.target.closest?.("#admin-edit-shortcuts")) {
         openAdminShortcutEditor();
         return;

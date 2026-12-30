@@ -7,7 +7,7 @@
     const notice = options.onStatus || function() {};
     const account = () => options.getSessionOwner && options.getSessionOwner();
     const confirmReconciled = options.confirmReconciled || (() => false);
-    const longRequests = new Set(['getOwnAdjustments','submitOwnAdjustments','withdrawOwnAdjustment','reviewOwnAdjustment',
+    const longRequests = new Set(['getClassroomVvipYear','saveClassroomVvipYear','getOwnAdjustments','submitOwnAdjustments','withdrawOwnAdjustment','reviewOwnAdjustment',
       'getMonthlyBatches','prepareMonthlyBatch','checkMonthlyBatchItem', 'getAnnualIncomeAdmin', 'getMyAnnualIncome', 'previewAnnualIncomeImport', 'previewAnnualIncomeCorrection', 'correctAnnualIncome',
       'importAnnualIncome', 'saveAnnualIncomeAdmin', 'reviewMyAnnualIncome', 'previewObBatch', 'checkObBatch', 'getPayrollAdminDashboard', 'getClassroomPayrollSourceDrift', 'getClassroomSpecialPlans', 'getClassroomCourseTool', 'getClassroomRecapMonth', 'syncPayrollMonth', 'publishPayroll', 'retryPayrollNotification', 'issueInvoiceBatch',
       'syncInvoicePurchases', 'executeNextDayClosures', 'closeMissingObCancellations', 'closeUnclaimedSubstituteCourses']);

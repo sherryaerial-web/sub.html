@@ -691,3 +691,207 @@
   }
   root.MonthlyRequests = {mount,clear};
 })(typeof window === 'undefined' ? globalThis : window);
+
+(function(root) {
+  'use strict';
+  const channels = [['line','官方 LINE'],['sherry','現場 · 雪莉老師'],['tako','現場 · Tako 店長'],['other','現場 · 其他老師']];
+  function node(tag, text, cls) {
+    const el = document.createElement(tag);
+    if (text != null) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  }
+  function input(placeholder, max) {
+    const el = node('input');
+    el.placeholder = placeholder;
+    el.setAttribute('aria-label', placeholder);
+    el.maxLength = max;
+    el.autocomplete = 'off';
+    return el;
+  }
+  function options(label, rows) {
+    const select = node('select');
+    select.setAttribute('aria-label',label);
+    for (const [key,name] of rows) {
+      const opt=node('option',name);opt.value=key;select.append(opt);
+    }
+    return select;
+  }
+  function row(...children) {
+    const el = node('div',null,'vvb-row');
+    el.append(...children);
+    return el;
+  }
+  function cash(value) {
+    return 'NT$ ' + value.toLocaleString('zh-TW',{maximumFractionDigits:2});
+  }
+  root.vvipOtherBenefits = function(container,member,month,entries,run,pending) {
+    const zone = node('div',null,'vvb-panel');
+    const style = node('style',`
+      .vvb-panel{font-size:14px;line-height:1.6;min-width:0;overflow-wrap:anywhere}
+      .vvb-panel details{padding:10px 0;border-top:1px solid var(--line,#c9bfc6)}
+      .vvb-panel summary{font-weight:700;cursor:pointer}
+      .vvb-panel small{display:block;color:var(--muted,inherit);font-size:13px;margin:6px 0}
+      .vvb-panel .vvb-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:8px;min-width:0}
+      .vvb-panel :is(input,select){flex:1 1 135px;max-width:100%;min-width:0;padding:8px;border:1px solid var(--line,#c9bfc6);background:var(--surface,#fff);border-radius:8px;font:inherit;font-size:16px;color:inherit;box-sizing:border-box}
+      .vvb-panel .compact-button{white-space:normal;min-height:40px;margin:0;text-align:start;font-size:14px}
+      .vvb-panel .vvb-ok{padding:6px 9px;font-weight:650}
+      .vvb-panel [role=status]:not(:empty){margin:8px 0;padding:8px 10px;border-inline-start:3px solid var(--sea-600,currentColor);background:var(--aqua-100,transparent)}
+    `);
+    container.append(zone);
+    zone.append(style);
+    let busy = false;
+    function section(title, open=false) {
+      const el = node('details'), status = node('div');
+      status.setAttribute('role','status');el.open=open;
+      const body = node('div');
+      el.append(node('summary',title),body,status);zone.append(el);
+      function button(label, fn) {
+        const btn = node('button',label,'compact-button');
+        btn.type='button';
+        btn.addEventListener('click',async()=>{
+          if (busy || !zone.isConnected) return;
+          busy=true;
+          const locked = [...zone.querySelectorAll('button,input,select')].filter(n=>!n.disabled);
+          locked.forEach(n=>{n.disabled=true;});
+          status.textContent='';
+          try {
+            await fn(async payload=>{
+              status.textContent='核對中…';
+              const result=await run(payload);
+              if (!result) throw Error('未收到結果，請重新整理確認。');
+              status.textContent=result.message || '';
+              return result;
+            });
+          } catch (err) {
+            status.textContent=err.message || '未完成，請重新整理後核對。';
+          } finally {
+            locked.forEach(n=>{n.disabled=false;});
+            busy=false;
+          }
+        });
+        return btn;
+      }
+      return {body,button};
+    }
+    const logs=entries.filter(e=>e.month===month && /^cancel(Hold|Release|Confirm)$/.test(e.kind));
+    const last=logs[logs.length-1], used=logs.find(e=>e.kind==='cancelConfirm');
+    const hold=last && last.kind==='cancelHold' ? last : null;
+    const cancel=section('免費取消 · '+(used?'本月已用':hold?'待核銷':'本月可用 1 次'),!!hold && !used);
+    cancel.body.append(node('small','依課程月份計算。開課前至少 1 小時完成取消，扣除保留後仍須達最低開課人數。'));
+    if (used || hold) {
+      const event = used || hold;
+      cancel.body.append(node('strong',event.detail.label));
+      if (hold && !used) {
+        const detail=hold.detail;
+        const expired=(pending?.expired && pending.time===detail.time) || Date.now()>detail.time-3600000;
+        const source=detail.source==='member'?'學員申請，收到 OB 異動後會自動核對。':'管理端保留，請手動核對。';
+        const timing=!Number.isFinite(detail.time)?'無法確認期限，請只核對紀錄。':
+          expired?'已逾時，請勿再退選。僅核對先前是否已辦理退點，未辦理請解除保留。':
+          '請先查看 OB 是否已辦理。若仍在期限內且退選後達開課門檻，店長才能在 OB 辦理退選退點。';
+        cancel.body.append(node('small',source+'目前僅保留額度，尚未核銷。'),
+          node('strong','辦理期限 '+detail.deadline),node('small',timing));
+        const result=node('div');
+        let revision=0;
+        const reset=()=>{revision++;result.replaceChildren();};
+        if (!expired && Number.isFinite(detail.time)) {
+          const inspect=cancel.button('退選前即時核對',async send=>{
+            reset();
+            const started=Date.now();
+            const check=await send({action:'cancelInspect',ref:hold.ref});
+            const ttl=Math.min(60000,check.deadlineMs-check.checkedAt+1)-(Date.now()-started);
+            if (!Number.isFinite(ttl) || ttl<=0) throw Error('核對結果已過期，請重新確認。');
+            const current=revision;
+            const expires=Date.now()+ttl;
+            const copied=node('small');
+            const copy=cancel.button('複製學員 Email',async()=>{
+              if (current!==revision || Date.now()>=expires) {reset();throw Error('請重新核對。');}
+              try {
+                await root.navigator.clipboard.writeText(member.email);
+                copied.textContent='已複製，可貼到 OB 搜尋。';
+              } catch (_) {copied.textContent='無法自動複製，請選取上方 Email。';}
+            });
+            result.append(node('strong','扣除本次與其他保留後剩 '+check.after+' 人，最低 '+check.minimum+' 人。'),
+              node('small',check.label+' · 場次 '+check.calendarId+' · 預約 '+check.reservationId),
+              node('small','最晚 '+check.deadline+' 完成。請在 OB 再確認人數，只辦理這筆本人預約的免罰退點，請勿取消整堂課。'),
+              row(copy,copied));
+            root.setTimeout?.(()=>{
+              if (current===revision && result.isConnected)
+                result.replaceChildren(node('small','核對結果已過期，請重新確認。'));
+            },ttl);
+          });
+          result.setAttribute('role','status');
+          cancel.body.append(row(inspect),result);
+        }
+        cancel.body.append(row(cancel.button('核對 OB 退點並核銷',async send=>{
+            reset();
+            if (root.confirm(member.name+'　'+hold.detail.label+'\n確認已在 OB 辦理？核對成功後會使用本月額度。'))
+              await send({action:'cancelConfirm',ref:hold.ref});
+          }),cancel.button('解除保留',async send=>{
+            reset();
+            if (root.confirm('確定放棄這次保留？不會更動 OB。')) await send({action:'cancelRelease',ref:hold.ref});
+          })));
+      }
+    } else {
+      const calendar=input('OB 場次編號',18), finder=node('div'), commit=node('div');
+      calendar.inputMode='numeric';
+      calendar.addEventListener('input',()=>{commit.replaceChildren();finder.replaceChildren();});
+      const load = cancel.button('找本月預約',async send=>{
+        finder.replaceChildren();commit.replaceChildren();calendar.value='';
+        const result=await send({action:'cancelList'});
+        if (!result.items.length) return;
+        const select=options('本人預約',[['','選擇本人預約'],...result.items.map(item=>[item.calendarId,item.label])]);
+        select.addEventListener('change',()=>{calendar.value=select.value;commit.replaceChildren();});
+        finder.append(row(select));
+      });
+      const preview = cancel.button('核對取消資格',async send=>{
+        commit.replaceChildren();
+        const result=await send({action:'cancelPreview',calendarId:calendar.value});
+        if (!result.version || !result.info) return;
+        commit.append(row(cancel.button('保留本次額度',async save=>{
+          if (root.confirm(member.name+'\n'+result.message+'\n只保留額度，不會直接取消 OB 預約。'))
+            await save({action:'cancelHold',calendarId:result.info.calendarId,version:result.version});
+        })));
+      });
+      cancel.body.append(row(load),finder,row(calendar,preview),commit);
+    }
+
+    const shopRows = entries.filter(e=>e.kind==='shopRecord' && e.month===month);
+    const shop = section('周邊商品 · 95 折試算'+(shopRows.length?' · 已登記 '+shopRows.length+' 筆':''));
+    const source=options('購買管道',[['','選擇購買管道'],...channels]), price=input('商品原價（元）',7);
+    price.inputMode='numeric';
+    const total=node('output'), order=input('購買單號',40);
+    function update() {
+      const v=price.value.trim(), valid=/^[1-9]\d{0,6}$/.test(v);
+      total.textContent=!source.value || !v ? '' : !valid ? '請填原價整數。' : source.value==='other' ?
+        '原價 '+cash(+v) : '95 折 '+cash(+v*95/100)+'　省 '+cash(+v*5/100);
+    }
+    source.addEventListener('change',update);price.addEventListener('input',update);
+    shop.body.append(node('small','官方 LINE、現場向雪莉或 Tako 購買享 95 折。其他老師現場販售照原價。'),
+      row(source,price),row(total),row(order,shop.button('登記購買',async send=>{
+        if (!source.value || !/^[1-9]\d{0,6}$/.test(price.value.trim()) || !order.value.trim()) throw Error('請填寫購買管道、原價與單號。');
+        if (root.confirm(member.name+' · '+month+'\n'+total.textContent+'\n只登記福利，不會收款或開發票。'))
+          await send({action:'shopRecord',original:price.value.trim(),channel:source.value,ref:order.value.trim()});
+      })));
+    for (const item of shopRows) {
+      const channel=channels.find(c=>c[0]===item.detail.channel);
+      shop.body.append(node('small',[item.ref,channel && channel[1],cash(item.detail.amount)].join(' · ')));
+    }
+    const milestones=[['community','加入社群'],['card','領會員卡'],['welcome','領入會禮']];
+    const done = kind=>entries.some(e=>e.kind===kind);
+    const gifts=section('入會進度 · '+milestones.filter(([kind])=>done(kind)).length+' / 3');
+    const checklist = row();
+    for (const [kind,label] of milestones) {
+      checklist.append(done(kind)?node('span','✓ 已'+label,'vvb-ok'):gifts.button(label,async send=>{
+        if (root.confirm('確認 '+member.name+' 已'+label+'？')) await send({action:'milestone',kind});
+      }));
+    }
+    const name=input('回饋小禮的活動名稱',32);
+    gifts.body.append(checklist,row(name,gifts.button('登記回饋小禮',async send=>{
+      if (!name.value.trim()) throw Error('請填活動名稱。');
+      if (root.confirm('確認 '+member.name+' 已領取「'+name.value.trim()+'」小禮？'))
+        await send({action:'milestone',kind:'gift',ref:name.value.trim()});
+    })));
+    for (const gift of entries.filter(e=>e.kind==='gift')) gifts.body.append(node('small','✓ '+gift.month+'　'+gift.ref));
+  };
+})(typeof window === 'undefined' ? globalThis : window);

@@ -479,8 +479,8 @@
   }
 
   // Bound the compressed file and the contents declared in its ZIP directory before parsing.
-  function payrollFileWithinLimits(bytes) {
-    if (bytes.length<22 || bytes.length>2*1024*1024) return false;
+  function payrollFileWithinLimits(bytes, maxBytes=2*1024*1024, maxExpanded=16*1024*1024) {
+    if (bytes.length<22 || bytes.length>maxBytes) return false;
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
     const u16=i=>view.getUint16(i,true), u32=i=>view.getUint32(i,true);
     if (u32(0)!==0x04034b50) return false;
@@ -493,7 +493,7 @@
     for (let n=0;n<count;n++) {
       if (offset+46>end || u32(offset)!==0x02014b50 || (u16(offset+8)&1)) return false;
       total+=u32(offset+24);
-      if (total>16*1024*1024) return false;
+      if (total>maxExpanded) return false;
       offset+=46+u16(offset+28)+u16(offset+30)+u16(offset+32);
     }
     return offset===end;
@@ -538,7 +538,7 @@
     return Number.isSafeInteger(cents) && cents/100===value ? cents : null;
   }
 
-  function receiptCsv(bytes) {
+  function receiptCsv(bytes, maxRows=3000) {
     let source;
     try { source=new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
     catch (_) {
@@ -557,7 +557,7 @@
         else {quoted=false;closed=true;}
       } else if (ch===',' || ch==='\r' || ch==='\n' || ch===undefined) {
         row.push(value);value='';closed=false;
-        if (row.length>64 || table.length>3000) throw new Error('每份回單最多 3,000 列、64 欄。');
+        if (row.length>64 || table.length>maxRows) throw new Error(maxRows===3000 ? '每份回單最多 3,000 列、64 欄。' : '扣點明細最多 80,000 筆、64 欄。');
         if (ch!==',') {
           if (ch==='\r' && source[i+1]==='\n') i++;
           if (ch!==undefined || row.length>1 || row[0]) table.push(row);
@@ -569,6 +569,97 @@
     }
     return table;
   }
+
+
+  // Map just the explicit OB deduction fields. Do not forward extra columns,
+  // the original workbook, pass purchase prices or card lifetime usage totals.
+  const vvipPointHeaders = [
+    ['上課日期','課程日期','上課時間','classDate','classTime'],
+    ['OB學員ID','OB使用者ID','學員ID','會員ID','obUserId','userId'],
+    ['姓名','學員姓名','OB名稱','name','userName'],
+    ['Email','電子郵件','電子信箱','信箱'],
+    ['預約編號','預約ID','OB預約編號','reservationId'],
+    ['課卡面額','課卡面額點數','課卡原始點數','課卡總點數','passPoints'],
+    ['課程類型','課程種類','courseType','classType'],
+    ['課程名稱','課名','courseName','className'],
+    ['實扣點數','實際扣點','實際扣點數','淨扣點數','deductedPoints','netPoints'],
+    ['狀態','扣點狀態','status','deductionStatus']
+  ];
+  const vvipPointFileLimit = 12*1024*1024;
+  const vvipHeaderKey = value => receiptKey(value).replace(/[\s_-]/g,'');
+  function vvipPointSheet(bytes) {
+    const x=root.XLSX;
+    if (!x?.read || !payrollFileWithinLimits(bytes,vvipPointFileLimit,64*1024*1024))
+      throw new Error('請選擇未加密的 .xlsx 或另存 UTF-8 CSV。');
+    let book;
+    try {
+      book=x.read(bytes,{type:'array',sheets:[0],sheetRows:80002,cellStyles:true,cellFormula:true,cellHTML:false,
+        cellText:false,cellDates:false,bookVBA:false});
+    } catch (_) { throw new Error('無法讀取扣點明細，請另存 UTF-8 CSV。'); }
+    if (book.SheetNames.length!==1 || book.Workbook?.Sheets?.some(s=>s.Hidden))
+      throw new Error('請將扣點明細存成單一可見工作表。');
+    const sheet=book.Sheets[book.SheetNames[0]], ref=sheet?.['!ref'];
+    if (!ref) throw new Error('扣點明細沒有內容。');
+    const range=x.utils.decode_range(ref);
+    if (range.e.r>80000 || range.e.c>=64 || sheet['!fullref']) throw new Error('扣點明細最多 80,000 筆、64 欄，請確認工作表範圍。');
+    if (sheet['!rows']?.some(r=>r?.hidden) || sheet['!cols']?.some(c=>c?.hidden) || sheet['!merges']?.length)
+      throw new Error('請取消隱藏與合併儲存格，避免遺漏扣點紀錄。');
+    for (const key of Object.keys(sheet)) {
+      if (key.startsWith('!')) continue;
+      const cell=sheet[key];
+      if (cell.f || cell.F || cell.t==='e') throw new Error('扣點明細含公式或錯誤值，請先核對後另存純值。');
+    }
+    return {table:x.utils.sheet_to_json(sheet,{header:1,raw:true,blankrows:true,defval:'',range:0}),
+      date1904:!!book.Workbook?.WBProps?.date1904};
+  }
+  root.vvipReadPointsFile=async function(file, year) {
+    if (!/^20\d\d$/.test(String(year)) || +year<2001) throw new Error('請選擇 VVIP 會員年度。');
+    if (!file || !/\.(?:csv|xlsx)$/i.test(file.name) || !Number.isSafeInteger(file.size) || file.size<1 || file.size>vvipPointFileLimit)
+      throw new Error('請使用 12 MB 以內的 CSV 或 .xlsx 扣點明細。');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length!==file.size) throw new Error('未完整讀取扣點明細，請重新選擇。');
+    const {table,date1904}=/\.csv$/i.test(file.name) ? {table:receiptCsv(bytes,80001)} : vvipPointSheet(bytes);
+    if (table.length<2 || table.length>80001) throw new Error('第一列為標題，請提供 1 至 80,000 列扣點明細。');
+    const header=table[0].map(vvipHeaderKey);
+    const sources=header.flatMap((h,i)=>/^(?:pointssource|pointsource|debitsource|扣點來源|點數來源)$/.test(h)?[i]:[]);
+    if (header.some(h=>/^(?:退點|退點點數|已退點數|退還點數|refundpoints|refundedpoints|pointsrefunded)$/.test(h)) &&
+        !header.some(h=>/^(?:淨扣點數|netpoints)$/.test(h)))
+      throw new Error('明細另有退點欄，請先核對每筆預約，再匯入「淨扣點數」。');
+    if (header.includes('課卡堂數(點數)')&&!header.some(h=>vvipPointHeaders[8].map(vvipHeaderKey).includes(h)))
+      throw new Error('這份出席明細只有整張卡的使用紀錄，缺少每筆預約的實扣點數。');
+    const cols=vvipPointHeaders.map(aliases=>{
+      const accepted=aliases.map(vvipHeaderKey);
+      const found=header.flatMap((key,i)=>accepted.includes(key)?[i]:[]);
+      if (found.length!==1) throw new Error('「'+aliases[0]+'」欄位'+(found.length?'重複':'缺漏')+'，請核對扣點明細範本。');
+      return found[0];
+    });
+    return table.slice(1).map((row,i)=>{
+      if (row.slice(header.length).some(v=>String(v).trim())) throw new Error('第 '+(i+2)+' 列有未命名欄位，請檢查分隔符號。');
+      const values=cols.map((col,index)=>{
+        const raw=row[col];
+        if (index===0 && typeof raw==='number') {
+          const date=root.XLSX.SSF.parse_date_code(raw,{date1904});
+          if (!date) throw new Error('第 '+(i+2)+' 列的上課日期無效。');
+          return [date.y,date.m,date.d].join('-');
+        }
+        if ((index===1 || index===4) && typeof raw==='number' && (!Number.isSafeInteger(raw) || String(raw).length>15))
+          throw new Error('第 '+(i+2)+' 列的編號可能失真，請從原始報表以文字格式匯入。');
+        return String(raw??'').trim();
+      });
+      if (values.some(Boolean) && sources.some(j=>!/^(?:ob實扣|實扣|實扣淨額|實際扣點|淨扣點|ob實扣淨額|actual|actualdebit|netdebit|obledger)$/.test(vvipHeaderKey(row[j]))))
+        throw new Error('第 '+(i+2)+' 列須使用 OB 逐筆實扣淨額，請核對點數來源。');
+      if (values.every(v=>!v) && row.some(v=>String(v).trim())) throw new Error('第 '+(i+2)+' 列只有非明細欄位，請核對。');
+      return values;
+    });
+  };
+  root.vvipDownloadPointsTemplate=function() {
+    const csv='\uFEFF'+vvipPointHeaders.map(aliases=>aliases[0]).join(',')+'\r\n';
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    const link=node('a');
+    link.href=url;link.download='VVIP年度扣點明細範本.csv';
+    document.body.append(link);
+    try { link.click(); } finally { link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); }
+  };
 
   function receiptSheet(bytes) {
     const x=root.XLSX;

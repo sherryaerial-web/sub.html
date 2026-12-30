@@ -2449,3 +2449,565 @@
   root.ClassroomCourseTools={planFourRooms,fourRestorations,fourPlanStats,compareFourRooms,buildFourHandoff,buildFourWorkbook,bind,adminPanel,obPanel,applyPlan,resetTeacher,
     ig:{pages:igPages, draw:igDraw, mount:mountIg, changes:igChanges,revision:igRevision}};
 })(typeof window==='undefined' ? globalThis : window);
+
+(function(root) {
+  'use strict';
+  root.vvipNoticeDesk = function(container, plan, entries, run) {
+    const doc=container.ownerDocument;
+    function el(tag,text,cls='') {
+      const node=doc.createElement(tag);
+      node.className=cls;
+      if (text!=null) node.textContent=text;
+      return node;
+    }
+    function block(parent,title,expanded) {
+      const group=el('details',null,'classroom-row');
+      group.open=!!expanded;
+      group.append(el('summary',title));
+      parent.append(group);
+      return group;
+    }
+    if (!plan?.month) {container.append(el('p','公告資料尚未備妥，請更新。'));return;}
+    const list=(entries || []).filter(e=>e.month===plan.month);
+    const sent=new Map(list.filter(e=>e.kind==='noticeSent').map(e=>[e.ref,e]));
+    const events=new Map(list.filter(e=>e.kind==='noticePlan').map(e=>[e.ref,e]));
+    const upcoming=[...events.values()].sort((a,b)=>Number(sent.has(a.ref))-Number(sent.has(b.ref)) || a.detail.advanceAt.localeCompare(b.detail.advanceAt));
+    const busy=new Set();
+    function button(parent,label,job) {
+      const btn=el('button',label,'compact-button');
+      btn.type='button';
+      btn.addEventListener('click',async()=>{
+        if (busy.has(btn)) return;
+        busy.add(btn); btn.disabled=true;
+        try { await job(); }
+        catch (e) { status(parent,e.message || '操作失敗，請更新後再試。'); }
+        finally { busy.delete(btn); btn.disabled=false; }
+      });
+      parent.append(btn);
+    }
+    function status(parent,message) {
+      let node=parent.querySelector(':scope > [data-vvip-result]');
+      if (!node) {
+        node=el('p',null,'main-meta');node.dataset.vvipResult='';node.setAttribute('role','status');parent.append(node);
+      }
+      node.textContent=message;
+    }
+    function textBox(parent,label,value,type,limit) {
+      const wrap=el('label',null,'classroom-field');
+      const control=el(type==='textarea'?'textarea':'input',null,'claim-control');
+      if (type==='textarea') control.rows=4; else control.type=type;
+      control.style.cssText='box-sizing:border-box;width:100%;min-width:0;max-width:100%';
+      control.value=value || '';
+      if (limit) control.maxLength=limit;
+      wrap.style.gridTemplateColumns='minmax(0,1fr)';
+      wrap.append(el('span',label),control);parent.append(wrap);
+      return control;
+    }
+    function draft(parent,ref,revision,text,expired) {
+      const posted=sent.get(ref);
+      if (posted) parent.append(el('p','已登記發出　'+(posted.at || ''),'main-meta'));
+      if (posted && posted.detail?.revision!==revision) parent.append(el('p','上次公告後內容有異動，請比對再補充。'));
+      const box=textBox(parent,'社群公告稿',text,'textarea');
+      box.readOnly=true;
+      if (expired) return;
+      button(parent,'複製公告',async()=>{
+        try { await root.navigator.clipboard.writeText(text); status(parent,'已複製，尚未傳送。'); }
+        catch (_) {box.focus();box.select();status(parent,'請手動複製已選取的文字。');}
+      });
+      if (ref && !posted) button(parent,'登記已發出',()=>{
+        if (root.confirm('確認已自行發到 VVIP 社群？只登記完成，不會代發訊息。'))
+          return run({action:'noticeSent',ref,revision,confirmed:true});
+      });
+    }
+    function editor(parent,entry) {
+      const detail=entry?.detail || {}, edit=block(parent,entry?'編輯預告':'新增活動預告');
+      const title=textBox(edit,'活動標題',detail.title,'text',60);
+      const body=textBox(edit,'給 VVIP 的內容',detail.body,'textarea',1000);
+      const advance=textBox(edit,'VVIP 預告時間（台灣）',detail.advanceAt?.replace(' ','T'),'datetime-local');
+      const publish=textBox(edit,'對外公告時間（台灣）',detail.publicAt?.replace(' ','T'),'datetime-local');
+      edit.append(el('p','對外日期請選 '+plan.month+'。到時會在此顯示提醒，由妳貼到社群。','main-meta'));
+      button(edit,'儲存預告',()=>{
+        if (!title.value.trim() || !body.value.trim() || !advance.value || !publish.value ||
+            advance.value>=publish.value || publish.value.slice(0,7)!==plan.month) {
+          status(edit,'請填妥標題與內容，VVIP 預告須早於所選月份的對外公告。');return;
+        }
+        return run({action:'noticePlan',title:title.value.trim(),body:body.value.trim(),advanceAt:advance.value,publicAt:publish.value,
+          ref:entry?.ref || '',revision:detail.revision || ''});
+      });
+    }
+    const monthlyRef='monthly-'+plan.month;
+    const active=upcoming.filter(e=>!sent.has(e.ref) && e.detail.advanceAt<=plan.now && plan.now<e.detail.publicAt);
+    const monthly=block(container,'優先選課公告　'+(sent.has(monthlyRef)?'已登記':plan.canCopy?'可複製':'待確認'),plan.canCopy && !sent.has(monthlyRef));
+    monthly.append(el('p','建議登記期間　'+plan.scheduledOpenAt+' ～ '+plan.scheduledCloseAt,'main-meta'),
+      el('p','一般預約　'+plan.generalBookingAt+'（台灣時間）','main-meta'));
+    if (plan.openedAt || plan.closeAt) monthly.append(el('p','本期設定　'+(plan.openedAt || '開放時間待確認')+' ～ '+(plan.closeAt || '截止時間待確認')));
+    for (const warning of plan.warnings || []) monthly.append(el('p',warning));
+    if (plan.canCopy) draft(monthly,monthlyRef,plan.revision,plan.draft,false);
+    else if (sent.has(monthlyRef)) monthly.append(el('p','已登記發出　'+sent.get(monthlyRef).at,'main-meta'));
+    if (plan.leaveDraft) draft(block(monthly,'單獨預告老師請假日期'),null,'',plan.leaveDraft,false);
+    const overdue=upcoming.filter(e=>!sent.has(e.ref) && plan.now>=e.detail.publicAt).length;
+    const area=block(container,'活動預告　'+active.length+' 則待發'+(overdue?' · '+overdue+' 則已過期':''),active.length);
+    editor(area);
+    for (const entry of upcoming) {
+      const {title,body,advanceAt,publicAt,revision}=entry.detail;
+      const posted=sent.has(entry.ref), expired=plan.now>=publicAt;
+      const label=posted?'已登記':expired?'已過公開時間':advanceAt<=plan.now?'待發':'預定';
+      const card=block(area,label+'｜'+title+'　'+advanceAt,active.includes(entry));
+      card.append(el('p','對外公告　'+publicAt,'main-meta'));
+      draft(card,entry.ref,revision,title+'\n'+body,expired);
+      if (!posted && !expired) editor(card,entry);
+    }
+  };
+})(typeof window==='undefined' ? globalThis : window);
+
+(function(root) {
+  'use strict';
+  root.vvipAnnualDesk=function(host,api){
+    const doc=host.ownerDocument;
+    function el(tag,text,cls){
+      const n=doc.createElement(tag);
+      if(text!=null)n.textContent=text;
+      if(cls)n.className=cls;
+      return n;
+    }
+    function line(...kids){const n=el('div',null,'vy-line');n.append(...kids);return n;}
+    const note=t=>el('p',t,'vy-note');
+    const head=t=>el('h3',t);
+    const metrics=(pairs)=>{
+      const bar=el('div',null,'vy-stats');
+      pairs.forEach(([title,value])=>{const box=el('div');box.append(el('span',title),el('strong',String(value)));bar.append(box);});
+      return bar;
+    };
+    const yearNow=+api.today.slice(0,4);
+    let month=api.today.slice(0,7).replace('/','-');
+    if(month<'2027-01')month='2027-01';
+    if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(api.pendingMonth) && api.pendingMonth>='2027-01' &&
+        +api.pendingMonth.slice(0,4)<=yearNow) month=api.pendingMonth;
+    let practiceDay=typeof api.practiceDay==='string' && /^20\d{2}-\d{2}-\d{2}$/.test(api.practiceDay) &&
+      api.practiceDay>='2027-01-01' && api.practiceDay<=api.today.replaceAll('/','-') ? api.practiceDay : '';
+    if(practiceDay)month=practiceDay.slice(0,7);
+    let tab=practiceDay?'practice':'list',data,preview,selected='',busy=false;
+    const desk=el('section',null,'vy-desk'),nav=el('nav'),body=el('div',null,'vy-body'),message=el('div');
+    const tabs={list:'年度名單',guide:'福利總覽',points:'資格試算',practice:'自主練習',notice:'社群公告'};
+    const live=()=>desk.isConnected && api.valid();
+    const status=(s,error=false)=>{message.textContent=s;message.className=error?'vy-error':'vy-status';};
+    message.setAttribute('role','status');
+    async function safe(fn){
+      if(busy||!live())return;
+      busy=true;desk.setAttribute('aria-busy','true');status('處理中…');
+      try {await fn();if(live()&&message.textContent==='處理中…')status('');}
+      catch(err){if(live())status(err.message||'目前無法讀取，請稍後重新整理。',true);}
+      finally{busy=false;desk.removeAttribute('aria-busy');}
+    }
+    const check=()=>{if(!live())throw Error('畫面已切換，請重新登入。');};
+    function button(text,job,primary=false){
+      const b=el('button',text,primary?'compact-button vy-primary':'compact-button');b.type='button';
+      b.addEventListener('click',()=>safe(job));return b;
+    }
+    function select(label,options,value,callback){
+      const n=el('select',null,'vy-select');n.setAttribute('aria-label',label);
+      options.forEach(([v,t])=>{const o=el('option',t);o.value=v;n.append(o);});
+      n.value=value;
+      n.addEventListener('change',()=>{if(busy){n.value=value;return;}safe(()=>callback(n.value));});return n;
+    }
+    async function request(input,write=false){
+      check();
+      const arg={...input,month};
+      if(write){arg.revisionKey=data.revision;arg.commit=true;}
+      const r=await api.post(write?'saveClassroomVvipYear':'getClassroomVvipYear',{input:arg});
+      check();return r;
+    }
+    const read=(action,extra)=>request({action,...extra});
+    const copy=async(text)=>{await root.navigator.clipboard.writeText(text);status('已複製，尚未傳送。');};
+    async function mutate(payload){
+      const r=await request(payload,true);
+      preview=null;
+      await refresh();
+      status(r.message||'已更新。');return r;
+    }
+    function refreshMonth(v){
+      practiceDay='';month=v;preview=null;selected='';return refresh();
+    }
+    function setupNav(){
+      nav.replaceChildren();
+      const years=[];
+      for(let y=yearNow+1;y>=2027;y--)years.push([String(y),y+' 年']);
+      const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),(i+1)+' 月']);
+      const controls=line(select('會員年度',years,month.slice(0,4),y=>refreshMonth(y+month.slice(4))),
+        select('權益月份',months,month.slice(5),m=>refreshMonth(month.slice(0,5)+m)),button('更新',refresh));
+      nav.append(controls);
+      const sub=line();sub.classList.add('vy-tabs');
+      for(const [id,label] of Object.entries(tabs)){
+        if(id==='practice'&&!data.canPractice)continue;
+        const b=button(label,()=>goTab(id));
+        b.setAttribute('aria-pressed',String(tab===id));sub.append(b);
+      }
+      nav.append(sub);
+    }
+    async function refresh(){
+      body.replaceChildren();nav.replaceChildren();
+      data=await read('dashboard');preview=null;
+      setupNav();await draw();
+    }
+    function personDetails(p){
+      const details=el('details');
+      details.append(el('summary',p.name+'　'+(p.issues?.length?'待核對':p.points+' 點')),note('OB '+p.obUserId+' · '+p.email));
+      if(p.issues?.length)details.append(note(p.issues.join('、')));
+      const grid=el('div',null,'vy-months');
+      p.monthly.forEach((v,i)=>grid.append(el('span',(i+1)+' 月　'+(p.issues?.length||preview?.result.missingMonths.includes(i+1)?'—':v))));
+      details.append(grid);
+      if(preview && p.debitLines?.length){
+        const rows=preview.rows;
+        const list=el('div',null,'vy-debits');
+        details.append(note('計入 '+p.debitLines.length+' 堂 · 點選月份查看實扣與原檔列號'),list);
+        details.addEventListener('toggle',()=>{
+          if(!details.open||list.childElementCount)return;
+          const byMonth=Array.from({length:12},()=>[]);
+          p.debitLines.forEach(([n,md])=>byMonth[Math.floor(md/100)-1].push([n,md]));
+          byMonth.forEach((matches,i)=>{
+            if(!matches.length)return;
+            const group=el('details');
+            group.append(el('summary',(i+1)+' 月 · '+matches.length+' 堂 · '+p.monthly[i]+' 點'));
+            group.addEventListener('toggle',()=>{
+              if(!group.open||group.childElementCount>1)return;
+              matches.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+              for(const [n,md] of matches){
+                const row=rows[n-2];
+                const detail=el('div',null,'vy-debit');
+                detail.append(el('span',(i+1)+'/'+md%100+'　'+row[7]),el('strong',Number(row[8])+' 點'),
+                  note(String(row[5]).replace(/\s*點(?:課)?卡?$|\s*points?$/i,'')+' 點卡 · 預約 '+row[4]+' · 原檔第 '+n+' 列'));
+                group.append(detail);
+              }
+            });
+            list.append(group);
+          });
+        });
+      }
+      return details;
+    }
+    async function showMember(member){
+      selected=member.memberId;
+      const {entries}=await read('history',{memberId:selected});
+      const box=el('div');
+      const back=button('返回名單',()=>{selected='';return refresh();});
+      body.replaceChildren(line(back,head(member.name)),note('OB '+member.obUserId+' · '+member.email+' · '+month),box);
+      root.vvipOtherBenefits(box,member,month,entries,async payload=>{
+        check();
+        if(['cancelPreview','cancelList','cancelInspect'].includes(payload.action))return request({...payload,memberId:member.memberId});
+        if(busy)throw Error('請稍候再試。');
+        let result;
+        await safe(async()=>{result=await mutate({...payload,memberId:member.memberId});});
+        return result;
+      },data.pendingCancellations?.find(item=>item.memberId===selected && item.month===month));
+    }
+    function goTab(id){
+      practiceDay='';tab=id;selected='';preview=null;setupNav();return draw();
+    }
+    function portalActions(){
+      const bar=line();
+      if(data.portalUrl) {
+        const open=el('a','開啟學員頁 ↗','compact-button vy-portal');
+        open.href='vvip.html';open.target='_blank';open.rel='noopener noreferrer';
+        bar.append(open,button('複製學員連結',()=>copy(data.portalUrl)));
+      }
+      return bar;
+    }
+    function showGuide(){
+      const box=el('div',null,'vy-item');
+      box.append(line(head('學員入口'),el('span',data.published&&data.members.length?'已啟用':'名單未啟用','vy-tag')),
+        note('學員傳「VVIP」給官方 LINE，即可進入會員中心。用登記的 Email 驗證後，可查本人額度、登記狀態和入會紀錄。'),portalActions());
+      body.append(box,metrics([['每月優先選課','4 堂'],['免費練習','60 分鐘'],['每月免費取消','1 次'],['指定周邊','95 折']]));
+      const guide=el('div',null,'vy-guide');
+      const entry=(title,text)=>{
+        const section=el('section');section.append(head(title),note(text));guide.append(section);return section;
+      };
+      entry('優先選課與請假預告','一般預約前約 3 至 5 天公告登記期限和老師請假日。依送出順序安排，額滿列候補。小編在 OB 完成後再確認，退選等一般開放後由學員辦理。');
+      const practiceDemo=entry('自主練習試算','只算已成立、已結束的練習。陪同者分開計算。試算不查 OB，也不會扣點。');
+      const result=el('output',null,'vy-calc');
+      result.setAttribute('aria-live','polite');
+      const recalculate=()=>{
+        const billed=Number(duration.value)-(stage.value==='first'?60:0);
+        result.textContent='折抵 '+(Number(duration.value)-billed)+' 分鐘 · 應扣 '+billed/30+' 點'+
+          (billed?'（'+practiceBreakdown(billed/30)+'）':'');
+      };
+      const duration=select('試算練習時間',[['60','60 分鐘'],['90','90 分鐘'],['120','120 分鐘']],'90',recalculate);
+      const stage=select('試算福利狀態',[['first','本月第一次'],['used','本月已用完']],'first',recalculate);
+      practiceDemo.append(line(duration,stage),result);recalculate();
+      entry('免費取消與退點','學員傳「VVIP 取消」給官方 LINE，登入會員中心選課送出後，先保留額度。店長須在開課前至少 1 小時到 OB 核實人數，退選後仍達開課門檻才能辦理退選退點。逾時請只查紀錄。學員自助申請在收到 OB 異動後自動核對，管理端保留須手動核對。未結案時請核對退點或確認未辦理後解除保留。');
+      entry('周邊折扣','在官方 LINE 或現場向雪莉、Tako 購買享 95 折。其他老師現場販售照原價。登記時以單號防止重複。');
+      entry('會員卡、禮物與社群','每年記名卡、入會禮、加入專屬社群各登記一次。另可按活動登記回饋小禮。');
+      entry('活動預告','週年慶等活動在對外公開前先通知 VVIP 社群。「社群公告」可整理文稿和時間，發出後再登記。');
+      body.append(guide,line(button('查看年度名單',()=>goTab('list')),button('整理社群公告',()=>goTab('notice'))));
+    }
+    async function openCancellation(memberId,key){
+      month=key;selected=memberId;
+      await refresh();
+      check();
+      body.querySelector?.('.vvb-panel details[open] summary')?.focus();
+    }
+    function showPendingCancellations(){
+      if(!data.published || !data.pendingCancellations?.length)return;
+      const members=new Map(data.members.map(p=>[p.memberId,p]));
+      const pending=data.pendingCancellations.filter(item=>members.has(item.memberId));
+      if(!pending.length)return;
+      body.append(head(data.year+' 年免費取消待核對 · '+pending.length+' 筆'),
+        note('以下僅保留額度。請先查 OB 預約與退點紀錄，避免重複辦理。'));
+      for(const item of pending){
+        const member=members.get(item.memberId);
+        const card=el('article',null,'vy-item');
+        const expired=item.expired || Date.now()>item.time-3600000;
+        const badge=el('span',item.source==='member'?'學員申請':'管理端保留','vy-tag');
+        const open=button('查看退點核對',()=>openCancellation(item.memberId,item.month),true);
+        open.setAttribute('aria-label','查看退點核對 · '+member.name+' · '+item.label);
+        card.append(line(badge,el('strong',member.name),note('OB '+member.obUserId)),el('strong',item.label),
+          line(el('span','辦理期限 '+item.deadline,'vy-note'),
+            expired?el('strong','已逾時，僅核對紀錄','vy-error'):el('span','待核對','vy-tag'),open));
+        body.append(card);
+      }
+    }
+    function showList(){
+      const roster=data.members, cand=data.people;
+      showPendingCancellations();
+      if(data.managed&&!data.summary&&!cand.length&&!roster.length){
+        const empty=el('section',null,'vy-item');
+        empty.append(line(head(data.year+' 年 VVIP'),el('span','尚未建立名單','vy-tag')),
+          note('先查看福利與學員入口。待 '+(data.year-1)+' 年的逐筆實扣明細齊全，再試算滿 500 點的邀請名單。'),
+          note('只計 16、36、60、100 點卡的常態課實扣。前一年會員不會自動續會。'),
+          line(button('先看福利總覽',()=>goTab('guide'),true),button('匯入實扣明細',()=>goTab('points'))));
+        body.append(empty,head('開通順序'),note('核對全年實扣 → 邀請達標學員 → 登記接受 → 啟用名單'),
+          note('12 月提前選 1 月的課，依 12 月資格登記。1 月起的福利使用新年度名單。'));
+        return;
+      }
+      const names=new Map();
+      cand.forEach(p=>{const key=p.name.toLowerCase();names.set(key,(names.get(key)||0)+1);});
+      const joined=cand.filter(p=>p.state==='join').length;
+      const scope=data.published?'已啟用 · '+data.year+' 年 1 月 1 日至 12 月 31 日':
+        data.managed?'本年度尚未啟用，上一年度權益不會延續。':'目前沿用原選課名單。啟用年度名單後，只有接受邀請的會員能使用該年度福利。';
+      body.append(metrics([['符合資格',data.summary?cand.length:'—'],['待邀請',cand.filter(p=>p.state==='candidate').length],
+        ['接受邀請',joined],['年度會員',data.published?roster.length:'—']]),note(scope));
+      if(!data.published && joined){
+        body.append(button('啟用 '+joined+' 位年度會員',async()=>{
+          if(root.confirm('確定將 '+data.year+' 年的選課及福利改用這 '+joined+' 位會員？未接受邀請者無法使用。原紀錄會保留。'))
+            await mutate({action:'publish'});
+        },true));
+      }
+      if(!data.summary)body.append(button('匯入 '+(data.year-1)+' 年扣點明細',()=>{tab='points';setupNav();return draw();}));
+      const filter=el('input');filter.type='search';filter.placeholder='找姓名、Email 或 OB 編號';filter.setAttribute('aria-label',filter.placeholder);
+      const list=el('div');
+      body.append(note('提前選課依登記當月的會員資格。12 月可先登記次年 1 月課程，次年福利另計。'),head(data.published?'年度會員與邀請進度':'邀請進度'),filter,list);
+      function render(){
+        list.replaceChildren();
+        const match=p=>[p.name,p.email,p.obUserId].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase());
+        for(const p of cand.filter(match)){
+          const item=el('article',null,'vy-item');
+          const badge=el('strong',({candidate:'待邀請',invite:'已邀請',join:p.active?'會員':'已接受',stop:'已停用'})[p.state],'vy-tag');
+          item.append(line(badge,personDetails(p)));
+          if(names.get(p.name.toLowerCase())>1)item.append(note('同名會員 · OB '+p.obUserId+' · '+p.email));
+          const c=data.counts[p.memberId];
+          if(c){
+            item.append(note(Number(month.slice(5))+' 月選課 '+c.selected+' / 4　免費取消'+
+              (c.cancel==='cancelConfirm'?'已用':c.cancel==='cancelHold'?'已保留':'未用')+'　入會項目 '+c.used.length+' / 3'));
+          }
+          const actions=line();
+          function mark(action,label,warning){
+            actions.append(button(label,async()=>{
+              if(root.confirm(p.name+' · OB '+p.obUserId+'　'+warning))await mutate({action,memberId:p.memberId});
+            }));
+          }
+          if(['candidate','stop'].includes(p.state)){
+            actions.append(button('複製邀請',()=>copy(p.name+' 同學您好，恭喜您符合 '+data.year+' 年 VVIP 資格！我們想邀請您加入，享有每月優先登記 4 堂、免費自主練習 60 分鐘、符合條件的免費取消 1 次及指定管道周邊 95 折。願意加入請回覆我們，謝謝！')));
+            mark('invite','登記已邀請','確認已自行發出邀請？');
+          }
+          if(p.state==='invite')mark('join','確認接受','確認本人已接受邀請？');
+          if(p.active)actions.append(button('查看與使用福利',()=>showMember(p),true));
+          if(c?.openHolds?.length) {
+            item.append(note('尚有免費取消保留。完成核對後才能停用。'));
+            for(const key of c.openHolds)actions.append(button('處理 '+key+' 免費取消',()=>openCancellation(p.memberId,key)));
+          } else if(['join','invite'].includes(p.state))mark('stop','停用','確認停止這一年度的資格？');
+          item.append(actions);list.append(item);
+        }
+        if(!list.childElementCount)list.append(note(cand.length?'沒有符合條件的會員。':'尚未建立邀請名單。'));
+        if(!data.managed && roster.length){
+          list.append(head('原選課名單 · '+roster.length+' 人'));
+          for(const p of roster.filter(match))list.append(el('div',p.name+'　'+p.email,'vy-item'));
+        }
+      }
+      filter.addEventListener('input',render);render();
+    }
+    function showPoints(){
+      const yr=data.year-1;
+      body.append(head(yr+' 年 1–12 月 · 滿 500 點列入邀請'),
+        note('限 16、36、60、100 點卡。只計常態課實扣淨額，排除特別課、退點及取消。以預約編號去重。'),
+        note('請依範本準備每筆預約。課程類型填「常態課」等實際類型，狀態填「已扣點」「已退點」或「已取消」。不可用課程定價或整張卡的累計點數代替。'));
+      const file=el('input');file.type='file';file.accept='.csv,.xlsx';file.setAttribute('aria-label','上一年度扣點明細');
+      file.addEventListener('change',()=>{
+        if(preview){preview=null;while(body.childElementCount>4)body.lastChild.remove();}
+        status('');
+      });
+      body.append(line(button('下載 CSV 範本',()=>root.vvipDownloadPointsTemplate()),file,button('預覽試算',async()=>{
+        file.disabled=true;
+        try{
+          const rows=await root.vvipReadPointsFile(file.files[0],data.year);
+          const result=await read('preview',{rows});
+          preview={result,rows};body.replaceChildren();showPoints();
+        }finally{file.disabled=false;}
+      },true)));
+      if(!preview)return;
+      const {result:r,rows}=preview;
+      body.append(metrics([['已達標',r.eligibleCount+' 人'],['計入',r.counted+' 筆'],['已排除',r.excluded+' 筆'],['重複',r.duplicate+' 筆']]));
+      if(!r.finalizable)body.append(note(yr+' 年尚未結束，目前僅提供預覽。'));
+      if(r.missingMonths.length)body.append(note('明細未涵蓋 '+r.missingMonths.join('、')+' 月，請核對。'));
+      if(r.issueCount){
+        const problems=el('details');problems.open=true;
+        problems.append(el('summary','待核對 '+r.issueCount+' 筆（最多顯示 100 筆）'));
+        r.issues.forEach(i=>problems.append(note(i)));body.append(problems);
+      }
+      if(r.finalizable && !r.issueCount && !r.missingMonths.length && r.eligibleCount && !data.published && !data.people.some(p=>p.state!=='candidate')){
+        body.append(button('建立邀請名單',async()=>{
+          if(root.confirm('確認這份明細涵蓋 '+yr+' 全年？會保留 '+r.eligibleCount+' 位達標者的年度與各月統計，取代未邀請草稿，不會發送邀請。'))
+            await mutate({action:'import',digest:r.digest,rows,confirmed:true});
+        },true));
+      }
+      const search=el('input');search.type='search';search.placeholder='搜尋姓名、Email 或 OB 編號';
+      search.setAttribute('aria-label',search.placeholder);
+      const people=el('div');let shown=0,matches=r.people;
+      search.addEventListener('input',()=>{
+        const key=search.value.trim().toLowerCase();
+        matches=r.people.filter(p=>[p.name,p.email,p.obUserId].join(' ').toLowerCase().includes(key));
+        people.replaceChildren();shown=0;append();
+      });
+      const more=button('顯示更多',append);
+      function append(){
+        for(const p of matches.slice(shown,shown+50)){
+          people.append(line(el('span',p.eligible?'達標':p.issues.length?'待核對':r.finalizable&&!r.missingMonths.length?'未達標':'目前未滿','vy-tag'),personDetails(p)));
+        }
+        if(!matches.length)people.append(note(r.people.length?'查無符合條件的學員。':'沒有可列入的實扣明細。'));
+        shown+=50;more.hidden=shown>=matches.length;
+      }
+      body.append(search,people,more);append();
+    }
+    function practiceUnits(hour,halfHour){
+      const parts=[];
+      if(hour)parts.push('一般 2 點 × '+hour);
+      if(halfHour)parts.push('「原」1 點 × '+halfHour);
+      return parts.join(' ＋ ');
+    }
+    function practiceBreakdown(points){
+      if(!Number.isInteger(points)||points<=0)return '';
+      return practiceUnits(Math.floor(points/2),points%2);
+    }
+    async function chargeNotice(){
+      const day=practiceDay;
+      body.replaceChildren(head(day.replaceAll('-','/')+' 自主練習扣點核對'),
+        line(button('重新核對',chargeNotice,true),button('查看整月',()=>goTab('practice'))));
+      status('正在讀取最新登記與 OB 紀錄…');
+      const r=await read('practiceDay',{day});
+      if(!r || r.day!==day || !Array.isArray(r.items))throw Error('核對資料不完整，請重新整理。');
+      status('');
+      if(!r.items.length){
+        body.append(note('這一天目前沒有待核對的扣點。無須依舊訊息補扣。'));return;
+      }
+      body.append(metrics([['可能需補扣',r.dueCount+' 人'],['本日待核對上限',r.points+' 點'],['資料有差異',r.reviewCount+' 人']]),
+        note('OB 專用場次按月合計，無法對應每次練習。下方只列這一天的待辦，請先核對課卡實扣。此頁不會扣點。'));
+      const amount=n=>Number.isInteger(n)?n+' 點':'待查';
+      for(const item of r.items){
+        const card=el('section',null,'vy-item');
+        const missing=item.kind==='due' && Number.isInteger(item.points) && item.points>0;
+        card.append(head((item.name||'學員身分待查')+(item.vip?' · VVIP':'')),
+          el('strong',missing?'本日最多核對 '+amount(item.points)+' · '+practiceBreakdown(item.points):'資料有差異，先勿補扣'),
+          note(item.email||'請先核對學員身分'));
+        for(const s of item.slots)card.append(note(s.room+' 館 '+s.startTime+'–'+s.endTime+'　'+
+          (s.freeMinutes?'已抵 '+s.freeMinutes+' 分鐘　':'')+'試算 '+amount(s.points)));
+        card.append(note('當月試算 '+amount(item.monthDue)+' · OB 預約估算 '+amount(item.monthOb)));
+        if(item.reasons?.length)card.append(note(item.reasons.join('、')));
+        if(item.email)card.append(button('複製學員 Email',()=>copy(item.email)));
+        body.append(card);
+      }
+    }
+    function eveningControls(r){
+      const enabled=r.reminder===true;
+      const toggle=button(enabled?'停用晚間提醒':'啟用晚間提醒',async()=>{
+        if(root.confirm(enabled?'停止傳送自主練習扣點站內提醒給 Tako 老師？':'只在當晚有待核對的練習時，傳一則站內訊息給 Tako 老師？'))
+          await mutate({action:'setPracticeReminder',enabled:!enabled});
+      });
+      const panel=el('section',null,'vy-item');
+      panel.append(line(el('strong','Tako 晚間站內提醒 · '+(enabled?'已啟用':'已停用')),toggle),
+        note('台灣時間 23:05 起核對當日練習。僅有差額或資料需確認時才合併傳一則，不會自動扣點。'));
+      if(r.evening){
+        const text={sent:'已傳站內訊息',clear:'沒有待辦',running:'核對中',retry:'等待重試',
+          failed:'未完成，請手動核對',recipient:'請核對 Tako 的管理權限',roster:'尚待啟用名單',skipped:'本次略過'};
+        panel.append(line(note(r.evening.day+' · '+(text[r.evening.state]||'待確認')),
+          button('查看當日',()=>{practiceDay=r.evening.day;return chargeNotice();})));
+      }
+      return panel;
+    }
+    async function practice(liveCheck){
+      if(!data.canPractice)throw Error('需要課程與 VVIP 管理權限才能查看。');
+      const ready=data.published && data.members.length>0;
+      if(!ready){
+        body.append(head('自主練習 · '+month),note('本年度尚無啟用會員，暫不計算應扣點數或查詢 OB。'),
+          button('查看練習試算',()=>goTab('guide'),true));
+        return;
+      }
+      if(practiceDay)return chargeNotice();
+      const r=await read(liveCheck?'reconcile':'practice');
+      const total=(name,unit)=>{
+        const known=r.items.filter(i=>Number.isFinite(i[name]));
+        return !known.length&&r.items.length?'待核對':known.reduce((sum,i)=>sum+i[name],0)+unit;
+      };
+      const auto=button(r.auto?'停用凌晨核對':'啟用凌晨核對',async()=>{
+        if(root.confirm(r.auto?'要停止每日核對嗎？':'從 2027 年 1 月的練習開始，每日凌晨 2 時段自動比對 OB，僅記錄核對摘要，不會扣點或發通知。'))
+          await mutate({action:'setAuto',enabled:!r.auto});
+      });
+      body.replaceChildren(head('自主練習 · '+month),
+        note('只計已成立且已結束的練習，陪同者各自計算。VVIP 每月第一筆先抵 60 分鐘。'),
+        note('OB 小編專用課每小時用一般 2 點，多半小時用「原」1 點。90 分鐘一般為 3 點，VVIP 當月首次為 1 點。'),
+        eveningControls(r),line(button('核對 OB 場次',()=>practice(true),true),auto),
+        note('OB 欄依小編專用場次及預約估算，尚須核實課卡實扣。此處不會新增預約、扣點或退點。'));
+      if(r.last)body.append(note('上次自動核對 '+r.last.day+' · '+r.last.month+' '+r.last.status+
+        (r.last.count!=null?'，共 '+r.last.count+' 人，'+r.last.review+' 人待核對。':'')));
+      if(r.issues.length)body.append(el('p',r.issues.join('。'),'vy-error'));
+      body.append(metrics([['參與',r.items.length+' 人'],['福利折抵',total('freeMinutes',' 分')],['已知應扣',total('due',' 點')],['待核對',r.items.filter(i=>i.review).length+' 人']]));
+      const amount=v=>v==null?'待查':v+' 點';
+      for(const item of r.items){
+        const card=el('details',null,'vy-item');
+        card.append(el('summary',(item.name||'OB 學員')+(item.vip?' · VVIP':'')+'　應扣 '+amount(item.due)+'　OB '+amount(item.obPoints)+'　'+item.status));
+        card.append(note(item.email||'請核對身分'));
+        for(const s of item.slots){
+          const split=practiceBreakdown(s.points);
+          card.append(note(s.date+' '+s.room+' 館 '+s.startTime+'–'+s.endTime+'　'+
+            (s.freeMinutes?'抵 '+s.freeMinutes+' 分鐘　':'')+amount(s.points)+(split?'（'+split+'）':'')));
+        }
+        if(item.obUnits&&item.obPoints>0)
+          card.append(note('OB 預約明細　'+practiceUnits(item.obUnits.hour,item.obUnits.halfHour)+'，實扣仍須核對。'));
+        if(item.reasons.length)card.append(note(item.reasons.join('、')));
+        if(item.delta>0){
+          card.append(note('差 '+item.delta+' 點，可對照 '+practiceBreakdown(item.delta)+'。請先確認課卡實扣，避免重扣。'));
+          if(item.delta%2===1 && !r.sessions?.some(s=>s.classId==='176'))
+            card.append(note('本月未查到「原」補半小時場次，請核對。'));
+        }
+        if(item.delta<0)card.append(note('OB 多 '+(-item.delta)+' 點，請勿重扣。'));
+        body.append(card);
+      }
+      if(!r.items.length)body.append(note('目前沒有已結束、可列入核對的練習。'));
+    }
+    async function draw(){
+      body.replaceChildren();
+      if(tab==='guide')return showGuide();
+      if(tab==='points')return showPoints();
+      if(tab==='practice')return practice(false);
+      if(tab==='notice'){
+        const n=await read('notices');
+        root.vvipNoticeDesk(body,n.plan,n.entries,async input=>{
+          if(busy)throw Error('請稍候。');
+          let result;await safe(async()=>{result=await mutate(input);});return result;
+        });return;
+      }
+      const member=data.members.find(p=>p.memberId===selected);
+      if(member && selected)return showMember(member);
+      showList();
+    }
+    desk.append(line(button('返回選課管理',api.back),el('h2','年度會員與福利')),nav,message,body);
+    host.replaceChildren(desk);safe(refresh);
+  };
+})(typeof window==='undefined'?globalThis:window);

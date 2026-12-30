@@ -336,7 +336,7 @@
       : `<details class="task-overview-group" data-task-category="${group.tab}"><summary>${summary(group)}<i class="task-overview-chevron" data-lucide="chevron-down"></i></summary><div class="task-overview-body">${renderTaskOverviewPage(group.id, tasks, options)}</div></details>`).join('');
     const historyCount = overview.history.reduce((sum, month) => sum + month.count, 0);
     const history = historyCount ? `<details class="task-overview-history"><summary><i data-lucide="archive"></i><strong>歷史待核對</strong><span class="task-overview-count">${historyCount} 項</span><i class="task-overview-chevron" data-lucide="chevron-down"></i></summary><div class="task-overview-history-body">${overview.history.map(month => `<details class="task-overview-month"><summary>${escape(month.month.slice(0, 4))} 年 ${Number(month.month.slice(5))} 月<span>${month.count} 項</span></summary>${groups(month.groups)}</details>`).join('')}</div></details>` : '';
-    return warning + `<div class="task-overview">${overview.groups.length ? groups(overview.groups) : warning ? '' : state('目前沒有近期待辦事項。')}${history}</div>`;
+    return warning + `<div class="task-overview">${overview.groups.length ? groups(overview.groups) : warning || options.hasPriorityTask ? '' : state('目前沒有近期待辦事項。')}${history}</div>`;
   }
 
   function renderException(item, options = {}) {

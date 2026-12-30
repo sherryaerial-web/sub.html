@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="sherry-public-gateway-url" content="https://sherry-classroom-gateway.sherry-line-ai.workers.dev">
   <meta name="sherry-turnstile-site-key" content="0x4AAAAAAEt4XgXcZZjtHF9k">
-  <title>VVIP 優先選課意願登記 | Sherry Aerial Studio</title>
+  <title>VVIP 優先選課意願登記與會員福利 | Sherry Aerial Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&amp;family=Noto+Sans+TC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
@@ -73,6 +73,22 @@
     .state { margin-top:16px; padding:24px 14px; border:1px dashed #E1CEBA; border-radius:var(--radius); background:rgba(255,252,246,.72); color:var(--muted); text-align:center; }
     .state.error { border-style:solid; border-color:#d5aeb6; background:var(--coral-soft); color:var(--coral); }
     .helper { margin:8px 0 0; color:var(--muted); font-size:12px; }
+    .benefit-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 18px; }
+    .benefit-heading h3 { margin:0; }
+    .benefit-heading span,.benefit-grid dt,.benefit-grid small { color:var(--muted); font-size:13px; }
+    .benefit-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0 12px; }
+    .benefit-grid div { border-left:2px solid var(--line); padding:0 0 0 12px; }
+    .benefit-grid dd { margin:4px 0 0; color:var(--sea-dark); font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .benefit-grid small { display:block; margin-top:3px; font-weight:500; }
+    .benefit-info { border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
+    .benefit-info summary { min-height:44px; padding:12px 0 0; cursor:pointer; color:var(--sea-dark); font-weight:700; }
+    .benefit-info p { margin:8px 0 0; }
+    @media(max-width:620px) {
+      .benefit-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 8px; }
+      .benefit-grid div { padding-left:8px; }
+      .benefit-grid div:last-child { grid-column:1/-1; }
+      .benefit-grid dd { font-size:17px; }
+    }
     [hidden] { display:none !important; }
     @media (max-width:620px) { .page { padding:22px 14px 38px; } h2 { font-size:23px; } .member-form { grid-template-columns:1fr; } .member-form .button { width:100%; } #vvip-lookup-turnstile { overflow:hidden; } .toolbar { align-items:stretch; } .toolbar input { width:100%; } .course-item { grid-template-columns:auto minmax(0,1fr); } .course-badge { grid-column:2; max-width:none; text-align:left; } }
     :root { --ink:#482E2D; --muted:#785A4E; --sea:#873F3B; --sea-dark:#873F3B; --aqua:#F0DFCC; --line:#E1CEBA; --soft:#F7F1E8; --coral:#8f5f68; --coral-soft:#f4e6e8; --success:#77551F; --shadow:0 18px 48px rgba(72,46,45,.11); }
@@ -102,12 +118,63 @@
       background-position: right 10px center;
       background-size: 80px auto;
     }
+    .benefit-actions { display:flex; flex-wrap:wrap; gap:9px; padding:4px 0 14px; }
+    .benefit-actions a { display:inline-flex; justify-content:center; align-items:center; padding:9px 15px; min-height:44px; color:var(--sea-dark); border:1px solid var(--line); border-radius:11px; font-size:14px; font-weight:700; text-decoration:none; }
+    .benefit-actions a:first-child { background:var(--sea-dark); color:white; border-color:var(--sea-dark); }
+    .benefit-actions a:hover { text-decoration:underline; }
+    .member-help { color:var(--sea); font-size:14px; font-weight:700; text-underline-offset:3px; }
+    #vvip-desk { scroll-margin-top:14px; overflow-wrap:anywhere; }
+    #vvip-desk p { font-size:14px; color:var(--muted); line-height:1.65; margin:8px 0 12px; }
+    #vvip-desk a.button { text-decoration:none; }
+    #vvip-desk h3 { font-size:19px; }
+    #vvip-desk .button { font-size:15px; }
+    .desk-options { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+    .desk-line { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line); }
+    .desk-line strong { font-size:14px; color:var(--sea); }
+    .desk-check { padding:12px; margin:12px 0; border-radius:8px; background:var(--soft); }
+    .desk-check b { display:block; color:var(--sea); margin-bottom:6px; }
+    #vvip-desk-feedback:not(:empty) { margin-top:10px; color:var(--sea); font-weight:700; }
+    #vvip-desk-turnstile { margin-top:8px; max-width:100%; }
+    @media(max-width:620px) {
+      .desk-options .button { width:100%; }
+      .desk-line .button { flex:1 1 100%; }
+    }
+    .benefit-actions+p { color:var(--muted); margin:0 0 14px; line-height:1.6; font-size:13px; }
+    .benefit-info { padding:2px 0 6px; line-height:1.7; }
+    .benefit-grid { gap:10px; }
+    .benefit-grid div { background:var(--soft); border:0; border-radius:12px; padding:14px; }
+    .benefit-grid dd { font-size:21px; }
+    .benefit-grid small { font-size:12px; }
+    .benefit-history { border-top:1px solid var(--line); margin-top:6px; padding-top:15px; }
+    .benefit-history li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; line-height:1.65; overflow-wrap:anywhere; padding:10px 0; }
+    .benefit-history li strong { font-size:13px; color:var(--sea-dark); }
+    .page:has(#vvip-benefits:not([hidden])) .headline,
+    .page:has(#vvip-benefits:not([hidden])) .member-form+.helper { display:none; }
+    .page:has(#vvip-benefits:not([hidden])) .brand { margin-bottom:12px; }
+    .page:has(#vvip-benefits:not([hidden])) .member-form .summary-actions { margin:0; }
+    .page:has(#vvip-benefits:not([hidden])) #vvip-lookup-turnstile:empty { min-height:0; }
+    @media(max-width:620px) {
+      .benefit-grid div { padding:10px; }
+      .benefit-grid div:last-child dd { display:flex; align-items:center; flex-wrap:wrap; gap:0 12px; }
+      .benefit-grid dt { font-size:12px; }
+      .benefit-grid dd { font-size:18px; }
+      .benefit-heading span { font-size:12px; }
+      .benefit-actions a { flex:1 1 auto; padding:9px 10px; }
+      .member-form input { font-size:16px; }
+      .panel { padding:14px; }
+      .member-form .summary-actions:has(#vvip-change[hidden]) { display:none; }
+      .page:has(#vvip-benefits:not([hidden])) .member-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .page:has(#vvip-benefits:not([hidden])) .member-form label { grid-column:1/-1; }
+      .page:has(#vvip-benefits:not([hidden])) .member-form .button { padding:8px; font-size:13px; height:100%; }
+      .page:has(#vvip-benefits:not([hidden])) .member-form .summary-actions { align-self:stretch; }
+      .page:has(#vvip-benefits:not([hidden])) #vvip-lookup-turnstile { grid-row:2; max-width:100%; }
+    }
   </style>
 </head>
 <body>
   <main class="page">
-    <header class="brand"><div><h1>Sherry Aerial Studio</h1><p>VVIP 選課服務</p></div></header>
-    <section class="headline"><span class="eyebrow">VVIP Priority Selection</span><h2>VVIP 優先選課意願登記</h2><p class="lead">請使用在教室登記的 Email 收取驗證碼，即可查看本期課程與個人選課紀錄，最多登記三堂。</p></section>
+    <header class="brand"><div><h1>Sherry Aerial Studio</h1><p>VVIP 會員服務</p></div></header>
+    <section class="headline"><span class="eyebrow">VVIP MEMBER</span><h2 id="vvip-heading">我的福利與優先選課</h2><p class="lead">請使用在教室登記的 Email 收取驗證碼。選課期間以外也能查詢本月福利。優先選課每月最多登記四堂。</p><div id="vvip-entry"></div></section>
 
     <section class="panel">
       <form id="vvip-member-form" class="member-form">
@@ -120,12 +187,21 @@
           <button id="vvip-change" class="button secondary" type="button" hidden>重新驗證或切換 Email</button>
         </div>
       </form>
-      <p class="helper">選錯課程請直接聯絡教室，由管理員協助取消。</p>
+      <p class="helper">新年度名單啟用後，受邀並完成加入的會員才能收到驗證碼。若尚未開放，請等候社群公告。<a class="member-help" href="https://line.me/R/oaMessage/%40sherryaerial/?VVIP%20%E5%8D%94%E5%8A%A9" target="_blank" rel="noopener noreferrer">聯絡小編</a></p>
     </section>
 
     <div id="vvip-notice" class="notice" role="status" aria-live="polite"></div>
+    <section id="vvip-benefits" class="panel" aria-label="我的 VVIP 福利" hidden></section>
+    <section id="vvip-desk" class="panel" aria-label="會員預約服務" hidden>
+      <div id="vvip-desk-content"></div>
+      <div id="vvip-desk-turnstile" aria-label="預約服務人機驗證" hidden></div>
+      <div id="vvip-desk-feedback" role="status" aria-live="polite"></div>
+    </section>
     <section id="vvip-workspace" hidden>
-      <div class="toolbar"><input id="vvip-course-search" type="search" placeholder="搜尋課程或老師" aria-label="搜尋課程或老師"><span id="vvip-counter" class="counter">已選 0／3 堂</span></div>
+      <h3>優先選課</h3>
+      <p class="helper">每月可優先登記 4 堂，候補也計入。小編依登記順序協助預約，額滿依序候補。預約與課卡扣點請至 OB 確認。一般預約開放後，請先核對該堂取消費用。已申請免費取消的課請等候處理。</p>
+      <p id="vvip-deadline" class="helper"></p>
+      <div class="toolbar"><input id="vvip-course-search" type="search" placeholder="搜尋課程或老師" aria-label="搜尋課程或老師"><span id="vvip-counter" class="counter">已選 0／4 堂</span></div>
       <section id="vvip-summary" class="panel summary" hidden><h3>送出確認</h3><p id="vvip-summary-copy" class="helper"></p><ul id="vvip-summary-list" class="summary-list"></ul><div id="vvip-submit-turnstile" aria-label="人機驗證"></div><div class="summary-actions"><button id="vvip-submit" class="button" type="button">送出選課意願</button><button id="vvip-retry" class="button secondary" type="button" hidden>重新整理</button></div></section>
       <div id="vvip-course-area" class="course-area"></div>
     </section>
@@ -135,15 +211,19 @@
       requestVvipCode: { method: "POST", path: "/api/vvip/code", protected: true },
       getVvipSelection: { method: "POST", path: "/api/vvip/selection", protected: true },
       submitVvipSelection: { method: "POST", path: "/api/vvip/submit", protected: true },
+      vvipReservationDesk: { method: "POST", path: "/api/vvip/reservations", protected: true },
     };
-    const LIMIT = 3;
+    const LIMIT = 4;
     const state = { email: "", sessionToken: "", data: null, selectedCalendarIds: new Set(), existingCalendarIds: new Set() };
     const expandedVvipDates = new Set();
     const byId = (id) => document.getElementById(id);
     let lookupTurnstileWidgetId = null;
     let submitTurnstileWidgetId = null;
+    let deskWidgetId = null;
+    const desk = { pane:"", view:null, pending:false, uncertain:false };
     let lookupRevision = 0;
     let submitting = false;
+    let sessionTimer = null;
 
     function escapeHtml(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
     function showNotice(message, type = "") { const el = byId("vvip-notice"); el.textContent = message; el.className = `notice visible ${type}`; }
@@ -178,6 +258,10 @@
       const siteKey = getTurnstileSiteKey();
       if (!siteKey) throw new Error("服務尚未完成設定。");
       if (!globalThis.turnstile || typeof globalThis.turnstile.render !== "function") throw new Error("人機驗證尚未載入，請稍後再試。");
+      if (kind === "desk") {
+        if (deskWidgetId === null) deskWidgetId = globalThis.turnstile.render("#vvip-desk-turnstile", { sitekey:siteKey, action:"vvip_reservations", theme:"auto", size:"flexible" });
+        return deskWidgetId;
+      }
       if (kind === "lookup") {
         if (lookupTurnstileWidgetId === null) lookupTurnstileWidgetId = globalThis.turnstile.render("#vvip-lookup-turnstile", { sitekey: siteKey, action: "vvip_selection_lookup", theme: "auto" });
         return lookupTurnstileWidgetId;
@@ -189,6 +273,285 @@
     function resetVvipTurnstile(kind) { const id = kind === "lookup" ? lookupTurnstileWidgetId : submitTurnstileWidgetId; if (id !== null && globalThis.turnstile && typeof globalThis.turnstile.reset === "function") globalThis.turnstile.reset(id); }
     function initVvipTurnstile() { try { ensureVvipTurnstile("lookup"); ensureVvipTurnstile("submit"); } catch (_error) {} }
     globalThis.onSherryVvipTurnstileLoad = initVvipTurnstile;
+
+    function clearPersonalView() {
+      Object.assign(desk, { pane:"", view:null, pending:false, uncertain:false });
+      byId("vvip-entry").hidden = false;
+      byId("vvip-desk").hidden = true;
+      byId("vvip-desk-content").innerHTML = "";
+      byId("vvip-desk-feedback").textContent = "";
+      byId("vvip-desk-turnstile").hidden = true;
+      if (deskWidgetId !== null) globalThis.turnstile?.remove?.(deskWidgetId);
+      deskWidgetId = null;
+      state.data = null;
+      state.existingCalendarIds.clear();
+      state.selectedCalendarIds.clear();
+      expandedVvipDates.clear();
+      byId("vvip-benefits").hidden = true;
+      byId("vvip-workspace").hidden = true;
+      byId("vvip-summary").hidden = true;
+      byId("vvip-retry").hidden = true;
+      byId("vvip-course-search").value = "";
+      for (const id of ["vvip-benefits","vvip-course-area","vvip-summary-list"]) byId(id).innerHTML = "";
+      for (const id of ["vvip-counter","vvip-summary-copy","vvip-deadline"]) byId(id).textContent = "";
+    }
+    function endVvipSession(reason = "") {
+      ++lookupRevision;
+      globalThis.clearTimeout?.(sessionTimer);
+      sessionTimer = null;
+      clearPersonalView();
+      state.email = "";
+      state.sessionToken = "";
+      submitting = false;
+      byId("vvip-email").readOnly = false;
+      byId("vvip-email").value = "";
+      byId("vvip-code").value = "";
+      byId("vvip-code").required = false;
+      for (const id of ["vvip-resend","vvip-change","vvip-code-label"]) byId(id).hidden = true;
+      for (const id of ["vvip-resend","vvip-change","vvip-lookup","vvip-retry"]) byId(id).disabled = false;
+      byId("vvip-submit").textContent = "送出選課意願";
+      byId("vvip-lookup").textContent = "寄送驗證碼";
+      clearNotice();
+      if (reason) showNotice(reason, "error");
+      resetVvipTurnstile("lookup");
+      resetVvipTurnstile("submit");
+    }
+    function selectionUnavailable(data) {
+      return !data || data.selectionClosed === true || data.selectionEligible === false;
+    }
+    function closedRegistrationHistory(data) {
+      if (data.selectionClosed !== true || data.selectionEligible !== true || !Array.isArray(data.selections)) return "";
+      const records = data.selections.filter(row => row && typeof row === "object");
+      if (!records.length) return "";
+      const rows = records.map(row => {
+        const when = [row.date, row.time].map(escapeHtml).join(" ");
+        const status = escapeHtml(selectionStatusText(row) || (row.status === "待人工確認" ? "待小編確認" : "待核對"));
+        return `<li><span>${when}<br>${escapeHtml(row.courseName)} · ${escapeHtml(row.teacherName)}</span><strong>${status}</strong></li>`;
+      }).join("");
+      return `<section class="benefit-history"><h3>我的優先登記</h3><ul class="summary-list">${rows}</ul>
+        <p class="helper">目前僅供查閱。實際預約請以 OB 為準。已申請免費取消的課請等候處理。</p></section>`;
+    }
+    const obCalendar = '<a class="button secondary" href="https://liff.line.me/1596011743-xma7vY4W?url=/sherryaerialstudio/calendar" target="_blank" rel="noopener noreferrer">一般預約 · 前往 OB</a>';
+    const obFeeHint = "<p>在 OB「收件匣 → 即將到來課程」點開該堂，查看當下取消費用。顯示「可以」仍可能扣點。</p>";
+    const obFeeGuide = `${obFeeHint}
+      <p>尚未申請且明確免費，才可在一般預約開放後自行至 OB 操作，不占福利。若顯示「取消含罰則」、不可取消或費用不明，請勿確認。</p>
+      <div class="desk-options"><a class="button secondary" href="https://liff.line.me/1596011743-xma7vY4W?url=/sherryaerialstudio" target="_blank" rel="noopener noreferrer">開啟 OB 查看取消費用</a></div>`;
+    const practiceLink = '<a href="student-practice.html" target="_blank" rel="noopener noreferrer">預約自主練習</a>';
+    const supportLink = `<a class="member-help" href="https://line.me/R/oaMessage/%40sherryaerial/?${encodeURIComponent("VVIP 協助")}" target="_blank" rel="noopener noreferrer">聯絡小編</a>`;
+    function memberActions(benefit) {
+      const held = benefit?.cancellation === "held";
+      const cancel = held || desk.uncertain ? "查詢取消進度" : benefit?.cancellation === "available" ? "申請免費取消" : "";
+      return `<div class="benefit-actions"><a href="#book">課程預約</a>${practiceLink}${cancel ? `<a href="#cancel">${cancel}</a>` : ""}</div>
+        ${held ? "<p>免費取消額度已保留，仍待教室確認取消與退點。請勿自行退選或重複送出。</p>" : ""}`;
+    }
+    function hasMonthlyBenefits(b) {
+      return b?.active === true && /^20\d\d-(0[1-9]|1[0-2])$/.test(b.month) && b.month >= "2027-01" && b.expires === b.month.slice(0,4)+"-12-31";
+    }
+    const entryTitles = { book:"課程預約", cancel:"免費取消與退點", practice:"自主練習" };
+    function entryPane() {
+      const pane = globalThis.location?.hash?.slice(1);
+      return Object.hasOwn(entryTitles,pane) ? pane : "";
+    }
+    function explainEntry() {
+      const pane = entryPane();
+      byId("vvip-entry").hidden = pane === "cancel" && !!state.data;
+      byId("vvip-heading").textContent = entryTitles[pane] || "我的福利與優先選課";
+      byId("vvip-entry").innerHTML = pane === "book" ? `<p>優先選課請先驗證。一般預約可直接前往 OB。</p>${obCalendar}` :
+        pane === "practice" ? `<p>驗證後可查看本月免費時數，也能直接登記。</p><div class="benefit-actions">${practiceLink}</div>` :
+        pane === "cancel" ? obFeeHint+"<p>已送出申請請勿自行退選。驗證後可查進度，開啟此頁不會取消課程。</p>" : "";
+    }
+    function deskButton(action,label,secondary=false) {
+      return `<button type="button" class="button${secondary ? " secondary" : ""}" data-desk="${action}" ${desk.pending ? "disabled" : ""}>${label}</button>`;
+    }
+    function bookingPane(data,view) {
+      const priority = selectionUnavailable(data) ? "優先登記尚未開放或已截止。" :
+        `${Number.isInteger(data.count) ? "還可登記 "+Math.max(0,LIMIT-data.count)+" 堂。" : ""}額滿依序候補。`;
+      let body = `<p>每月 4 堂為優先登記名額，送出後計入。${priority}預約結果與課卡扣點以 OB 為準。</p>
+        <div class="desk-options">${!selectionUnavailable(data) ? deskButton("pick","前往優先選課") : ""}${obCalendar}</div>`;
+      if (view?.status === "bookings") {
+        body += `<p>${escapeHtml(view.message)}</p>`;
+        for (const item of view.items) {
+          const link = typeof item.calendarId === "string" && /^[1-9]\d{0,17}$/.test(item.calendarId)
+            ? `<a class="member-help" href="https://app.omceanbooking.com/SherryAerialStudio/calendar/${item.calendarId}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a>` : escapeHtml(item.label);
+          body += `<div class="desk-line">${link}<strong>${item.matched === true ? "OB 有本人課卡預約" : "尚未核對"}</strong></div>`;
+        }
+        body += "<p>這裡只比對本人預約。若尚未核對，請先查看 OB 的預約紀錄，避免重複預約。</p>";
+      }
+      if (data.count > 0 && data.selectionEligible !== false && hasMonthlyBenefits(data.benefits)) body += deskButton("bookings","核對優先登記與 OB 預約",true);
+      return body;
+    }
+    function cancelPane(b,view) {
+      if (!hasMonthlyBenefits(b)) return obFeeHint+"<p>本月會員資格尚未開通，請與小編確認。</p>";
+      if (desk.uncertain) return "<p>送出結果尚未確認。請先查詢進度，勿重複送出或自行退選。</p>"+deskButton("check","查詢申請進度");
+      if (b.cancellation === "held") {
+        const expired = Number.isFinite(b.cancelDeadlineMs) && b.cancelDeadlineMs > 0 && Date.now() > b.cancelDeadlineMs;
+        return `<div class="desk-check"><b>額度已保留，等待教室處理</b>${escapeHtml(b.cancelLabel)}
+          ${b.cancelDeadline ? `<br>辦理期限　${escapeHtml(b.cancelDeadline)}` : ""}</div>
+          <p>OB 取消與退點仍待核對。請勿自行退選，以免扣點。${expired ? "已過辦理期限仍未結案，請核對進度並聯絡小編。" : "若接近期限，請立即聯絡小編。"}</p>
+          ${deskButton("check","核對取消與退點進度")}`;
+      }
+      if (b.cancellation === "used") return `<div class="desk-check"><b>本月免費取消已使用</b>${escapeHtml(b.cancelLabel)}</div>${obFeeGuide}`;
+      if (b.cancellation !== "available") return obFeeHint+"<p>會員額度尚待核對，請聯絡小編。</p>";
+      if (view?.status === "preview") return `<div class="desk-check"><b>${escapeHtml(view.label)}</b>最晚須於 ${escapeHtml(view.deadline)} 完成取消</div>
+        <p>${escapeHtml(view.message)}</p><p>送出後將保留本月的 1 次額度，交由小編辦理。此時 OB 尚未取消，請勿自行退選。</p>
+        <div class="desk-options">${deskButton("request","確認申請免費取消")}${deskButton("back","返回重選",true)}</div>`;
+      if (view?.status === "choices" && view.items.length) return `<p>${escapeHtml(view.message)}</p>`+
+        view.items.map((item,i)=>`<div class="desk-line"><span>${escapeHtml(item.label)}</span>${deskButton("preview-"+i,"核對這堂",true)}</div>`).join("");
+      return `${desk.pending ? "" : obFeeGuide}
+        <p>需要使用福利時，每月可申請 1 次。須在開課至少 1 小時前完成取消，取消後仍須達最低開課人數。請預留小編處理時間。</p>
+        ${deskButton("list","查看本月可申請的預約")}`;
+    }
+    function renderDesk(message="") {
+      const data = state.data, panel = byId("vvip-desk");
+      panel.hidden = !state.sessionToken || !data || !desk.pane;
+      if (panel.hidden) return;
+      const {pane, view} = desk;
+      const b = data.benefits;
+      const challenge = pane === "book" ? data.count > 0 && data.selectionEligible !== false && hasMonthlyBenefits(b) :
+        pane === "cancel" && hasMonthlyBenefits(b) && (desk.uncertain || ["held","available"].includes(b.cancellation));
+      const free = hasMonthlyBenefits(b) && Number.isInteger(b.freeMinutes) && b.freeMinutes>=0 && b.freeMinutes<=60 ? `本月還有 ${b.freeMinutes} 分鐘免費時數。` : "本月免費時數待核對。";
+      const body = pane === "book" ? bookingPane(data,view) : pane === "cancel" ? cancelPane(b,view) :
+        `<p>${free}請填寫與 OB 相同的姓名和 Email。登記成立並結束後，按人折抵，超過免費時數每 30 分鐘 1 點。</p><div class="benefit-actions">${practiceLink}</div>`;
+      byId("vvip-desk-content").innerHTML = `<h3>${entryTitles[pane]}</h3>${body}<p>需要協助？${supportLink}</p>`;
+      byId("vvip-desk-turnstile").hidden = !challenge;
+      if (challenge && deskWidgetId === null) {
+        try { ensureVvipTurnstile("desk"); } catch (error) { message ||= error.message; }
+      }
+      byId("vvip-desk-feedback").textContent = message;
+    }
+    function openDesk(pane) {
+      if (!state.sessionToken || !state.data || desk.pending || submitting || byId("vvip-lookup").disabled || !Object.hasOwn(entryTitles,pane)) return;
+      desk.pane = pane;
+      desk.view = null;
+      renderDesk();
+      byId("vvip-desk").scrollIntoView({block:"start"});
+    }
+    // Only indices go into the DOM. A ticket stays in this session and is never
+    // put in the URL, the LINE draft, or the student's selection request.
+    function deskRequest(action) {
+      const data = state.data;
+      if (desk.pane === "book" && action === "bookings" && data.count > 0 && data.selectionEligible !== false && hasMonthlyBenefits(data.benefits)) return {operation:action};
+      if (desk.pane !== "cancel" || !hasMonthlyBenefits(data.benefits)) return;
+      if (desk.uncertain || data.benefits.cancellation === "held") return action === "check" ? {operation:action} : null;
+      if (data.benefits.cancellation !== "available") return;
+      if (action === "list") return {operation:action};
+      const view = desk.view;
+      if (view?.status === "choices" && /^preview-\d+$/.test(action)) {
+        const item = view.items[Number(action.slice(8))];
+        if (item) return {operation:"preview",ticket:item.ticket};
+      }
+      if (action === "request" && view?.status === "preview") return {operation:action,ticket:view.ticket};
+    }
+    function receiveDeskResult(op,result) {
+      const allowed = { bookings:["bookings"], list:["choices","held","used"], preview:["preview","held","used"], request:["held","used"], check:["available","held","used"] };
+      const text = value => typeof value === "string" && value.trim();
+      const ticket = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+      if (result?.status === "blocked") {
+        desk.view = null;
+        return result.message || "暫時無法核對，請更新福利與課程。";
+      }
+      if (!allowed[op].includes(result?.status) ||
+          (["bookings","choices"].includes(result.status) && (!Array.isArray(result.items) || result.items.some(item =>
+            !text(item?.label) || (op === "list" && !ticket(item.ticket))))) ||
+          (result.status === "preview" && (!ticket(result.ticket) || !text(result.label) || !text(result.deadline)))) {
+        throw new Error("未收到完整的核對結果，請重新查詢。");
+      }
+      if (["available","held","used"].includes(result.status)) {
+        const b = state.data.benefits;
+        const held = result.status === "held";
+        b.cancellation = result.status;
+        b.cancelLabel = result.status === "available" ? "" : result.label || (held ? desk.view?.label || b.cancelLabel : "");
+        b.cancelDeadlineMs = held ? result.cancelDeadlineMs ?? b.cancelDeadlineMs : null;
+        b.cancelDeadline = held ? result.deadline || desk.view?.deadline || b.cancelDeadline : "";
+        desk.uncertain = false;
+        desk.view = null;
+        renderVvipBenefits(state.data);
+        return result.message || "";
+      }
+      desk.view = result;
+      return op === "list" && !result.items.length ? result.message || "查無可申請的預約。" : "";
+    }
+    async function performDesk(action) {
+      if (!state.sessionToken || !state.data || desk.pending || submitting || byId("vvip-lookup").disabled) return;
+      if (action === "back") return openDesk("cancel");
+      if (action === "pick" && !selectionUnavailable(state.data)) {
+        byId("vvip-workspace").scrollIntoView({block:"start"}); return;
+      }
+      const params = deskRequest(action);
+      if (!params) return;
+      const revision = ++lookupRevision, sessionToken = state.sessionToken;
+      let sent = false, message = "";
+      desk.pending = true;
+      byId("vvip-lookup").disabled = byId("vvip-submit").disabled = true;
+      renderDesk(action === "request" ? "正在送出申請，請稍候…" : "正在核對，請稍候…");
+      try {
+        const token = getVvipTurnstileToken("desk");
+        if (!token) throw new Error("請先完成人機驗證。");
+        sent = true;
+        const result = await callVvipApi("vvipReservationDesk",{sessionToken,...params},token);
+        if (revision !== lookupRevision || sessionToken !== state.sessionToken) return;
+        message = receiveDeskResult(params.operation,result);
+      } catch (error) {
+        if (revision !== lookupRevision || sessionToken !== state.sessionToken) return;
+        if (/重新驗證|驗證已|未啟用|尚未開通|找不到 VVIP 名單|登入已|資格已/.test(error.message || "")) {
+          endVvipSession("請重新驗證 Email 後核對申請進度。"); return;
+        }
+        if (sent && action === "request") { desk.uncertain = true; desk.view = null; renderVvipBenefits(state.data); }
+        message = sent && action === "request" ? "" : error.message || "暫時無法查詢，請稍後再試。";
+      } finally {
+        if (revision === lookupRevision && sessionToken === state.sessionToken) {
+          desk.pending = false;
+          byId("vvip-lookup").disabled = false;
+          if (!selectionUnavailable(state.data)) renderSummary();
+          if (sent && deskWidgetId !== null) globalThis.turnstile?.reset?.(deskWidgetId);
+          renderDesk(message);
+          if (sent) byId("vvip-desk").scrollIntoView({block:"start"});
+        }
+      }
+    }
+    function renderVvipBenefits(data) {
+      const panel = byId("vvip-benefits");
+      panel.hidden = true;
+      panel.innerHTML = "";
+      if (!state.sessionToken || !data) return;
+      const b = data.benefits;
+      const validMonth = month => typeof month === "string" && /^20\d\d-(0[1-9]|1[0-2])$/.test(month);
+      const label = month => validMonth(month) ? `${month.slice(0,4)} 年 ${Number(month.slice(5))} 月` : "本期";
+      const active = hasMonthlyBenefits(b);
+      const count = data.count;
+      const known = data.selectionEligible !== false && Number.isInteger(count) && count >= 0 && count <= LIMIT;
+      const remaining = data.selectionEligible === false ? "尚未開通" : known ? `剩 ${LIMIT-count} 堂` : "待核對";
+      const used = known ? `已登記 ${count}／${LIMIT} 堂${data.selectionClosed ? " · 未開放" : ""}` : "";
+      const selection = `<div><dt>${label(data.month)} 優先選課</dt><dd>${remaining}<small>${used}</small></dd></div>`;
+      if (!active) {
+        panel.innerHTML = `<h3>我的 VVIP 福利</h3><p class="helper">年度福利從 2027 年 1 月起計算。若未顯示本月額度，請聯繫官方 LINE 核對。</p>${known ? `<dl class="benefit-grid">${selection}</dl>` : ""}${memberActions()}${supportLink}`;
+      } else {
+        const free = b.freeMinutes;
+        const verified = Number.isInteger(free) && free >= 0 && free <= 60;
+        const practice = !verified ? "待核對" : free === 0 ? "已用完" : `剩 ${free} 分鐘`;
+        const cancel = desk.uncertain ? "待核對" : b.cancellation === "available" ? "剩 1 次" : b.cancellation === "held" ? "保留中" : b.cancellation === "used" ? "已使用" : "待核對";
+        const result = (flag,yes) => flag === true ? yes : flag === false ? "尚未登記" : "待核對";
+        panel.innerHTML = `<div class="benefit-heading"><h3>${label(b.month)} 我的福利</h3><span>會員效期至 ${b.expires.replaceAll("-","/")}</span></div>
+          <dl class="benefit-grid">
+            <div><dt>免費自主練習</dt><dd>${practice}<small>${verified ? `已折抵 ${60-free}／60 分鐘` : "時數確認中"}</small></dd></div>
+            <div><dt>免費取消退點</dt><dd>${cancel}<small>${b.cancellation==="held" ? "等待確認退點" : "每月 1 次"}</small></dd></div>
+            ${selection}
+          </dl>
+          ${memberActions(b)}
+          <details class="benefit-info"><summary>福利使用方式與領取紀錄</summary>
+            <p>每月首次成立的自主練習結束後，自動折抵 60 分鐘。其餘時間每 30 分鐘 1 點，陪同者分開計算。例如本月首次練習 90 分鐘，折抵後只需 1 點。若有疑問，請聯繫官方 LINE。</p>
+            <p>免費取消每月 1 次，請預留客服核對時間。須在開課前至少 1 小時完成取消，且剩餘人數仍達開課門檻。</p>
+            <p>向官方 LINE、雪莉老師或 Tako 店長購買周邊享 95 折，向其他老師購買為原價。</p>
+            <p>週年慶與回饋活動會提前在 VVIP 社群公告。</p>
+            <p>記名會員卡　${result(b.card,"已領取")}<br>入會禮　${result(b.welcome,"已領取")}<br>專屬社群　${result(b.community,"已加入")}</p>
+          </details>`;
+      }
+      if (validMonth(data.month)) {
+        const history = closedRegistrationHistory(data);
+        if (history) panel.innerHTML += history;
+      }
+      panel.hidden = false;
+    }
 
     function getAllSelectedIds() { return new Set([...state.existingCalendarIds, ...state.selectedCalendarIds]); }
     function getSelectedCount() { return getAllSelectedIds().size; }
@@ -229,25 +592,43 @@
       const checked = state.selectedCalendarIds.has(course.calendarId);
       const atLimit = getSelectedCount() >= LIMIT && !checked;
       const disabled = submitting || existing || atLimit;
-      const badge = existing ? '<span class="course-badge selected">已選過</span>' : atLimit && !checked ? '<span class="course-badge">已達三堂上限</span>' : '<span class="course-badge">可登記</span>';
+      const badge = existing ? '<span class="course-badge selected">已選過</span>' : atLimit && !checked ? '<span class="course-badge">已達四堂上限</span>' : '<span class="course-badge">可登記</span>';
       const leaveDetail = course.leaveLabel && !isVvipSpecialCourse(course) ? `<span class="course-leave-status">${escapeHtml(course.leaveLabel)}</span>` : "";
       return `<label class="course-item"><input class="vvip-course-checkbox" type="checkbox" value="${escapeHtml(course.calendarId)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}><span><span class="course-time">${escapeHtml(course.time)}</span><span class="course-name">${escapeHtml(course.courseName)}</span><span class="course-teacher">${escapeHtml(course.teacherName)}</span>${leaveDetail}</span>${badge}</label>`;
+    }
+    function selectionStatusText(course) {
+      if (isCancelledVvipCourse(course)) return "課程已取消";
+      if (course.status === "已確認") return "小編已確認，預約以 OB 為準";
+      if (course.waitlist > 0) return `暫列候補第 ${course.waitlist} 位`;
+      return course.position > 0 ? `登記第 ${course.position} 位，待小編確認` : "";
     }
     function renderSummary() {
       const summary = byId("vvip-summary");
       const selected = selectedCourses();
       const displayed = selected.length ? selected : (state.data.selections || []);
       summary.hidden = !state.data;
+      byId("vvip-deadline").textContent = state.data.closeAt
+        ? `${state.data.month} 選課截止時間　${state.data.closeAt}（台灣時間）`
+        : "請依社群公告的截止時間完成登記。";
       byId("vvip-summary-copy").textContent = selected.length ? `本次新增 ${selected.length} 堂，送出後累積 ${getSelectedCount()}／${LIMIT} 堂。` : `目前累積 ${getSelectedCount()}／${LIMIT} 堂，可勾選課程後送出。`;
-      byId("vvip-summary-list").innerHTML = displayed.map((course) => `<li>${escapeHtml(course.date)} ${escapeHtml(course.time)}｜${escapeHtml(course.courseName)}｜${escapeHtml(course.teacherName)}${isCancelledVvipCourse(course) ? '<strong class="course-cancelled-status">課程已取消</strong>' : ""}</li>`).join("") || '<li>本次尚未勾選新課程。</li>';
-      byId("vvip-submit").disabled = submitting || !selected.length;
+      byId("vvip-summary-list").innerHTML = displayed.map((course) => `<li>${escapeHtml(course.date)} ${escapeHtml(course.time)}｜${escapeHtml(course.courseName)}｜${escapeHtml(course.teacherName)}${selectionStatusText(course) ? `<strong class="course-cancelled-status">${escapeHtml(selectionStatusText(course))}</strong>` : ""}</li>`).join("") || '<li>本次尚未勾選新課程。</li>';
+      byId("vvip-submit").disabled = submitting || desk.pending || !selected.length;
     }
-    function renderWorkspace() { byId("vvip-workspace").hidden = false; byId("vvip-course-search").value = ""; renderCounter(); renderCourses(); renderSummary(); }
+    function renderWorkspace() {
+      byId("vvip-entry").hidden = entryPane() === "cancel";
+      desk.view = null;
+      renderDesk();
+      renderVvipBenefits(state.data);
+      byId("vvip-workspace").hidden = selectionUnavailable(state.data);
+      if (selectionUnavailable(state.data)) return;
+      byId("vvip-course-search").value = "";
+      renderCounter(); renderCourses(); renderSummary();
+    }
 
     async function lookupVvip(event, resend = false) {
       event.preventDefault();
       const button = byId("vvip-lookup");
-      if (submitting || button.disabled) return;
+      if (submitting || desk.pending || button.disabled || (resend && state.sessionToken)) return;
       const revision = ++lookupRevision;
       const input = byId("vvip-email");
       const email = state.email || input.value.trim();
@@ -266,7 +647,7 @@
           byId("vvip-code").required = true;
           byId("vvip-resend").hidden = false;
           byId("vvip-change").hidden = false;
-          button.textContent = "驗證並查看課程";
+          button.textContent = "驗證並查看福利與課程";
           showNotice("若此 Email 已登記，您會收到六位數驗證碼，10 分鐘內有效。若未收到，請檢查垃圾郵件或聯絡教室。");
           byId("vvip-code").focus();
           return;
@@ -274,20 +655,35 @@
         const credentials = state.sessionToken ? { sessionToken: state.sessionToken } : { email, code: byId("vvip-code").value.trim() };
         const data = await callVvipApi("getVvipSelection", credentials, token);
         if (revision !== lookupRevision) return;
+        if (!data || typeof data.sessionToken !== "string" || !data.sessionToken) throw new Error("請重新驗證 Email。");
+        const pane = credentials.sessionToken ? desk.pane : entryPane();
+        clearPersonalView();
+        desk.pane = pane;
         state.sessionToken = data.sessionToken;
+        if (!credentials.sessionToken) {
+          globalThis.clearTimeout?.(sessionTimer);
+          sessionTimer = globalThis.setTimeout?.(() => endVvipSession("驗證已到期，請重新驗證 Email。"), 30*60*1000);
+        }
         byId("vvip-code").value = "";
         byId("vvip-code").required = false;
         byId("vvip-code-label").hidden = true;
         byId("vvip-resend").hidden = true;
-        button.textContent = "重新載入課程";
+        button.textContent = "更新福利與課程";
         state.data = data;
         state.selectedCalendarIds = new Set();
-        state.existingCalendarIds = new Set((data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
+        state.existingCalendarIds = new Set((selectionUnavailable(data) ? [] : data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
         expandedVvipDates.clear();
         renderWorkspace();
-        showNotice(`已載入 ${data.month} 課程。目前已累積 ${data.count} 堂。`, "success");
+        if (data.selectionEligible === false) showNotice(`${data.month} 優先選課資格尚未開通。`);
+        else if (data.selectionClosed) showNotice(`${data.month} 優先選課尚未開放或已截止。`);
+        else showNotice(`已載入 ${data.month} 課程。目前已累積 ${data.count} 堂。`, "success");
+        if (pane) byId("vvip-desk").scrollIntoView({block:"start"});
       } catch (error) {
         if (revision !== lookupRevision) return;
+        if (state.sessionToken && /重新驗證|驗證已|未啟用|尚未開通|找不到 VVIP 名單|登入已|無效|資格已/.test(error.message || "")) {
+          endVvipSession("請重新驗證 Email。"); return;
+        }
+        if (state.sessionToken) clearPersonalView();
         const message = /尚未開放|截止/.test(error.message || "")
           ? "本期選課尚未開放或已截止。"
           : (error.message || "暫時無法載入，請稍後重試。");
@@ -303,18 +699,22 @@
     }
 
     function changeSelection(event) {
-      if (submitting) return;
+      if (submitting || selectionUnavailable(state.data)) return;
       const input = event.target.closest ? event.target.closest(".vvip-course-checkbox") : null;
       if (!input) return;
+      if (input.checked && (state.existingCalendarIds.has(input.value) || getSelectedCount() >= LIMIT)) {
+        input.checked = false;
+        return;
+      }
       if (input.checked) state.selectedCalendarIds.add(input.value); else state.selectedCalendarIds.delete(input.value);
       renderCounter(); renderCourses(); renderSummary();
     }
 
     async function submitVvipSelection() {
       const ids = [...state.selectedCalendarIds];
-      if (submitting || !ids.length) return;
+      if (submitting || desk.pending || !ids.length || selectionUnavailable(state.data)) return;
       // A reload that started before this submission cannot describe its result.
-      ++lookupRevision;
+      const revision = ++lookupRevision;
       submitting = true;
       if (byId("vvip-lookup").disabled) resetVvipTurnstile("lookup");
       const locked = ["vvip-lookup", "vvip-retry", "vvip-resend", "vvip-change"];
@@ -328,6 +728,7 @@
         const choices = selectedCourses();
         if (choices.length !== ids.length) throw new Error("課程已異動，請重新整理後再送出。");
         const data = await callVvipApi("submitVvipSelection", { sessionToken: state.sessionToken, calendarIds: choices }, token);
+        if (revision !== lookupRevision) return;
         const saved = (data.selections || []).filter((item) => !isCancelledVvipCourse(item));
         const verifiedIds = new Set(saved.map((item) => item.calendarId));
         if (!choices.every(choice => saved.some(item =>
@@ -335,14 +736,22 @@
         ))) {
           throw new Error("系統尚未確認全部課程，請保留畫面並再試一次。");
         }
+        if (data.benefits === undefined && state.data?.benefits && state.data.month === data.month) {
+          data.benefits = state.data.benefits;
+        }
         state.data = data; state.selectedCalendarIds = new Set(); state.existingCalendarIds = verifiedIds;
         renderWorkspace();
-        showNotice(`已確認選課成功，目前累積 ${data.count}／${LIMIT} 堂。不代表正式保留名額。`, "success");
+        showNotice(`已收到選課意願，目前累積 ${data.count}／${LIMIT} 堂。不代表正式保留名額。`, "success");
         byId("vvip-summary").scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (error) {
+        if (revision !== lookupRevision) return;
+        if (/重新驗證|驗證已|未啟用|尚未開通|找不到 VVIP 名單|登入已|資格已/.test(error.message || "")) {
+          endVvipSession("請重新驗證 Email 後核對選課紀錄。"); return;
+        }
         byId("vvip-retry").hidden = false;
         showNotice(`${error.message || "送出失敗。"} 已保留目前勾選，請重試或重新整理。`, "error");
       } finally {
+        if (revision !== lookupRevision) return;
         submitting = false;
         locked.forEach(id => { byId(id).disabled = false; });
         setBusy(button, false, "");
@@ -352,6 +761,16 @@
       }
     }
 
+    explainEntry();
+    globalThis.addEventListener?.("hashchange", () => { explainEntry(); openDesk(entryPane()); });
+    byId("vvip-benefits").addEventListener("click", event => {
+      const anchor = event.target.closest('a[href^="#"]');
+      if (anchor) { event.preventDefault(); openDesk(anchor.hash.slice(1)); }
+    });
+    byId("vvip-desk").addEventListener("click", event => {
+      const button = event.target.closest("[data-desk]");
+      if (button) performDesk(button.dataset.desk);
+    });
     byId("vvip-member-form").addEventListener("submit", lookupVvip);
     byId("vvip-course-search").addEventListener("input", renderCourses);
     byId("vvip-course-area").addEventListener("click", (event) => { const button = event.target.closest ? event.target.closest("[data-vvip-date-toggle]") : null; if (button) toggleVvipDate(button.dataset.vvipDateToggle); });
@@ -359,7 +778,8 @@
     byId("vvip-submit").addEventListener("click", submitVvipSelection);
     byId("vvip-retry").addEventListener("click", () => byId("vvip-member-form").requestSubmit());
     byId("vvip-resend").addEventListener("click", (event) => lookupVvip(event, true));
-    byId("vvip-change").addEventListener("click", () => location.reload());
+    byId("vvip-change").addEventListener("click", () => { endVvipSession(); byId("vvip-email").focus(); });
+    globalThis.addEventListener?.("pagehide", () => endVvipSession());
   </script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSherryVvipTurnstileLoad&amp;render=explicit" async defer></script>
 </body>

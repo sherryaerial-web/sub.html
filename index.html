@@ -3064,10 +3064,10 @@
     <p role="status" aria-live="polite"></p>
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
-  <link rel="stylesheet" href="classroom-tools.css?v=20261230-member">
-  <script src="classroom-course-tools.js?v=20261231-leave"></script>
+  <link rel="stylesheet" href="classroom-tools.css?v=20261231-medical">
+  <script src="classroom-course-tools.js?v=20261231-medical"></script>
   <script src="classroom-finance-tools.js?v=20261230-vvip"></script>
-  <script src="classroom-personal-tools.js?v=20261231-leave"></script>
+  <script src="classroom-personal-tools.js?v=20261231-medical"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="assets/xlsx.full.min.js"></script>
@@ -13137,7 +13137,7 @@
       const detail = !due ? "辦理期限待核對" : pending.deadline < Date.now()
         ? `最早一筆已逾期（${due}），僅核對紀錄` : `最早辦理期限 ${due}（台灣時間）`;
       return `<button type="button" class="ig-reminder" data-vvip-pending-month="${pending.month}">
-        <i data-lucide="clock-alert"></i><span><strong>${pending.leaves ? (pending.leaves === pending.count ? "一般請假待審核" : "一般請假與免費取消待核對") : "VVIP 免費取消待核對"} · ${pending.count} 筆</strong>
+        <i data-lucide="clock-alert"></i><span><strong>${pending.leaves ? (pending.leaves === pending.count ? "請假待審核" : "請假與免費取消待核對") : "VVIP 免費取消待核對"} · ${pending.count} 筆</strong>
         <span>${escapeHtml(detail)} · 查看待辦</span></span><i data-lucide="chevron-right"></i></button>`;
     }
 

@@ -2776,7 +2776,7 @@
       const stage=select('試算福利狀態',[['first','本月第一次'],['used','本月已用完']],'first',recalculate);
       practiceDemo.append(line(duration,stage),result);recalculate();
       entry('免費取消與退點','學員傳「VVIP 取消」給官方 LINE，登入會員中心選課。只有確認申請免費取消後才保留額度。店長須在開課前至少 1 小時到 OB 核實人數，退選後仍達開課門檻才能辦理退選退點。逾時請只查紀錄。學員申請須先核對、確認使用免費額度，收到 OB 退點後才會自動核銷。尚未確認用途及管理端保留須手動核對。未結案時請核對退點或確認未辦理後解除保留。');
-      entry('病假處理','病假不扣免費取消額度。若已有保留，請先轉病假再至 OB 處理。即時核對人數，若退選後不足，須至少提前 2 小時完成請假。關課後先核實授課老師和其他學員都已收到通知，OB 已通知的對象不用重發。就醫證明可稍後由官方 LINE 補交，進度可分次儲存。');
+      entry('病假處理','病假不扣免費取消額度。若已有保留，請先轉病假。先在官方 LINE 核實就醫證明並登記，只有學員主動說明當下無法就醫，才由 Tako 逐筆決定是否同意後補。退選後人數不足時，須至少提前 2 小時完成請假。關課後核實老師和其他學員的通知，OB 已通知的對象不用重發。證明核實後才能結案。');
       entry('周邊折扣','在官方 LINE 或現場向雪莉、Tako 購買享 95 折。其他老師現場販售照原價。登記時以單號防止重複。');
       entry('會員卡、禮物與社群','每年記名卡、入會禮、加入專屬社群各登記一次。另可按活動登記回饋小禮。');
       entry('活動預告','週年慶等活動在對外公開前先通知 VVIP 社群。「社群公告」可整理文稿和時間，發出後再登記。');
@@ -2804,7 +2804,8 @@
           const member=members.get(item.memberId);
           const card=el('article',null,'vy-item');
           const low=general && item.belowMinimum;
-          const expired=item.expired || !Number.isFinite(item.time) || Date.now()>item.time-(low?7200000:3600000);
+          const due=item.time-(low?7200000:3600000);
+          const expired=item.expired || !Number.isFinite(item.time) || (general&&!low?Date.now()>=due:Date.now()>due);
           const badge=el('span',general?(item.medical?'病假':'一般請假'):item.source==='member'?'學員申請':'管理端保留','vy-tag');
           const timing=general?(item.progress?'上次核對期限 ':'申請時期限 '):'辦理期限 ';
           const title=general?'查看請假審核':'查看退點核對';
@@ -2813,8 +2814,10 @@
           card.append(line(badge,el('strong',member.name),note('OB '+member.obUserId)),el('strong',item.label),
             line(el('span',timing+item.deadline,'vy-note'),
               expired&&!item.processed?el('strong','已逾時，僅核對紀錄','vy-error'):el('span',general?'待審核':'待核對','vy-tag'),open));
+          if(item.deadlineNeedsReview===true && !expired && !item.processed)
+            card.append(el('strong','同堂另有申請，期限可能提前，請立即核對 OB。','vy-error'));
           if(general && (item.medical||item.progress)){
-            const {closed,teacher,students,proof}=item.progress||{};
+            const {closed,teacher,students,proof,deferred}=item.progress||{};
             const done=[],todos=[];
             if(low||closed||teacher||students){
               if(closed)done.push('已確認關課');else todos.push('核對人數與關課');
@@ -2822,7 +2825,10 @@
               if(students)done.push('已通知學員');else todos.push('核對學員通知');
             }else if(item.processed)done.push('已核對退選');
             else todos.push('核對 OB');
-            if(proof)done.push('已收證明');else todos.push('補就醫證明');
+            if(deferred===true)done.push('Tako 已同意本次後補');
+            if(proof)done.push('已核實就醫證明');
+            else if(deferred===true)todos.push('追蹤補交就醫證明');
+            else todos.unshift('核實就醫證明');
             if(done.length)card.append(note(done.join('、')));
             card.append(note(todos.length?'待處理 · '+todos.join('、'):'待核對結案'));
           }

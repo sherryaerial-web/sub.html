@@ -786,7 +786,7 @@
     ];
     const progressLabels=[
       ['closed','已確認關課'],['teacher','已通知授課老師'],
-      ['students','已通知其他學員'],['proof','已收到補交的就醫證明']
+      ['students','已通知其他學員'],['proof','已核實就醫證明']
     ];
     const messages={active:'本人仍在正取名單',removed:'本人已退選',closed:'OB 已關課'};
     function reviewPanel(section,ref,render){
@@ -806,7 +806,9 @@
           throw Error('OB 資料不完整，請重新核對。');
         const valid=()=>revision===current && Date.now()>=started && Date.now()-started<60000 && zone.isConnected;
         if(!valid())throw Error('核對結果已過期，請重新確認。');
-        const expired=()=>review.expired===true || checkedAt+Math.max(0,Date.now()-started)>deadlineMs;
+        // When a closure is needed, the exact two-hour boundary is still valid.
+        const expiresAt=deadlineMs+(review.belowMinimum?1:0);
+        const expired=()=>review.expired===true || checkedAt+Math.max(0,Date.now()-started)>=expiresAt;
         const box=node('div',null,'vvb-stage');
         const enrollment=counts?(state==='active'?'退選後':'目前')+'剩 '+after+' 人，最低 '+minimum+' 人。':
           Number.isInteger(minimum)&&minimum>0?'原最低開課 '+minimum+' 人。':'';
@@ -817,18 +819,20 @@
         const markLate=()=>{if(valid())timing.textContent='已逾時，請勿再退選或退點，僅核實及補登已辦理的紀錄。';};
         box.append(timing);
         if(expired())markLate();
-        else if(deadlineMs-checkedAt<60000)root.setTimeout?.(markLate,Math.max(0,deadlineMs-checkedAt-(Date.now()-started)+1));
+        else if(expiresAt-checkedAt<60000)root.setTimeout?.(markLate,Math.max(0,expiresAt-checkedAt-(Date.now()-started)));
         const ensure=()=>{
           if(!valid())throw Error('核對結果已過期，請先即時核對 OB。');
         };
-        const recheck=async send=>{
+        const recheck=async (send,approval=false)=>{
           if(!zone.isConnected||current!==revision)throw Error('此畫面已失效，請重新核對。');
-          if(valid())return;
-          // Preserve unsaved checkmarks on an idle screen. Replay a read only
-          // for expired views before saving. The write also verifies OB live.
+          if(valid()&&!approval)return;
+          // Keep unsaved progress after idle. An exception always needs a fresh
+          // check, even if the earlier review is less than a minute old.
           const fresh=await send({action:'leaveInspect',ref});
           if(!zone.isConnected||current!==revision||
             ['state','after','minimum','deadlineMs','needsClosure','otherPending'].some(k=>fresh[k]!==review[k])||
+            (approval && (fresh.canApproveDeferral!==true || fresh.expired===true || !Number.isFinite(fresh.checkedAt) || fresh.checkedAt>fresh.deadlineMs)) ||
+            fresh.progress?.deferred!==review.progress?.deferred ||
             progressLabels.some(([k])=>!!fresh.progress?.[k]!==!!review.progress?.[k]))
             throw Error('預約、人數或進度已改變，尚未儲存。請重新核對。');
         };
@@ -868,17 +872,23 @@
       const isMedical=detail.medical===true;
       const leave=section((isMedical?'病假':'一般請假')+(closed.has(ref)?' · 已結案':'待審核')+' · '+detail.label,!closed.has(ref));
       leave.body.append(node('small','本筆不占 VVIP 免費取消額度。'));
+      const recorded=saved.get(ref)||{};
+      if(recorded.deferred===true)leave.body.append(node('strong','Tako 已同意本次後補'+
+        (recorded.proof?'，證明已核實。':closed.has(ref)?'。':'，待收就醫證明。')));
       if(closed.has(ref)){
         leave.body.append(node('strong',outcomes.find(o=>o[0]===closed.get(ref))?.[1] || '已登記處理結果'));
         continue;
       }
       const cutoff=detail.deadlineMs ?? detail.time-(detail.belowMinimum?7200000:3600000);
-      const expired=()=>!Number.isFinite(cutoff) || Date.now()>cutoff || (pending?.ref===ref && pending.expired);
+      const expired=()=>!Number.isFinite(cutoff) || (detail.belowMinimum?Date.now()>cutoff:Date.now()>=cutoff) || (pending?.ref===ref && pending.expired);
       const count=Number.isInteger(detail.after) && Number.isInteger(detail.minimum)?
         '申請時試算退選後剩 '+detail.after+' 人，最低開課 '+detail.minimum+' 人。':'';
       leave.body.append(node('small',count+'申請時期限 '+detail.deadline+(expired()?'（已逾時）':'')+'。請先核對 OB 最新人數與紀錄。'),
-        node('small','若退選後人數不足，須至少提前 2 小時完成請假。關課後先確認通知，再由官方 LINE 補收就醫證明即可。'));
-      const recorded=saved.get(ref)||{};
+        node('small','若退選後人數不足，須至少提前 2 小時完成請假。關課後請確認已通知授課老師和其他學員。'));
+      if(pending?.ref===ref && pending.deadlineNeedsReview===true && !expired() && !pending.processed)
+        leave.body.append(node('strong','同堂另有申請，期限可能提前，請立即核對 OB。'));
+      if(isMedical && recorded.proof!==true && recorded.deferred!==true)
+        leave.body.append(node('strong','請先在官方 LINE 核實就醫證明，按「即時核對 OB」後登記收件。'));
       const done=progressLabels.filter(([key])=>recorded[key]===true).map(([,label])=>label);
       if(done.length)leave.body.append(node('strong','已儲存 · '+done.join('、')));
       let verified=null,checkCurrent=null,late=expired,unsaved=()=>false;
@@ -888,11 +898,13 @@
         const need=closedClass || review.needsClosure || review.belowMinimum || progress.closed;
         const fields=progressLabels.filter(([key])=>key==='proof'||closedClass||need);
         const controls={};
+        const awaitingProof=isMedical && progress.proof!==true && progress.deferred!==true;
         if(closedClass){
           box.append(node('small','請核實 OB 是否已自動通知老師、其他學員。已通知的對象直接勾選，請勿重發。'));
         }else if(review.state==='active'){
           box.append(node('small',isLate()?'請核對 OB 是否已在期限內辦理，勿新增退選。':
-            need?'請核對整堂課的人數和其他申請，依規定在 OB 處理後重查。':'請先核實病假，再於期限內到 OB 辦理該學員退選。'));
+            awaitingProof?'先核實並儲存就醫證明，再辦理病假。尚未核實，請勿退選或關課。':
+            need?'請核對整堂課的人數和其他申請，確認需關課再於期限內在 OB 辦理，完成後重查。':'請於期限內到 OB 辦理該學員退選，完成後重查。'));
         }else{
           box.append(node('small','請在 OB 核對已退點紀錄，勿重複辦理。'));
         }
@@ -909,11 +921,34 @@
         }
         const read=()=>Object.fromEntries(progressLabels.map(([k])=>[k,progress[k]===true || controls[k]?.checked===true]));
         const changed=()=>fields.some(([k])=>read()[k]!==Boolean(progress[k]));
-        unsaved=changed;
+        let reported;
+        const draft=()=>changed() || !!reported?.checked;
+        unsaved=draft;
+        if(awaitingProof && review.canApproveDeferral===true && review.state==='active' && !isLate()){
+          const exception=node('details'),label=node('label',null,'vvb-step');
+          const reportText='學員已主動說明當下無法就醫';
+          reported=node('input');reported.type='checkbox';reported.setAttribute('aria-label',reportText);
+          label.append(reported,node('span',reportText));
+          const approve=leave.button('同意本次後補',async send=>{
+            ensure();
+            if(isLate())throw Error('已逾時，請重新核對。');
+            if(!reported.checked)throw Error('須由學員主動說明當下無法就醫，請先核實。');
+            if(changed())throw Error('請先處理尚未儲存的進度，已收證明請直接登記。');
+            if(!root.confirm(member.name+'　'+detail.label+'\n已核實學員主動反映當下無法就醫，確定同意本次後補？\n只適用這一堂，仍須收齊證明才能結案，不會自動退選或通知。'))return;
+            ensure();
+            await recheck(send,true);
+            ensure();
+            if(isLate())throw Error('已逾時，請重新核對。');
+            await send({action:'leaveProgress',ref,reportedUnavailable:true,approveDeferral:true});
+          });
+          exception.append(node('summary','個案例外審核'),node('small','僅限 Tako 逐筆確認，勿主動提供例外選項。'),label,row(approve));
+          box.append(exception);
+        }
         const complete=fields.every(([k])=>progress[k]===true);
         if(!complete){
           box.append(row(leave.button('儲存已完成進度',async send=>{
             const update=read();
+            if(reported?.checked)throw Error('例外審核與收件分開登記，請先取消例外勾選。');
             if(!changed())throw Error('請先勾選已核實的項目。');
             if((update.teacher||update.students)&&!update.closed)throw Error('請先勾選已確認關課。');
             const summary=fields.filter(([key])=>update[key]&&!progress[key]).map(([,name])=>name).join('、');
@@ -924,7 +959,7 @@
         }else if(review.state!=='active' && (!need || closedClass))box.append(node('strong','進度已齊，可選擇病假結案。'));
         verified={complete,closedClass,need,state:review.state};
         checkCurrent=ensure;late=isLate;
-        return changed;
+        return draft;
       });
       const permitted=isMedical?outcomes.filter(([key])=>key==='medical'||key==='denied'):outcomes;
       const choice=options(isMedical?'病假處理結果':'一般請假處理結果',[['','選擇已核實的處理結果'],...permitted]);
@@ -1029,7 +1064,7 @@
             if(root.confirm(member.name+'　'+detail.label+'\n確認是病假，且 OB 還沒退選？會解除本次 VVIP 額度保留並通知 Tako 審核，不會變更 OB。'))
               await send({action:'leaveTransfer',ref:hold.ref});
           });
-          cancel.body.append(node('small','病假請先按「先轉病假」，再到 OB 處理，避免扣用額度。若人數不足，須至少提前 2 小時完成請假。'),
+          cancel.body.append(node('small','病假請先按「先轉病假」，再核實就醫證明，避免扣用額度。若人數不足，須至少提前 2 小時完成請假。'),
             row(transfer,inspect),result);
         }
         cancel.body.append(row(cancel.button('核對 OB 退點並核銷',async send=>{

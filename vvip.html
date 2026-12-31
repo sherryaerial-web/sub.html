@@ -356,6 +356,7 @@
     function hasMonthlyBenefits(b) {
       return b?.active === true && /^20\d\d-(0[1-9]|1[0-2])$/.test(b.month) && b.month >= "2027-01" && b.expires === b.month.slice(0,4)+"-12-31";
     }
+    const medicalProofFirst = "請先在官方 LINE 提供就醫證明，再送出病假申請。";
     const entryTitles = { book:"課程預約", cancel:"免費取消與病假", practice:"自主練習" };
     function entryPane() {
       const pane = globalThis.location?.hash?.slice(1);
@@ -367,7 +368,7 @@
       byId("vvip-heading").textContent = entryTitles[pane] || "我的福利與優先選課";
       byId("vvip-entry").innerHTML = pane === "book" ? `<p>優先選課請先驗證。一般預約可直接前往 OB。</p>${obCalendar}` :
         pane === "practice" ? `<p>驗證後可查看本月免費時數，也能直接登記。</p><div class="benefit-actions">${practiceLink}</div>` :
-        pane === "cancel" ? "<p>申請病假時，請先登入選擇場次，勿自行退選。病假不扣 VVIP 額度，送出後可在官方 LINE 補就醫證明。若退選後人數不足，須在開課前至少 2 小時完成請假。</p>"+obFeeHint : "";
+        pane === "cancel" ? `<p>${medicalProofFirst}病假不扣 VVIP 額度，請勿自行退選。若退選後人數不足，須在開課前至少 2 小時完成請假。</p>`+obFeeHint : "";
     }
     function deskButton(action,label,secondary=false) {
       return `<button type="button" class="button${secondary ? " secondary" : ""}" data-desk="${action}" ${desk.pending ? "disabled" : ""}>${label}</button>`;
@@ -392,7 +393,7 @@
     function medicalLeaveCard(low) {
       return `<div class="desk-leave"><strong>病假 · 不扣 VVIP 額度</strong>
         ${low ? "<p>退選後人數不足，須在開課前至少 2 小時完成請假，逾時無法退點或補課。是否關課由 Tako 店長確認並通知。</p>" : ""}
-        <p>先送出病假申請，再透過官方 LINE 補上就醫證明。系統會立即通知 Tako 店長，不會自動退選或退點。</p>
+        <p>${medicalProofFirst}已傳送者無須重傳。送出後系統會立即通知 Tako 店長核對，不會自動退選或退點。</p>
         ${deskButton("leave","申請病假")}</div>`;
     }
     function expiredPreview(view) {
@@ -406,33 +407,52 @@
         return `<p>${late}尚未送出，請聯絡官方 LINE。</p>` + deskButton("back","返回重選",true);
       }
       const leaveOnly = view.generalLeave === true;
+      // During rollout an older API may append a blanket proof policy after the seat count.
+      const detail = String(view.seatSummary || view.message || "").replace(/，就醫證明可(?:事後)?補交(?=。|$)/u,"");
       const summary = `<div class="desk-check"><b>${escapeHtml(view.label)}</b>辦理期限　${escapeHtml(view.deadline)}</div>
-        <p>${escapeHtml(view.message)}</p>`;
+        ${detail ? "<p>"+escapeHtml(detail)+"</p>" : ""}`;
       const benefit = leaveOnly ? "" : `<p>免費取消會保留本月的 1 次額度。此時 OB 尚未取消，請勿自行退選。</p>
         <div class="desk-options">${deskButton("request","確認申請免費取消",!!view.leaveTicket)}</div>`;
       return summary + (leaveOnly || view.leaveTicket ? medicalLeaveCard(view.belowMinimum) : "") +
         benefit + deskButton("back","返回重選",true);
     }
+    function needsDeadlineReview(item) {
+      return item.status === "pending" && item.processed !== true && item.deadlineNeedsReview === true;
+    }
     function overdueLeave(item) {
-      return item.status === "pending" && item.processed !== true && (item.expired === true ||
-        (Number.isFinite(item.deadlineMs) && Date.now() > item.deadlineMs));
+      if (item.status !== "pending" || item.processed === true || needsDeadlineReview(item)) return false;
+      const now = Date.now();
+      return item.expired === true || (Number.isFinite(item.deadlineMs) &&
+        (now > item.deadlineMs || (now === item.deadlineMs && item.belowMinimum === false)));
+    }
+    function deferredProof(item) {
+      return item.status === "pending" && item.medical === true && item.proofPending === true && item.proofDeferred === true;
     }
     function leaveStatus(item) {
       if (item.status === "closed") return "已結案";
+      if (deferredProof(item)) return "待補就醫證明";
       if (overdueLeave(item)) return "已過辦理期限，尚未結案";
-      if (item.proofPending === true) return "待補就醫證明";
+      if (item.proofPending === true) return "就醫證明待核對";
       return item.processed === true ? "已處理，待結案" : "待審核";
     }
     function leaveHistory(entries) {
       return entries.map(item=>{
-        const pending = item.status === "pending", late = overdueLeave(item);
+        const pending = item.status === "pending", late = overdueLeave(item), review = needsDeadlineReview(item);
         const title = item.medical === true ? "病假" : "請假";
-        const message = late ? "請立即聯絡官方 LINE 核對處理結果，勿重送或自行退選。" : item.message;
-        const proof = pending && item.proofPending === true
-          ? "<br>請在官方 LINE 補上就醫證明。已傳送者無須重傳。" : "";
+        let message = item.message;
+        if (pending) {
+          // Proof and booking deadlines are independent. Older free text cannot authorize deferral.
+          message = item.processed === true ? "教室已處理。" : "";
+          if (deferredProof(item)) message += "Tako 店長已同意後補，請在官方 LINE 補交就醫證明。已傳送者無須重傳。";
+          else if (item.proofPending === true && !late) message += "請在官方 LINE 提供就醫證明。已傳送者無須重傳。";
+          else if (item.medical === true && item.proofPending === false) message += "已收到證明。";
+          if (review) message += "同堂另有申請，期限可能提前，請立即聯絡官方 LINE 核對。";
+          else if (late) message += (deferredProof(item) ? "已過辦理期限，" : "") + "請立即聯絡官方 LINE 核對處理結果，勿重送或自行退選。";
+          else if (item.processed !== true && item.proofPending !== true) message += "等待教室核對。";
+        }
         return `<div class="desk-check"><b>${title} · ${leaveStatus(item)}</b>
-          ${escapeHtml(item.label)}${pending && item.processed !== true && item.deadline ? "<br>辦理期限　"+escapeHtml(item.deadline) : ""}
-          ${message ? "<br>"+escapeHtml(message) : ""}${proof}</div>`;
+          ${escapeHtml(item.label)}${pending && item.processed !== true && !review && item.deadline ? "<br>辦理期限　"+escapeHtml(item.deadline) : ""}
+          ${message ? "<br>"+escapeHtml(message) : ""}</div>`;
       }).join("");
     }
     function cancelPane(b,view) {
@@ -462,7 +482,7 @@
       const showObGuide = !held && !pending && !desk.pending && view?.status !== "blocked" && !leaves.length;
       if (available) body += "<p>免費取消每月 1 次，須在開課至少 1 小時前完成，退選後仍須達最低開課人數。</p>";
       if (available || Array.isArray(b.leaveRequests)) {
-        body += "<p>病假不扣額度，請在這裡申請，勿自行退選。退選後人數不足須至少提前 2 小時完成請假。</p>";
+        if (!pending) body += `<p>病假不扣額度。${medicalProofFirst}請勿自行退選。退選後人數不足須至少提前 2 小時完成請假。</p>`;
         body += available ? deskButton("list","查看本月可申請的預約") : deskButton("leave-list","查看可申請病假的預約",true);
       }
       return body + (showObGuide ? obFeeGuide : "");
@@ -563,7 +583,7 @@
       if (result.status === "leavePending") {
         desk.view = null;
         renderVvipBenefits(state.data);
-        return result.message || "已收到病假申請，未扣 VVIP 額度。";
+        return "已送出病假申請，待 Tako 店長核對。未扣 VVIP 額度，OB 尚未取消。";
       }
       if (["available","held","used"].includes(result.status)) {
         const held = result.status === "held";
@@ -660,7 +680,7 @@
           ${memberActions(b)}
           <details class="benefit-info"><summary>福利使用方式與領取紀錄</summary>
             <p>每月首次成立的自主練習結束後，自動折抵 60 分鐘。其餘時間每 30 分鐘 1 點，陪同者分開計算。例如本月首次練習 90 分鐘，折抵後只需 1 點。若有疑問，請聯繫官方 LINE。</p>
-            <p>免費取消每月 1 次，請預留客服核對時間。須在開課前至少 1 小時完成取消，且剩餘人數仍達開課門檻。人數不足時，須在開課前至少 2 小時完成請假。生病請選「申請病假」，送出後可在官方 LINE 補上就醫證明，不扣額度。</p>
+            <p>免費取消每月 1 次，請預留客服核對時間。須在開課前至少 1 小時完成取消，且剩餘人數仍達開課門檻。人數不足時，須在開課前至少 2 小時完成請假。${medicalProofFirst}病假不扣額度。</p>
             <p>向官方 LINE、雪莉老師或 Tako 店長購買周邊享 95 折，向其他老師購買為原價。</p>
             <p>週年慶與回饋活動會提前在 VVIP 社群公告。</p>
             <p>記名會員卡　${result(b.card,"已領取")}<br>入會禮　${result(b.welcome,"已領取")}<br>專屬社群　${result(b.community,"已加入")}</p>

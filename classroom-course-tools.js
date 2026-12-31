@@ -2655,13 +2655,13 @@
         const match=hits.length===1 && data.published && hits[0];
         const member=match && data.members.find(p=>p.active && p.memberId===match.memberId);
         if(!member){
-          setupNav();status('這筆免費取消已處理或不在待辦中，請回名單確認。');
+          setupNav();status('這筆申請已處理或不在待辦中，請回名單確認。');
           body.append(button('返回名單',refresh));
           return;
         }
         month=match.month;
         setupNav();
-        await showMember(member,ref);
+        await showMember(member,match);
         body.querySelector?.('.vvb-panel details[open] summary')?.focus();
         return;
       }
@@ -2703,14 +2703,20 @@
       }
       return details;
     }
-    async function showMember(member,expectedRef){
+    async function showMember(member,focus){
       selected=member.memberId;
       const {entries}=await read('history',{memberId:selected});
-      // A new request may have replaced this one since the dashboard read.
-      if(expectedRef){
-        const latest=entries.filter(e=>e.month===month && /^cancel(Hold|Release|Confirm)$/.test(e.kind)).at(-1);
-        if(latest?.kind!=='cancelHold' || latest.ref!==expectedRef || latest.detail.source!=='member'){
-          selected='';status('這筆免費取消已異動，請回名單確認。');
+      // Match the exact request again after loading history. A stale link must
+      // never open another pending request for the same member or month.
+      if(focus){
+        const rows=entries.filter(e=>e.month===month && e.memberId===member.memberId);
+        const matches=rows.filter(e=>e.ref===focus.ref && /^leave(Request|Close)$/.test(e.kind));
+        const latest=focus.generalLeave
+          ? matches.length===1 && matches[0]
+          : rows.filter(e=>/^cancel(Hold|Release|Confirm)$/.test(e.kind)).at(-1);
+        if(latest?.kind!==(focus.generalLeave?'leaveRequest':'cancelHold') || latest.ref!==focus.ref ||
+            latest.detail.source!=='member'){
+          selected='';status('這筆申請已異動，請回名單確認。');
           body.append(button('返回名單',refresh));
           return;
         }
@@ -2723,9 +2729,12 @@
         if(['cancelPreview','cancelList','cancelInspect'].includes(payload.action))return request({...payload,memberId:member.memberId});
         if(busy)throw Error('請稍候再試。');
         let result;
+        // Leave a scoped view after processing. Do not open a different request.
+        if(focus)selected='';
         await safe(async()=>{result=await mutate({...payload,memberId:member.memberId});});
         return result;
-      },data.pendingCancellations?.find(item=>item.memberId===selected && item.month===month));
+      },focus || data.pendingCancellations?.find(item=>!item.generalLeave && item.memberId===selected && item.month===month),
+        focus?.ref);
     }
     function goTab(id){
       practiceDay='';tab=id;selected='';preview=null;setupNav();return draw();
@@ -2760,14 +2769,16 @@
       const duration=select('試算練習時間',[['60','60 分鐘'],['90','90 分鐘'],['120','120 分鐘']],'90',recalculate);
       const stage=select('試算福利狀態',[['first','本月第一次'],['used','本月已用完']],'first',recalculate);
       practiceDemo.append(line(duration,stage),result);recalculate();
-      entry('免費取消與退點','學員傳「VVIP 取消」給官方 LINE，登入會員中心選課送出後，先保留額度。店長須在開課前至少 1 小時到 OB 核實人數，退選後仍達開課門檻才能辦理退選退點。逾時請只查紀錄。學員自助申請在收到 OB 異動後自動核對，管理端保留須手動核對。未結案時請核對退點或確認未辦理後解除保留。');
+      entry('免費取消與退點','學員傳「VVIP 取消」給官方 LINE，登入會員中心選課。只有確認申請免費取消後才保留額度。店長須在開課前至少 1 小時到 OB 核實人數，退選後仍達開課門檻才能辦理退選退點。逾時請只查紀錄。學員自助申請在收到 OB 異動後自動核對，管理端保留須手動核對。未結案時請核對退點或確認未辦理後解除保留。');
+      entry('一般請假','退選後人數不足時改由 Tako 審核，須在開課至少 2 小時前完成請假，逾時無法退點或補課。病假請由官方 LINE 核對就醫證明。一般請假不扣 VVIP 額度，若需關課，請在 OB 處理並通知授課老師及其他同學。');
       entry('周邊折扣','在官方 LINE 或現場向雪莉、Tako 購買享 95 折。其他老師現場販售照原價。登記時以單號防止重複。');
       entry('會員卡、禮物與社群','每年記名卡、入會禮、加入專屬社群各登記一次。另可按活動登記回饋小禮。');
       entry('活動預告','週年慶等活動在對外公開前先通知 VVIP 社群。「社群公告」可整理文稿和時間，發出後再登記。');
       body.append(guide,line(button('查看年度名單',()=>goTab('list')),button('整理社群公告',()=>goTab('notice'))));
     }
-    async function openCancellation(memberId,key){
+    async function openCancellation(memberId,key,ref){
       month=key;selected=memberId;
+      if(ref)noticeRef=ref;
       await refresh();
       check();
       body.querySelector?.('.vvb-panel details[open] summary')?.focus();
@@ -2777,19 +2788,26 @@
       const members=new Map(data.members.map(p=>[p.memberId,p]));
       const pending=data.pendingCancellations.filter(item=>members.has(item.memberId));
       if(!pending.length)return;
-      body.append(head(data.year+' 年免費取消待核對 · '+pending.length+' 筆'),
-        note('以下僅保留額度。請先查 OB 預約與退點紀錄，避免重複辦理。'));
-      for(const item of pending){
-        const member=members.get(item.memberId);
-        const card=el('article',null,'vy-item');
-        const expired=item.expired || Date.now()>item.time-3600000;
-        const badge=el('span',item.source==='member'?'學員申請':'管理端保留','vy-tag');
-        const open=button('查看退點核對',()=>openCancellation(item.memberId,item.month),true);
-        open.setAttribute('aria-label','查看退點核對 · '+member.name+' · '+item.label);
-        card.append(line(badge,el('strong',member.name),note('OB '+member.obUserId)),el('strong',item.label),
-          line(el('span','辦理期限 '+item.deadline,'vy-note'),
-            expired?el('strong','已逾時，僅核對紀錄','vy-error'):el('span','待核對','vy-tag'),open));
-        body.append(card);
+      for(const general of [true,false]){
+        const group=pending.filter(item=>!!item.generalLeave===general);
+        if(!group.length)continue;
+        body.append(head(data.year+(general?' 年一般請假待審核':' 年免費取消待核對')+' · '+group.length+' 筆'),
+          note(general?'一般請假不占 VVIP 額度。請先確認 OB 人數，若不足，須在開課至少 2 小時前完成請假。':
+            '以下僅保留額度。請先查 OB 預約與退點紀錄，避免重複辦理。'));
+        for(const item of group){
+          const member=members.get(item.memberId);
+          const card=el('article',null,'vy-item');
+          const low=general && item.belowMinimum;
+          const expired=item.expired || !Number.isFinite(item.time) || Date.now()>item.time-(low?7200000:3600000);
+          const badge=el('span',general?(low?'人數不足':'一般請假'):item.source==='member'?'學員申請':'管理端保留','vy-tag');
+          const title=general?'查看請假審核':'查看退點核對';
+          const open=button(title,()=>openCancellation(item.memberId,item.month,item.source==='member'?item.ref:null),true);
+          open.setAttribute('aria-label',title+' · '+member.name+' · '+item.label);
+          card.append(line(badge,el('strong',member.name),note('OB '+member.obUserId)),el('strong',item.label),
+            line(el('span','辦理期限 '+item.deadline,'vy-note'),
+              expired?el('strong','已逾時，僅核對紀錄','vy-error'):el('span',general?'待審核':'待核對','vy-tag'),open));
+          body.append(card);
+        }
       }
     }
     function showList(){
@@ -2848,8 +2866,8 @@
           if(p.state==='invite')mark('join','確認接受','確認本人已接受邀請？');
           if(p.active)actions.append(button('查看與使用福利',()=>showMember(p),true));
           if(c?.openHolds?.length) {
-            item.append(note('尚有免費取消保留。完成核對後才能停用。'));
-            for(const key of c.openHolds)actions.append(button('處理 '+key+' 免費取消',()=>openCancellation(p.memberId,key)));
+            item.append(note('尚有請假或取消待辦。完成核對後才能停用。'));
+            for(const key of c.openHolds)actions.append(button('處理 '+key+' 請假與取消',()=>openCancellation(p.memberId,key)));
           } else if(['join','invite'].includes(p.state))mark('stop','停用','確認停止這一年度的資格？');
           item.append(actions);list.append(item);
         }

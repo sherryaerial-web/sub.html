@@ -133,7 +133,11 @@
     .desk-line strong { font-size:14px; color:var(--sea); }
     .desk-check { padding:12px; margin:12px 0; border-radius:8px; background:var(--soft); }
     .desk-check b { display:block; color:var(--sea); margin-bottom:6px; }
-    #vvip-desk-feedback:not(:empty) { margin-top:10px; color:var(--sea); font-weight:700; }
+    .desk-leave { padding:12px; border-left:4px solid var(--sea); background:var(--soft); margin:12px 0; border-radius:6px; }
+    .desk-leave strong { display:block; color:var(--sea); }
+    .desk-leave .button { max-width:100%; }
+    .desk-line span { min-width:0; }
+    #vvip-desk-feedback:not(:empty) { margin-bottom:10px; color:var(--sea); font-weight:700; }
     #vvip-desk-turnstile { margin-top:8px; max-width:100%; }
     @media(max-width:620px) {
       .desk-options .button { width:100%; }
@@ -193,13 +197,13 @@
     <div id="vvip-notice" class="notice" role="status" aria-live="polite"></div>
     <section id="vvip-benefits" class="panel" aria-label="我的 VVIP 福利" hidden></section>
     <section id="vvip-desk" class="panel" aria-label="會員預約服務" hidden>
+      <div id="vvip-desk-feedback" role="status" aria-live="polite"></div>
       <div id="vvip-desk-content"></div>
       <div id="vvip-desk-turnstile" aria-label="預約服務人機驗證" hidden></div>
-      <div id="vvip-desk-feedback" role="status" aria-live="polite"></div>
     </section>
     <section id="vvip-workspace" hidden>
       <h3>優先選課</h3>
-      <p class="helper">每月可優先登記 4 堂，候補也計入。小編依登記順序協助預約，額滿依序候補。預約與課卡扣點請至 OB 確認。一般預約開放後，請先核對該堂取消費用。已申請免費取消的課請等候處理。</p>
+      <p class="helper">每月可優先登記 4 堂，候補也計入。小編依登記順序協助預約，額滿依序候補。預約與課卡扣點請至 OB 確認。一般預約開放後，請先核對該堂取消費用。已申請取消或請假的課請等候處理。</p>
       <p id="vvip-deadline" class="helper"></p>
       <div class="toolbar"><input id="vvip-course-search" type="search" placeholder="搜尋課程或老師" aria-label="搜尋課程或老師"><span id="vvip-counter" class="counter">已選 0／4 堂</span></div>
       <section id="vvip-summary" class="panel summary" hidden><h3>送出確認</h3><p id="vvip-summary-copy" class="helper"></p><ul id="vvip-summary-list" class="summary-list"></ul><div id="vvip-submit-turnstile" aria-label="人機驗證"></div><div class="summary-actions"><button id="vvip-submit" class="button" type="button">送出選課意願</button><button id="vvip-retry" class="button secondary" type="button" hidden>重新整理</button></div></section>
@@ -329,7 +333,7 @@
         return `<li><span>${when}<br>${escapeHtml(row.courseName)} · ${escapeHtml(row.teacherName)}</span><strong>${status}</strong></li>`;
       }).join("");
       return `<section class="benefit-history"><h3>我的優先登記</h3><ul class="summary-list">${rows}</ul>
-        <p class="helper">目前僅供查閱。實際預約請以 OB 為準。已申請免費取消的課請等候處理。</p></section>`;
+        <p class="helper">目前僅供查閱。實際預約請以 OB 為準。已申請取消或請假的課請等候處理。</p></section>`;
     }
     const obCalendar = '<a class="button secondary" href="https://liff.line.me/1596011743-xma7vY4W?url=/sherryaerialstudio/calendar" target="_blank" rel="noopener noreferrer">一般預約 · 前往 OB</a>';
     const obFeeHint = "<p>在 OB「收件匣 → 即將到來課程」點開該堂，查看當下取消費用。顯示「可以」仍可能扣點。</p>";
@@ -340,14 +344,19 @@
     const supportLink = `<a class="member-help" href="https://line.me/R/oaMessage/%40sherryaerial/?${encodeURIComponent("VVIP 協助")}" target="_blank" rel="noopener noreferrer">聯絡小編</a>`;
     function memberActions(benefit) {
       const held = benefit?.cancellation === "held";
-      const cancel = held || desk.uncertain ? "查詢取消進度" : benefit?.cancellation === "available" ? "申請免費取消" : "";
+      const pending = benefit?.leaveRequests?.some?.(item => item?.status === "pending");
+      const cancel = desk.uncertain === "leave" || pending ? "查詢一般請假進度" :
+        held && Array.isArray(benefit.leaveRequests) ? "查詢取消進度或請假" :
+        held || desk.uncertain ? "查詢取消進度" :
+        benefit?.cancellation === "available" ? "申請免費取消或請假" :
+        benefit?.cancellation === "used" && Array.isArray(benefit.leaveRequests) ? "一般請假" : "";
       return `<div class="benefit-actions"><a href="#book">課程預約</a>${practiceLink}${cancel ? `<a href="#cancel">${cancel}</a>` : ""}</div>
         ${held ? "<p>免費取消額度已保留，仍待教室確認取消與退點。請勿自行退選或重複送出。</p>" : ""}`;
     }
     function hasMonthlyBenefits(b) {
       return b?.active === true && /^20\d\d-(0[1-9]|1[0-2])$/.test(b.month) && b.month >= "2027-01" && b.expires === b.month.slice(0,4)+"-12-31";
     }
-    const entryTitles = { book:"課程預約", cancel:"免費取消與退點", practice:"自主練習" };
+    const entryTitles = { book:"課程預約", cancel:"免費取消與一般請假", practice:"自主練習" };
     function entryPane() {
       const pane = globalThis.location?.hash?.slice(1);
       return Object.hasOwn(entryTitles,pane) ? pane : "";
@@ -358,7 +367,7 @@
       byId("vvip-heading").textContent = entryTitles[pane] || "我的福利與優先選課";
       byId("vvip-entry").innerHTML = pane === "book" ? `<p>優先選課請先驗證。一般預約可直接前往 OB。</p>${obCalendar}` :
         pane === "practice" ? `<p>驗證後可查看本月免費時數，也能直接登記。</p><div class="benefit-actions">${practiceLink}</div>` :
-        pane === "cancel" ? obFeeHint+"<p>已送出申請請勿自行退選。驗證後可查進度，開啟此頁不會取消課程。</p>" : "";
+        pane === "cancel" ? obFeeHint+"<p>驗證後可選擇預約、申請請假或查進度。若退選後人數不足，須在開課前至少 2 小時完成一般請假。已送出申請請勿自行退選。</p>" : "";
     }
     function deskButton(action,label,secondary=false) {
       return `<button type="button" class="button${secondary ? " secondary" : ""}" data-desk="${action}" ${desk.pending ? "disabled" : ""}>${label}</button>`;
@@ -380,26 +389,61 @@
       if (data.count > 0 && data.selectionEligible !== false && hasMonthlyBenefits(data.benefits)) body += deskButton("bookings","核對優先登記與 OB 預約",true);
       return body;
     }
+    function generalLeaveCard(low,only) {
+      return `<div class="desk-leave"><strong>一般請假 · 不占 VVIP 額度</strong>
+        ${low ? "<p>退選後人數不足，須在開課前至少 2 小時完成請假，逾時無法退點或補課。</p>" : ""}
+        <p>開課前 24 小時內，病假請透過官方 LINE 補上就醫證明，也可在社群找同學接替。其他情況請聯絡小編確認換課。</p>
+        <p>送出後立即通知 Tako 店長審核，系統不會自動退選、退點或關課。</p>
+        ${deskButton("leave",only ? "確認送出一般請假" : "病假等一般請假（不扣額度）",!only)}</div>`;
+    }
+    function expiredPreview(view) {
+      return Number.isFinite(view?.validUntilMs) && Date.now() > view.validUntilMs;
+    }
+    function cancelPreview(view) {
+      if (expiredPreview(view)) {
+        const late = view.belowMinimum ? "距開課已不足 2 小時，無法退點或補課。" : "已過辦理期限。";
+        return `<p>${late}尚未送出，請聯絡小編。</p>` + deskButton("back","返回重選",true);
+      }
+      const general = view.generalLeave === true;
+      const summary = `<div class="desk-check"><b>${escapeHtml(view.label)}</b>最晚須於 ${escapeHtml(view.deadline)} 完成${general ? "請假" : "取消"}</div>
+        <p>${escapeHtml(view.message)}</p>`;
+      const benefit = general ? "" : `<p>使用 VVIP 免費取消會保留本月的 1 次額度。此時 OB 尚未取消，請勿自行退選。</p>
+        <div class="desk-options">${deskButton("request","確認申請免費取消")}</div>`;
+      return summary + benefit + (general || view.leaveTicket ? generalLeaveCard(view.belowMinimum,general) : "") +
+        deskButton("back","返回重選",true);
+    }
+    function leaveHistory(entries) {
+      return entries.map(item=>`<div class="desk-check"><b>一般請假 · ${item.status==="pending" ? "待審核" : "已結案"}</b>
+        ${escapeHtml(item.label)}${item.deadline && item.status==="pending" ? "<br>辦理期限　"+escapeHtml(item.deadline) : ""}
+        ${item.message ? "<br>"+escapeHtml(item.message) : ""}</div>`).join("");
+    }
     function cancelPane(b,view) {
       if (!hasMonthlyBenefits(b)) return obFeeHint+"<p>本月會員資格尚未開通，請與小編確認。</p>";
-      if (desk.uncertain) return "<p>送出結果尚未確認。請先查詢進度，勿重複送出或自行退選。</p>"+deskButton("check","查詢申請進度");
-      if (b.cancellation === "held") {
-        const expired = Number.isFinite(b.cancelDeadlineMs) && b.cancelDeadlineMs > 0 && Date.now() > b.cancelDeadlineMs;
-        return `<div class="desk-check"><b>額度已保留，等待教室處理</b>${escapeHtml(b.cancelLabel)}
-          ${b.cancelDeadline ? `<br>辦理期限　${escapeHtml(b.cancelDeadline)}` : ""}</div>
-          <p>OB 取消與退點仍待核對。請勿自行退選，以免扣點。${expired ? "已過辦理期限仍未結案，請核對進度並聯絡小編。" : "若接近期限，請立即聯絡小編。"}</p>
-          ${deskButton("check","核對取消與退點進度")}`;
-      }
-      if (b.cancellation === "used") return `<div class="desk-check"><b>本月免費取消已使用</b>${escapeHtml(b.cancelLabel)}</div>${obFeeGuide}`;
-      if (b.cancellation !== "available") return obFeeHint+"<p>會員額度尚待核對，請聯絡小編。</p>";
-      if (view?.status === "preview") return `<div class="desk-check"><b>${escapeHtml(view.label)}</b>最晚須於 ${escapeHtml(view.deadline)} 完成取消</div>
-        <p>${escapeHtml(view.message)}</p><p>送出後將保留本月的 1 次額度，交由小編辦理。此時 OB 尚未取消，請勿自行退選。</p>
-        <div class="desk-options">${deskButton("request","確認申請免費取消")}${deskButton("back","返回重選",true)}</div>`;
+      if (desk.uncertain) return `<p>${desk.uncertain==="leave" ? "一般請假" : ""}送出結果尚未確認。請先查詢進度，勿重複送出或自行退選。</p>`+deskButton("check","查詢申請進度");
+      if (!["available","held","used"].includes(b.cancellation)) return obFeeHint+"<p>會員額度尚待核對，請聯絡小編。</p>";
+      if (view?.status === "preview" || view?.status === "leavePreview") return cancelPreview(view);
       if (view?.status === "choices" && view.items.length) return `<p>${escapeHtml(view.message)}</p>`+
-        view.items.map((item,i)=>`<div class="desk-line"><span>${escapeHtml(item.label)}</span>${deskButton("preview-"+i,"核對這堂",true)}</div>`).join("");
-      return `${desk.pending ? "" : obFeeGuide}
-        <p>需要使用福利時，每月可申請 1 次。須在開課至少 1 小時前完成取消，取消後仍須達最低開課人數。請預留小編處理時間。</p>
-        ${deskButton("list","查看本月可申請的預約")}`;
+        view.items.map((item,i)=>`<div class="desk-line"><span>${escapeHtml(item.label)}</span>${deskButton("preview-"+i,"核對這堂",true)}</div>`).join("")+
+        deskButton("back","返回",true);
+      const leaves = Array.isArray(b.leaveRequests) ? b.leaveRequests : [];
+      const pending = leaves.some(item=>item.status==="pending");
+      const held = b.cancellation === "held", available = b.cancellation === "available";
+      let body = leaveHistory(leaves);
+      if (pending) body += "<p>一般請假不占免費取消額度。請等候小編核對，勿自行退選。病假請在官方 LINE 補上就醫證明。</p>";
+      if (held) {
+        const expired = Number.isFinite(b.cancelDeadlineMs) && b.cancelDeadlineMs > 0 && Date.now() > b.cancelDeadlineMs;
+        body += `<div class="desk-check"><b>額度已保留，等待教室處理</b>${escapeHtml(b.cancelLabel)}
+          ${b.cancelDeadline ? `<br>辦理期限　${escapeHtml(b.cancelDeadline)}` : ""}</div>
+          <p>OB 取消與退點仍待核對。請勿自行退選，以免扣點。${expired ? "已過辦理期限仍未結案，請核對進度並聯絡小編。" : "若接近期限，請立即聯絡小編。"}</p>`;
+      } else if (!available) body += `<div class="desk-check"><b>本月免費取消已使用</b>${escapeHtml(b.cancelLabel)}</div>`;
+      if (held || pending) body += deskButton("check",pending ? "核對請假與取消進度" : "核對取消與退點進度");
+      else if (!desk.pending && view?.status !== "blocked") body += obFeeGuide;
+      if (available) body += "<p>免費取消每月 1 次，須在開課至少 1 小時前完成，退選後仍須達最低開課人數。</p>";
+      if (available || Array.isArray(b.leaveRequests)) {
+        body += "<p>若退選後人數不足，請改走一般請假，最晚須在開課前 2 小時完成。病假請走一般請假，不扣福利。</p>";
+        body += available ? deskButton("list","查看本月可申請的預約") : deskButton("leave-list","查看可請假的預約",true);
+      }
+      return body;
     }
     function renderDesk(message="") {
       const data = state.data, panel = byId("vvip-desk");
@@ -408,7 +452,7 @@
       const {pane, view} = desk;
       const b = data.benefits;
       const challenge = pane === "book" ? data.count > 0 && data.selectionEligible !== false && hasMonthlyBenefits(b) :
-        pane === "cancel" && hasMonthlyBenefits(b) && (desk.uncertain || ["held","available"].includes(b.cancellation));
+        pane === "cancel" && hasMonthlyBenefits(b) && (desk.uncertain || ["held","available","used"].includes(b.cancellation));
       const free = hasMonthlyBenefits(b) && Number.isInteger(b.freeMinutes) && b.freeMinutes>=0 && b.freeMinutes<=60 ? `本月還有 ${b.freeMinutes} 分鐘免費時數。` : "本月免費時數待核對。";
       const body = pane === "book" ? bookingPane(data,view) : pane === "cancel" ? cancelPane(b,view) :
         `<p>${free}請填寫與 OB 相同的姓名和 Email。登記成立並結束後，按人折抵，超過免費時數每 30 分鐘 1 點。</p><div class="benefit-actions">${practiceLink}</div>`;
@@ -432,29 +476,54 @@
       const data = state.data;
       if (desk.pane === "book" && action === "bookings" && data.count > 0 && data.selectionEligible !== false && hasMonthlyBenefits(data.benefits)) return {operation:action};
       if (desk.pane !== "cancel" || !hasMonthlyBenefits(data.benefits)) return;
-      if (desk.uncertain || data.benefits.cancellation === "held") return action === "check" ? {operation:action} : null;
-      if (data.benefits.cancellation !== "available") return;
-      if (action === "list") return {operation:action};
+      const b = data.benefits;
+      if (action === "check" && (desk.uncertain || b.cancellation==="held" || b.leaveRequests?.some?.(item=>item?.status==="pending"))) return {operation:"check"};
+      if (desk.uncertain || !["available","used","held"].includes(b.cancellation)) return;
+      if (action === "list" && b.cancellation==="available") return {operation:"list"};
+      if (action === "leave-list" && b.cancellation!=="available" && Array.isArray(b.leaveRequests)) return {operation:"list"};
       const view = desk.view;
       if (view?.status === "choices" && /^preview-\d+$/.test(action)) {
         const item = view.items[Number(action.slice(8))];
         if (item) return {operation:"preview",ticket:item.ticket};
       }
-      if (action === "request" && view?.status === "preview") return {operation:action,ticket:view.ticket};
+      if (view?.status === "leavePreview" && action==="leave") return {operation:"request",ticket:view.ticket};
+      if (view?.status !== "preview" || b.cancellation!=="available") return;
+      if (action === "request") return {operation:"request",ticket:view.ticket};
+      if (action === "leave" && view.leaveTicket) return {operation:"request",ticket:view.leaveTicket};
     }
-    function receiveDeskResult(op,result) {
-      const allowed = { bookings:["bookings"], list:["choices","held","used"], preview:["preview","held","used"], request:["held","used"], check:["available","held","used"] };
+    function receiveDeskResult(op,result,leave=false) {
+      const allowed = { bookings:["bookings"], list:["choices","held","used"], preview:["preview","leavePreview","held","used"], request:leave ? ["leavePending"] : ["held","used"], check:["available","held","used"] };
       const text = value => typeof value === "string" && value.trim();
       const ticket = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+      const validPreview = value => {
+        if (!ticket(value.ticket) || !text(value.label) || !text(value.deadline)) return false;
+        const leaveOnly = value.status === "leavePreview";
+        if (!leaveOnly && state.data.benefits.cancellation !== "available") return false;
+        // An older server offers only the original VVIP action. Never downgrade a partial leave reply.
+        if (!leaveOnly && !["generalLeave","belowMinimum","leaveTicket","deadlineMs","checkedAt"].some(k=>Object.hasOwn(value,k))) return true;
+        if (!Number.isFinite(value.checkedAt) || !Number.isFinite(value.deadlineMs)) return false;
+        if (leaveOnly) return value.generalLeave === true && typeof value.belowMinimum === "boolean" && !Object.hasOwn(value,"leaveTicket");
+        return value.generalLeave === false && value.belowMinimum === false && ticket(value.leaveTicket) && value.leaveTicket!==value.ticket;
+      };
       if (result?.status === "blocked") {
-        desk.view = null;
+        desk.view = {status:"blocked"};
         return result.message || "暫時無法核對，請更新福利與課程。";
       }
       if (!allowed[op].includes(result?.status) ||
           (["bookings","choices"].includes(result.status) && (!Array.isArray(result.items) || result.items.some(item =>
             !text(item?.label) || (op === "list" && !ticket(item.ticket))))) ||
-          (result.status === "preview" && (!ticket(result.ticket) || !text(result.label) || !text(result.deadline)))) {
+          (["preview","leavePreview"].includes(result.status) && !validPreview(result)) ||
+          (result.leaveRequests !== undefined && (!Array.isArray(result.leaveRequests) || result.leaveRequests.some(item=>
+            !text(item?.label) || !["pending","closed"].includes(item.status)))) ||
+          (result.status === "leavePending" && !result.leaveRequests?.some(item=>item.status==="pending" && item.label===desk.view?.label)) ||
+          (op==="check" && desk.uncertain==="leave" && !Array.isArray(result.leaveRequests))) {
         throw new Error("未收到完整的核對結果，請重新查詢。");
+      }
+      if (Array.isArray(result.leaveRequests)) state.data.benefits.leaveRequests = result.leaveRequests;
+      if (result.status === "leavePending") {
+        desk.view = null;
+        renderVvipBenefits(state.data);
+        return result.message || "已收到一般請假申請，請等候教室確認。";
       }
       if (["available","held","used"].includes(result.status)) {
         const b = state.data.benefits;
@@ -468,7 +537,8 @@
         renderVvipBenefits(state.data);
         return result.message || "";
       }
-      desk.view = result;
+      // Use the interval from the server, not the device's local time zone or clock offset.
+      desk.view = op==="preview" ? {...result,validUntilMs:Date.now()+(result.deadlineMs-result.checkedAt)} : result;
       return op === "list" && !result.items.length ? result.message || "查無可申請的預約。" : "";
     }
     async function performDesk(action) {
@@ -479,25 +549,26 @@
       }
       const params = deskRequest(action);
       if (!params) return;
+      if (params.operation === "request" && expiredPreview(desk.view)) return renderDesk();
       const revision = ++lookupRevision, sessionToken = state.sessionToken;
       let sent = false, message = "";
       desk.pending = true;
       byId("vvip-lookup").disabled = byId("vvip-submit").disabled = true;
-      renderDesk(action === "request" ? "正在送出申請，請稍候…" : "正在核對，請稍候…");
+      renderDesk(params.operation === "request" ? "正在送出申請，請稍候…" : "正在核對，請稍候…");
       try {
         const token = getVvipTurnstileToken("desk");
         if (!token) throw new Error("請先完成人機驗證。");
         sent = true;
         const result = await callVvipApi("vvipReservationDesk",{sessionToken,...params},token);
         if (revision !== lookupRevision || sessionToken !== state.sessionToken) return;
-        message = receiveDeskResult(params.operation,result);
+        message = receiveDeskResult(params.operation,result,action==="leave");
       } catch (error) {
         if (revision !== lookupRevision || sessionToken !== state.sessionToken) return;
         if (/重新驗證|驗證已|未啟用|尚未開通|找不到 VVIP 名單|登入已|資格已/.test(error.message || "")) {
           endVvipSession("請重新驗證 Email 後核對申請進度。"); return;
         }
-        if (sent && action === "request") { desk.uncertain = true; desk.view = null; renderVvipBenefits(state.data); }
-        message = sent && action === "request" ? "" : error.message || "暫時無法查詢，請稍後再試。";
+        if (sent && params.operation === "request") { desk.uncertain = action==="leave" ? "leave" : true; desk.view = null; renderVvipBenefits(state.data); }
+        message = sent && params.operation === "request" ? "" : error.message || "暫時無法查詢，請稍後再試。";
       } finally {
         if (revision === lookupRevision && sessionToken === state.sessionToken) {
           desk.pending = false;
@@ -529,7 +600,7 @@
         const free = b.freeMinutes;
         const verified = Number.isInteger(free) && free >= 0 && free <= 60;
         const practice = !verified ? "待核對" : free === 0 ? "已用完" : `剩 ${free} 分鐘`;
-        const cancel = desk.uncertain ? "待核對" : b.cancellation === "available" ? "剩 1 次" : b.cancellation === "held" ? "保留中" : b.cancellation === "used" ? "已使用" : "待核對";
+        const cancel = desk.uncertain === true ? "待核對" : b.cancellation === "available" ? "剩 1 次" : b.cancellation === "held" ? "保留中" : b.cancellation === "used" ? "已使用" : "待核對";
         const result = (flag,yes) => flag === true ? yes : flag === false ? "尚未登記" : "待核對";
         panel.innerHTML = `<div class="benefit-heading"><h3>${label(b.month)} 我的福利</h3><span>會員效期至 ${b.expires.replaceAll("-","/")}</span></div>
           <dl class="benefit-grid">
@@ -540,7 +611,7 @@
           ${memberActions(b)}
           <details class="benefit-info"><summary>福利使用方式與領取紀錄</summary>
             <p>每月首次成立的自主練習結束後，自動折抵 60 分鐘。其餘時間每 30 分鐘 1 點，陪同者分開計算。例如本月首次練習 90 分鐘，折抵後只需 1 點。若有疑問，請聯繫官方 LINE。</p>
-            <p>免費取消每月 1 次，請預留客服核對時間。須在開課前至少 1 小時完成取消，且剩餘人數仍達開課門檻。</p>
+            <p>免費取消每月 1 次，請預留客服核對時間。須在開課前至少 1 小時完成取消，且剩餘人數仍達開課門檻。人數不足時，須在開課前至少 2 小時完成一般請假。病假請用一般請假，不占額度。</p>
             <p>向官方 LINE、雪莉老師或 Tako 店長購買周邊享 95 折，向其他老師購買為原價。</p>
             <p>週年慶與回饋活動會提前在 VVIP 社群公告。</p>
             <p>記名會員卡　${result(b.card,"已領取")}<br>入會禮　${result(b.welcome,"已領取")}<br>專屬社群　${result(b.community,"已加入")}</p>

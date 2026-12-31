@@ -13497,9 +13497,11 @@
           <div class="summary-item"><span>老師已確認</span><strong>${confirmedCount}</strong></div>
           <div class="summary-item"><span>異議</span><strong>${data.metrics.openDisputes}</strong></div>
         </div>
-        ${!issue && data.sourceReview?.ruleErrors?.length
+        ${!issue && data.sourceReview?.courseErrors?.length
+          ? `<div class="state error">最新試算有 ${data.sourceReview.courseErrors.length} 堂課待核對。請確認後重新同步並試算。${visible ? data.sourceReview.courseErrors.map(error => "<br>" + escapeHtml(error)).join("") : ""}</div>`
+          : !issue && data.sourceReview?.ruleErrors?.length
           ? `<div class="state error">最新試算的薪項設定需要核對，請修正後重新試算。${visible ? data.sourceReview.ruleErrors.map(error => "<br>" + escapeHtml(error)).join("") : ""}</div>`
-          : data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課資料不完整，請先到「薪資來源資料」補齊後重新同步。</div>` : ""}
+          : data.metrics.errors ? `<div class="state error">有 ${data.metrics.errors} 堂課待核對，請查看「薪資同步快照」的檢查狀態。</div>` : ""}
         ${issue ? "" : renderPayrollPaymentCheck(data, visible)}
         ${!issue && owner && data.payrollAudit ? '<div id="payroll-audit-desk"></div>' : ""}
         <div class="admin-control payroll-roster-heading"><strong>月結名單</strong>${rosterSearch}</div>${bookmarkNav}

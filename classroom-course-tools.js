@@ -3073,10 +3073,158 @@
       if(!Number.isInteger(points)||points<=0)return '';
       return practiceUnits(Math.floor(points/2),points%2);
     }
+    const practicePolicy='距開始不足 2 小時取消或未到都照常計點，VVIP 仍適用每月 60 分鐘折抵。';
+    const practiceFlags=s=>(s.lateCharge?'臨時取消　':'')+(s.waived?'已免扣　':'');
+    const practiceSlot=s=>s.date+' '+s.room+' 館 '+s.startTime+'–'+s.endTime;
+    async function practiceParts({takenRef,waivedRef,saved}={}){
+      const title=head(month+' 自主練習 · 逐筆扣點');
+      let stale=false;
+      const controls=line(button('重新核對',()=>practiceParts(),true),
+        button(practiceDay?'返回當日':'返回整月',()=>practice(false)));
+      body.replaceChildren(title,controls);
+      status('正在核對整月練習與 OB 預約…');
+      const r=await read('practiceParts');
+      if(!r||r.month!==month||!Array.isArray(r.items)||r.items.some(i=>!i||!Array.isArray(i.parts)||i.parts.some(p=>!p)))
+        throw Error('無法確認本月明細，請重新核對，勿重複扣點。');
+      if(takenRef){
+        const matches=r.items.flatMap(i=>i.parts).filter(p=>p.ref===takenRef);
+        if(matches.length!==1||matches[0].stage==='ready')throw Error('取出結果與最新狀態不符。');
+      }
+      if(waivedRef){
+        const matches=r.items.flatMap(i=>i.visits||[]).filter(v=>v.ref===waivedRef);
+        if(matches.length!==1||matches[0].waived!==true||matches[0].canWaive)
+          throw Error('免扣結果與最新狀態不符。');
+      }
+      status(saved?.message||'');
+      body.append(note(practicePolicy+' 特殊情況請在取出前由 Tako 確認免扣。'));
+      body.append(note('取出本筆會先鎖定，尚未扣點。請在 Codex 逐筆核准 OB 預約，可能發出預約通知。送出後請重新核對，勿再手動扣點。'));
+      if(!r.items.length)body.append(note('本月尚無已結束的練習。'));
+      const stages={ready:'待處理',later:'等待前筆核實',pending:'已鎖定，待核對 OB',found:'查到預約，待核實課卡',verified:'已核實',blocked:'暫停扣點'};
+      const amount=n=>Number.isInteger(n)?n+' 點':'待查';
+      async function submit(action,p,prompt,reason){
+        if(stale||!title.isConnected||!root.confirm(prompt))return;
+        stale=true;
+        body.replaceChildren(title,controls);
+        try{
+          const input={action,ref:p.ref,version:p.version};
+          if(action==='practiceDrop')input.neverSent=true;
+          if(action==='practiceWaive')input.reason=reason;
+          const result=await request(input,true);
+          if(!result?.message)throw Error('未收到確認。');
+          await practiceParts({saved:result,takenRef:action==='practiceTake'&&p.ref,waivedRef:action==='practiceWaive'&&p.ref});
+        }catch(err){
+          if(!live())return;
+          body.replaceChildren(title,controls,note('結果待確認，請勿重送、撤回或手動扣點。請先重新核對 OB 預約與課卡。'));
+          status(err.message||'無法確認處理結果。',true);
+        }
+      }
+      function waiver(item,v,slot){
+        const box=line();
+        const open=button('免扣',()=>{
+          const input=el('input');
+          input.setAttribute('aria-label','免扣原因');
+          input.placeholder='免扣原因（必填，限 60 字）';
+          input.maxLength=60;
+          input.required=true;
+          const hint=el('span');
+          hint.setAttribute('role','alert');
+          const confirm=button('確認免扣',()=>{
+            const reason=input.value.replace(/[\u200b-\u200d\ufeff]/g,'').trim();
+            if(!reason||reason.length>60){
+              hint.textContent='請填寫 1 至 60 字的免扣原因。';
+              input.focus?.();
+              return;
+            }
+            hint.textContent='';
+            return submit('practiceWaive',v,item.name+' '+slot+'（'+amount(v.points)+'）'+
+              '\n確定整次練習免扣？原因為「'+reason+'」。\n此操作不會退點，將重新計算本月 VVIP 折抵。',reason);
+          },true);
+          box.replaceChildren(note('整次免扣後會重新計算本月 VVIP 的 60 分鐘折抵，不會退還 OB 點數。'),input,hint,confirm,
+            button('取消免扣',()=>box.replaceChildren(open)));
+          input.focus?.();
+        });
+        box.append(open);
+        return box;
+      }
+      function renderPart(card,item,p,first,slot){
+        const label=p.order+'/'+p.count+' · '+(p.points===1?'原 ':p.points===2?'一般 ':'')+amount(p.points);
+        const row=line(el('strong',label),el('span',stages[p.stage]||'暫停扣點','vy-tag'));
+        card.append(row);
+        if(p.calendarId)card.append(note('OB 場次 '+(p.calendarDate||'')+' #'+p.calendarId+(p.bookingId?' · 預約 #'+p.bookingId:'')));
+        if(p.owner)card.append(note('處理人 '+p.owner));
+        if(p!==first||typeof p.ref!=='string'||!p.ref.trim()||typeof p.version!=='string'||!p.version.trim()||
+           ![1,2].includes(p.points))return;
+        const summary=item.name+' '+slot+'（'+label+'）';
+        if(p.stage==='ready'){
+          row.append(button('取出本筆',()=>submit('practiceTake',p,summary+'。要鎖定本筆嗎？此步尚未扣點。'),true));
+        }else if(p.stage==='pending'&&p.mine===true){
+          if(takenRef===p.ref&&typeof saved?.instruction==='string'&&saved.instruction.trim()){
+            const box=el('div');
+            let copied=false;
+            box.append(note('本筆指示含個資，只貼到自己的 Codex 私人對話。僅限本筆，送過或結果未明都不可重送。'),
+              button('複製給 Codex',async()=>{
+                if(stale||copied||!box.isConnected)return;
+                await copy(saved.instruction);
+                copied=true;
+                box.replaceChildren(note('已複製。送出後請重新核對，若逾時請勿重送或撤回。'));
+              },true));
+            card.append(box);
+          }
+          card.append(note('僅限確定從未送出時撤回。逾時或結果不明請先核對，勿撤回或重送。'),
+            button('撤回未送出',()=>submit('practiceDrop',p,summary+'。確定從未送出這筆 OB 預約？若逾時或結果不明，請按取消。')));
+        }else if(p.stage==='found'&&p.mine===true&&p.bookingId){
+          row.append(button('確認已實扣',()=>submit('practiceVerify',p,summary+'。已核對 OB 預約 #'+p.bookingId+'，本人已付款課卡的扣點前後餘額也相符？此步只記錄核對結果。'),true));
+        }
+      }
+      const cards=[];
+      let updatedCard;
+      for(const item of r.items){
+        const card=el('section',null,'vy-item'),first=item.parts.find(p=>p.stage!=='verified');
+        card.append(head((item.name||'學員身分待查')+(item.vip?' · VVIP':'')),note(item.email||'請先核對學員身分'),
+          el('strong',(item.due===0?'當月免扣':'當月應扣 '+amount(item.due))+' · OB 預約估算 '+amount(item.obPoints)));
+        if(item.reason)card.append(el('p',item.reason,'vy-error'));
+        // A waiver covers an entire visit, even if OB requires two reservations.
+        const visits=new Map();
+        for(const v of item.visits||[]){
+          if(!v.ref||visits.has(v.ref))throw Error('練習編號不完整或重複，請先重新核對。');
+          visits.set(v.ref,{visit:v,parts:[]});
+        }
+        for(const p of item.parts){
+          if(item.visits){
+            const entry=visits.get(p.visitRef);
+            if(!entry||practiceSlot(entry.visit)!==practiceSlot(p))
+              throw Error('分筆與練習時段不符，請先重新核對。');
+            entry.parts.push(p);
+          }else{
+            // Earlier versions return only the ordered parts and no waiver permissions.
+            const slot=practiceSlot(p);
+            if(!visits.has(slot))visits.set(slot,{parts:[]});
+            visits.get(slot).parts.push(p);
+          }
+        }
+        for(const {visit:v,parts} of visits.values()){
+          const slot=practiceSlot(v||parts[0]);
+          if(v?.waived&&parts.length)throw Error('免扣紀錄與分筆不符，請先重新核對。');
+          const lineText=slot+'　'+practiceFlags(v||parts[0])+
+            (v?.freeMinutes?'抵 '+v.freeMinutes+' 分鐘　':'')+(v&&!v.waived?amount(v.points):'');
+          const canWaive=v?.canWaive===true&&!v.waived&&Number.isInteger(v.points)&&v.points>=0&&
+            typeof v.ref==='string'&&v.ref.trim()&&typeof v.version==='string'&&v.version.trim()&&
+            !parts.some(p=>p.owner||p.bookingId||['pending','found','verified'].includes(p.stage));
+          if(canWaive)card.append(line(note(lineText),waiver(item,v,slot)));
+          else card.append(note(lineText));
+          for(const p of parts)renderPart(card,item,p,first,slot);
+        }
+        cards.push(card);
+        if((takenRef&&first?.ref===takenRef)||(waivedRef&&visits.has(waivedRef)))updatedCard=card;
+      }
+      // Present actions only after the whole readback has passed consistency checks.
+      body.append(...cards);
+      updatedCard?.scrollIntoView?.({block:'nearest'});
+    }
     async function chargeNotice(){
       const day=practiceDay;
       body.replaceChildren(head(day.replaceAll('-','/')+' 自主練習扣點核對'),
-        line(button('重新核對',chargeNotice,true),button('查看整月',()=>goTab('practice'))));
+        line(button('重新核對',chargeNotice,true),button('逐筆扣點',()=>practiceParts()),button('查看整月',()=>goTab('practice'))));
       status('正在讀取最新登記與 OB 紀錄…');
       const r=await read('practiceDay',{day});
       if(!r || r.day!==day || !Array.isArray(r.items))throw Error('核對資料不完整，請重新整理。');
@@ -3085,16 +3233,17 @@
         body.append(note('這一天目前沒有待核對的扣點。無須依舊訊息補扣。'));return;
       }
       body.append(metrics([['可能需補扣',r.dueCount+' 人'],['本日待核對上限',r.points+' 點'],['資料有差異',r.reviewCount+' 人']]),
-        note('OB 專用場次按月合計，無法對應每次練習。下方只列這一天的待辦，請先核對課卡實扣。此頁不會扣點。'));
+        note('OB 專用場次按月合計，無法對應每次練習。請到「逐筆扣點」核對狀態，勿依差額直接補扣。此頁不會扣點。'));
       const amount=n=>Number.isInteger(n)?n+' 點':'待查';
       for(const item of r.items){
         const card=el('section',null,'vy-item');
         const missing=item.kind==='due' && Number.isInteger(item.points) && item.points>0;
         card.append(head((item.name||'學員身分待查')+(item.vip?' · VVIP':'')),
-          el('strong',missing?'本日最多核對 '+amount(item.points)+' · '+practiceBreakdown(item.points):'資料有差異，先勿補扣'),
+          el('strong',missing?'本日最多核對 '+amount(item.points):
+            item.kind==='coveredExcess'?'本日全額折抵，當月 OB 預約估算偏高。先查課卡實扣，勿直接補扣或退點。':'資料有差異，先勿補扣'),
           note(item.email||'請先核對學員身分'));
         for(const s of item.slots)card.append(note(s.room+' 館 '+s.startTime+'–'+s.endTime+'　'+
-          (s.freeMinutes?'已抵 '+s.freeMinutes+' 分鐘　':'')+'試算 '+amount(s.points)));
+          practiceFlags(s)+(s.freeMinutes?'已抵 '+s.freeMinutes+' 分鐘　':'')+'試算 '+amount(s.points)));
         card.append(note('當月試算 '+amount(item.monthDue)+' · OB 預約估算 '+amount(item.monthOb)));
         if(item.reasons?.length)card.append(note(item.reasons.join('、')));
         if(item.email)card.append(button('複製學員 Email',()=>copy(item.email)));
@@ -3118,6 +3267,23 @@
       }
       return panel;
     }
+    function monthlySessionControls({enabled,last,capacity}){
+      const toggle=button(enabled?'停用每月開場':'啟用每月開場',async()=>{
+        const prompt=enabled?'停用每月開場與本月補場？已開的場次會保留。':
+          '啟用每月開場與本月補場？排程會在 OB 新增小編專用場次，不會替學員預約或扣點。';
+        if(root.confirm(prompt))await mutate({action:'setPracticeMonthly',enabled:!enabled});
+      });
+      const panel=el('section',null,'vy-item');
+      panel.append(line(el('strong','每月開場 · '+(enabled?'已啟用':'已停用')),toggle),
+        note('下月開場自 2027 年 1 月 25 日起。每月 25 日至月底凌晨 3 點，核對下月小編專用 1 點、2 點場各一場，缺少才開。'),
+        note('本月補場自 2027 年 1 月 2 日起。每天凌晨 3 點半核對，已有場次且同點數場次全滿才補場，每種點數每月最多補一場。不替學員預約或扣點。'));
+      for(const [label,result] of [['下月開場',last],['本月補場',capacity]]){
+        const detail=result?result.day+' 核對 '+result.month+' · '+result.status:'尚無核對紀錄';
+        panel.append(el('p',label+' · '+detail,result?.review?'vy-error':'vy-note'));
+      }
+      if(last?.review||capacity?.review)panel.append(el('p','場次衝突或資料異常，請先至 OB 核對，系統不會重送。','vy-error'));
+      return panel;
+    }
     async function practice(liveCheck){
       if(!data.canPractice)throw Error('需要課程與 VVIP 管理權限才能查看。');
       const ready=data.published && data.members.length>0;
@@ -3137,9 +3303,11 @@
           await mutate({action:'setAuto',enabled:!r.auto});
       });
       body.replaceChildren(head('自主練習 · '+month),
-        note('只計已成立且已結束的練習，陪同者各自計算。VVIP 每月第一筆先抵 60 分鐘。'),
+        note('只計已成立且已結束的練習，陪同者各自計算。'+practicePolicy),
         note('OB 小編專用課每小時用一般 2 點，多半小時用「原」1 點。90 分鐘一般為 3 點，VVIP 當月首次為 1 點。'),
-        eveningControls(r),line(button('核對 OB 場次',()=>practice(true),true),auto),
+        eveningControls(r),
+        ...(typeof r.monthlySessions?.enabled==='boolean'?[monthlySessionControls(r.monthlySessions)]:[]),
+        line(button('核對 OB 場次',()=>practice(true),true),button('逐筆扣點',()=>practiceParts()),auto),
         note('OB 欄依小編專用場次及預約估算，尚須核實課卡實扣。此處不會新增預約、扣點或退點。'));
       if(r.last)body.append(note('上次自動核對 '+r.last.day+' · '+r.last.month+' '+r.last.status+
         (r.last.count!=null?'，共 '+r.last.count+' 人，'+r.last.review+' 人待核對。':'')));
@@ -3152,14 +3320,14 @@
         card.append(note(item.email||'請核對身分'));
         for(const s of item.slots){
           const split=practiceBreakdown(s.points);
-          card.append(note(s.date+' '+s.room+' 館 '+s.startTime+'–'+s.endTime+'　'+
+          card.append(note(practiceSlot(s)+'　'+practiceFlags(s)+
             (s.freeMinutes?'抵 '+s.freeMinutes+' 分鐘　':'')+amount(s.points)+(split?'（'+split+'）':'')));
         }
         if(item.obUnits&&item.obPoints>0)
           card.append(note('OB 預約明細　'+practiceUnits(item.obUnits.hour,item.obUnits.halfHour)+'，實扣仍須核對。'));
         if(item.reasons.length)card.append(note(item.reasons.join('、')));
         if(item.delta>0){
-          card.append(note('差 '+item.delta+' 點，可對照 '+practiceBreakdown(item.delta)+'。請先確認課卡實扣，避免重扣。'));
+          card.append(note('差 '+item.delta+' 點。請到「逐筆扣點」確認每次練習，勿依月差額另扣。'));
           if(item.delta%2===1 && !r.sessions?.some(s=>s.classId==='176'))
             card.append(note('本月未查到「原」補半小時場次，請核對。'));
         }

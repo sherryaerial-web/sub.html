@@ -17,7 +17,10 @@
     #my-practice{scroll-margin-top:90px;line-height:1.55;font-size:14px}
     #my-practice summary{cursor:pointer;font-size:16px;font-weight:800;color:var(--taupe)}
     #my-practice summary span{float:right;font-size:14px;color:var(--muted);font-weight:500}
-    #my-practice .field{margin:12px 0}#my-practice .field input{font-size:16px}
+    #my-practice .field{margin:12px 0}#my-practice .field input,#my-practice .field select{font-size:16px}
+    #self-intro.late-charge{color:var(--taupe);font-weight:700}
+    #self-move-choice{padding:12px;border-radius:12px;background:var(--rose)}
+    #my-practice .row-actions{display:flex;gap:8px;flex-wrap:wrap}
     #my-practice .btn{font-size:14px;min-height:44px;padding:9px 12px}
     #my-practice button:disabled{opacity:.6}
     #my-practice .practice-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
@@ -48,7 +51,7 @@
     <header class="topbar"><img class="logo" src="assets/app-icon-192.png" alt=""><div class="brand"><strong>Sherry Aerial Studio</strong><span>學生自主練習</span></div></header>
     <section class="hero"><span class="eyebrow">Student Practice</span><h1>選擇自主練習時間</h1><p>僅顯示目前可登記的教室空檔。</p></section>
     <details id="my-practice" class="practice-panel">
-      <summary>我的預約<span>查詢與取消</span></summary>
+      <summary>我的預約<span>查詢、改期與取消</span></summary>
       <p id="self-message" role="status" aria-live="polite"></p>
       <p id="self-intro"></p>
       <form id="self-identify" hidden>
@@ -60,6 +63,18 @@
         <strong id="self-slot"></strong>
         <p>確認後，符合條件的登記會立即取消。若影響其他人或需核對扣點，會先保留原登記，請 Tako 老師確認。</p>
         <label class="review-choice"><input type="checkbox" id="self-billing">已扣點或額度有疑問，請 Tako 老師確認</label>
+      </div>
+      <div id="self-move" hidden>
+        <strong id="self-move-original"></strong>
+        <label class="field">新日期<input id="self-move-date" type="date" required></label>
+        <div id="self-move-options" hidden>
+          <label class="field">新教室<select id="self-move-room"></select></label>
+          <label class="field">新時段<select id="self-move-start"></select></label>
+          <p id="self-move-choice" aria-live="polite"></p>
+          <p>改期成功後才會釋出原時段，原同行邀請連結也會失效。VVIP 依新日期核對每月額度。</p>
+          <label class="review-choice"><input type="checkbox" id="self-unbilled">這筆練習尚未扣點，我已核對新時段。</label>
+        </div>
+        <p>已扣點、額度有疑問或需安排同行，請保留原預約並聯繫官方 LINE。</p>
       </div>
       <div id="self-turnstile" aria-label="人機驗證"></div>
       <div class="panel-actions">
@@ -94,7 +109,7 @@
       <p id="alternative-message" class="fineprint" role="status"></p>
       <button id="more-alternatives" class="btn" type="button" hidden>繼續找更晚的時段</button>
     </section>
-    <aside class="policy"><b>登記前請注意</b><br>最晚請於開始前 2 小時完成登記。第一次使用可能需由老師確認自主練習資格。取消請在開始前到「我的預約」操作，換時間請聯繫官方 LINE，請勿重複登記。</aside>
+    <aside class="policy"><b>登記前請注意</b><br>最晚請於開始前 2 小時完成登記。第一次使用可能需由老師確認資格，待確認期間尚未成立，取消免扣。<br><b>已成立的預約</b><br>距開始至少 2 小時取消免扣。不足 2 小時取消或未到照常計點，VVIP 仍依每月額度折抵。<br>請到「我的預約」改期或取消。改期時，原時段和新時段都須距開始至少 2 小時。若需協助，請聯繫官方 LINE。</aside>
   </main>
 
   <dialog id="booking-dialog">
@@ -110,6 +125,7 @@
       <label id="duration-field" class="field">練習時長<select id="duration"></select></label>
       <label class="field">備註（選填）<textarea id="student-note" rows="2" placeholder="例如：需要鞦韆"></textarea></label>
       <label id="host-invite-field" class="invite-choice"><input id="host-invite" type="checkbox">登記後邀請一位同學一起練習</label>
+      <p class="fineprint">預約成立後，距開始至少 2 小時取消免扣。不足 2 小時取消或未到照常計點，VVIP 仍依每月額度折抵。</p>
       <p id="booking-notice" class="form-notice" role="status"></p>
       <div id="student-turnstile" class="full" aria-label="人機驗證"></div>
       <div class="dialog-actions"><button id="close-booking" class="btn" type="button">返回</button><button id="submit-booking" class="btn primary" type="submit">確認送出</button></div>
@@ -122,6 +138,6 @@
     <div class="dialog-actions"><button id="close-revoke" class="btn" type="button">返回</button><button id="confirm-revoke" class="btn primary" type="button">確認撤回</button></div>
   </div></dialog>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
-  <script src="student-practice.js"></script>
+  <script src="student-practice.js?v=20270101-cancel"></script>
 </body>
 </html>

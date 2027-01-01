@@ -3065,7 +3065,7 @@
     <fieldset data-annual-content aria-label="年度所得核對"></fieldset>
   </dialog>
   <link rel="stylesheet" href="classroom-tools.css?v=20261231-medical">
-  <script src="classroom-course-tools.js?v=20270101-reviewed-vvip"></script>
+  <script src="classroom-course-tools.js?v=20270101-practice-sessions"></script>
   <script src="classroom-finance-tools.js?v=20261230-vvip"></script>
   <script src="classroom-personal-tools.js?v=20261231-proof-review"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -13002,7 +13002,7 @@
           </summary>
           <div class="practice-admin-detail-body">
           <div class="item-meta">${escapeHtml(item.email)}｜${escapeHtml(qualificationVenue)}資格</div>
-          ${item.cancelReview ? `<div class="item-meta" role="note"><strong>學員申請取消，已保留原預約</strong>　${escapeHtml(item.cancelReview.reason)} 請核對同行者與扣點後，再決定是否取消。若已開始，請先人工核對紀錄再結案。</div>` : ""}
+          ${item.cancelReview ? `<div class="item-meta" role="note"><strong>學員申請取消，已保留原預約</strong>　${escapeHtml(item.cancelReview.reason)} 依申請時間，取消後${item.cancelReview.lateCharge ? "照常計點" : "免扣"}。請核對同行者與扣點後，再決定是否取消。若已開始，請先人工核對紀錄再結案。</div>` : ""}
           ${item.joinedAt ? `<div class="item-meta">原始登記時間 ${escapeHtml(item.joinedAt)}</div>` : ""}
           ${item.venueHold ? '<div class="item-meta">與教室包場或前後 15 分鐘重疊，原登記已保留，請先協調時段。</div>' : ""}
           ${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}
@@ -15109,7 +15109,7 @@ https://sherryaerial-web.github.io/sub.html/
           const item = reviewedStudentPractice(button);
           const reason = window.prompt(item.cancelReview
             ? "確認已核對扣點與同行人員？若為最後一位合格者，同場未具資格的同學會一起取消。此操作不會退點。請填寫核對結果。"
-            : "請填寫取消原因（例如：學生由官方 LINE 申請取消）", "");
+            : "已成立的練習在開始前不足 2 小時取消會照常計點。特殊情況請由 Tako 至逐筆扣點免扣。請填寫取消原因。", "");
           if (reason === null) return;
           if (!reason.trim()) throw new Error("請填寫取消原因。");
           const result = await callApi("cancelStudentPracticeParticipant", {
@@ -15120,9 +15120,9 @@ https://sherryaerial-web.github.io/sub.html/
           });
           const dependentNames = Array.isArray(result?.autoCancelledCompanions)
             ? result.autoCancelledCompanions : [];
-          setNotice(dependentNames.length
+          setNotice((result.lateCharge ? "臨時取消照常計點，尚未扣點。" : "") + (dependentNames.length
             ? `已取消這位學生；未具資格的 ${dependentNames.join("、")} 也已自動取消，並通知管理員由官方 LINE 告知。`
-            : "已取消這位學生的登記；同時段其他學生不受影響。");
+            : "已取消這位學生的登記，同時段其他學生不受影響。"));
           await fetchPracticeAdminDashboard();
           return;
         }

@@ -318,20 +318,91 @@
     return row.date + ' · ' + practiceVenue(row.room) + '館 ' + row.room + ' 教室 · ' + row.startTime + '–' + row.endTime;
   }
 
+  function practiceClockMinutes(time) {
+    return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  }
+
+  function practiceMoveChoices(day, original) {
+    var duration = practiceClockMinutes(original.endTime) - practiceClockMinutes(original.startTime);
+    if (!day || !Array.isArray(day.rooms) || ![60,90,120].includes(duration) || day.durationMinutes !== duration)
+      throw new Error('無法核對空檔，請重新查詢。');
+    return day.rooms.map(function(room) {
+      var slots = [];
+      room.slots.forEach(function(card) {
+        buildStartOptions(card, duration).forEach(function(start) {
+          if (day.date === original.date && room.room === original.room && start === original.startTime) return;
+          var end = practiceClockMinutes(start) + duration;
+          slots.push({ date: day.date, room: room.room, startTime: start,
+            endTime: String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0') });
+        });
+      });
+      return { room: room.room, slots: slots };
+    }).filter(function(room) { return room.slots.length && /^[A-D]$/.test(room.room); });
+  }
+
+  function currentMoveChoice() {
+    var selected = desk.options.find(function(r) { return r.room === byId('self-move-room').value; });
+    return selected && selected.slots.find(function(s) { return s.startTime === byId('self-move-start').value; });
+  }
+
+  function renderMoveChoice() {
+    var slot = currentMoveChoice();
+    byId('self-unbilled').checked = false;
+    byId('self-move-choice').textContent = slot ? '改至 ' + practiceLabel(slot) : '請選擇新時段。';
+  }
+
+  function renderMoveTimes() {
+    var room = desk.options.find(function(r) { return r.room === byId('self-move-room').value; });
+    var select = byId('self-move-start');
+    select.innerHTML = '<option value="">請選擇時段</option>' + room.slots.map(function(slot) {
+      return '<option value="' + escapeHtml(slot.startTime) + '">' + escapeHtml(slot.startTime + '–' + slot.endTime) + '</option>';
+    }).join('');
+    select.value = '';
+    renderMoveChoice();
+  }
+
+  var cancelPolicy = '距開始至少 2 小時取消免扣。不足 2 小時取消或未到照常計點，VVIP 仍依每月額度折抵。';
+
+  function cancelLabel(row) {
+    return row && row.lateCharge === true ? '確認取消並照常計點' : '確認取消';
+  }
+
+  function cancelNotice(row) {
+    if (!row) return '';
+    if (row.lateCharge === true) return '距開始不足 2 小時，取消仍照常計點，VVIP 仍依每月額度折抵。確定要取消嗎？';
+    if (row.status === '待確認資格') return '這筆預約尚未成立，取消免扣。確定要取消嗎？';
+    return cancelPolicy + '確定要取消嗎？';
+  }
+
   function selfMode(mode, message) {
     desk.mode = mode;
     var verifying = mode === 'verify';
     var identifying = mode === 'email' || verifying;
     var confirming = mode === 'confirm';
     var listing = mode === 'list';
-    if (!confirming) desk.selected = null;
+    var moving = mode === 'moveDate' || mode === 'moveConfirm';
+    if (!confirming && !moving) desk.selected = null;
+    byId('self-move').hidden = !moving;
+    byId('self-move-original').textContent = moving ? '原預約 ' + practiceLabel(desk.selected) : '';
+    if (!moving) byId('self-move-date').value = '';
+    byId('self-move-options').hidden = mode !== 'moveConfirm';
+    if (mode !== 'moveConfirm') {
+      desk.options = [];
+      byId('self-unbilled').checked = false;
+      byId('self-move-choice').textContent = '';
+      byId('self-move-room').innerHTML = '';
+      byId('self-move-start').innerHTML = '';
+    }
     byId('self-message').textContent = message || '';
+    byId('self-intro').className = confirming && desk.selected.lateCharge === true ? 'late-charge' : '';
     byId('self-intro').textContent = {
       device: '可查詢這台裝置最近 20 筆登記中尚未開始的預約。找不到時請改用 Email 驗證。',
       email: '用原登記信箱驗證，即可查看尚未開始的自主練習。',
       verify: '請在 10 分鐘內輸入驗證碼。若未收到，請檢查垃圾郵件，或等 60 秒再重新寄送。',
-      list: desk.rows.length ? '以下是尚未開始的登記。' : '目前查無尚未開始的登記。',
-      confirm: '要取消這一筆自主練習嗎？',
+      list: desk.rows.length ? '已成立的預約' + cancelPolicy : '目前查無尚未開始的登記。',
+      confirm: cancelNotice(desk.selected),
+      moveDate: '練習時長維持不變。改期時，原時段和新時段都須距開始至少 2 小時。',
+      moveConfirm: '只列出已確認場館資格、可容納原練習時長的空教室。',
       check: '請先更新預約狀態。若仍無法確認，請聯繫官方 LINE。'
     }[mode] || '';
     byId('self-identify').hidden = !identifying;
@@ -346,16 +417,23 @@
       var canCancel = row.participantId && row.expectedSlot && !row.reviewPending;
       return '<div class="practice-row"><div><strong>' + escapeHtml(row.date + ' · ' + row.startTime + '–' + row.endTime) +
         '</strong><span>' + escapeHtml(practiceVenue(row.room) + '館 ' + row.room + ' 教室 · ' + row.status) + '</span>' +
-        (row.reviewPending ? '<em>待 Tako 老師確認，原登記保留</em>' : '') + '</div>' +
-        (canCancel ? '<button type="button" class="btn" data-self-index="' + index + '" aria-label="取消登記 ' +
-          escapeHtml(practiceLabel(row)) + '">取消登記</button>' : '') + '</div>';
+        (row.reviewPending ? '<em>待 Tako 老師確認，原登記保留</em>' :
+          row.lateCharge === true ? '<em>現在取消照常計點，已無法改期</em>' :
+          row.status === '待確認資格' ? '<em>尚未成立，取消免扣</em>' :
+          row.canMove === false ? '<em>如需改期請聯繫官方 LINE</em>' : '') + '</div>' +
+        (canCancel ? '<div class="row-actions">' +
+          (row.canMove && row.lateCharge !== true ? '<button type="button" class="btn primary" data-self-index="' + index +
+            '" data-move="yes" aria-label="改期 ' + escapeHtml(practiceLabel(row)) + '">改期</button>' : '') +
+          '<button type="button" class="btn" data-self-index="' + index + '" aria-label="取消登記 ' +
+          escapeHtml(practiceLabel(row)) + '">取消登記</button></div>' : '') + '</div>';
     }).join('') : '';
     byId('self-action').textContent = {
-      device: '查詢本機登記', email: '寄送驗證碼', verify: '驗證並查詢', list: '更新狀態', confirm: '確認取消', check: '更新狀態'
+      device: '查詢本機登記', email: '寄送驗證碼', verify: '驗證並查詢', list: '更新狀態', confirm: cancelLabel(desk.selected), check: '更新狀態',
+      moveDate: '查看空檔', moveConfirm: '確認改期'
     }[mode] || '';
-    byId('self-back').hidden = !confirming && !verifying;
-    byId('self-back').textContent = confirming ? '保留預約' : '重填或重寄';
-    byId('self-email-mode').hidden = identifying || confirming;
+    byId('self-back').hidden = !confirming && !verifying && !moving;
+    byId('self-back').textContent = (confirming || moving) ? '保留預約' : '重填或重寄';
+    byId('self-email-mode').hidden = identifying || confirming || moving;
     byId('self-email-mode').textContent = desk.session ? '重新驗證 Email' : '改用 Email 驗證';
   }
 
@@ -391,9 +469,20 @@
     if (mode === 'device') return { selfAction: 'list', receipts: practiceReceipts() };
     if (mode === 'email') return { selfAction: 'sendCode', email: byId('self-email').value.trim() };
     if (mode === 'verify') return { selfAction: 'list', email: byId('self-email').value.trim(), code: byId('self-code').value.trim() };
+    if (mode === 'moveDate' || mode === 'moveConfirm') {
+      var date = byId('self-move-date').value.replace(/-/g, '/');
+      var request = { selfAction: 'moveOptions', sessionToken: desk.session, participantId: desk.selected.participantId,
+        expectedSlot: desk.selected.expectedSlot, date: date };
+      if (mode === 'moveDate') return request;
+      var slot = currentMoveChoice();
+      if (!slot || slot.date !== date) throw new Error('請先選擇新時段。');
+      if (!byId('self-unbilled').checked) throw new Error('請先核對新時段並確認尚未扣點。若已扣點，請聯繫官方 LINE。');
+      return Object.assign(request, { selfAction: 'move', room: slot.room, startTime: slot.startTime, unbilled: true });
+    }
     if (mode === 'confirm') return {
       selfAction: 'cancel', sessionToken: desk.session, participantId: desk.selected.participantId,
-      expectedSlot: desk.selected.expectedSlot, billingConcern: byId('self-billing').checked
+      expectedSlot: desk.selected.expectedSlot, billingConcern: byId('self-billing').checked,
+      ...(desk.selected.lateCharge === true ? { lateAccepted: true } : {})
     };
     return { selfAction: 'list', sessionToken: desk.session };
   }
@@ -402,10 +491,11 @@
     var mode = desk.mode;
     if (desk.busy || !mode) return;
     if ((mode === 'email' || mode === 'verify') && !byId('self-identify').reportValidity()) return;
+    if (mode === 'moveDate' && !byId('self-move-date').reportValidity()) return;
     var message = byId('self-message');
     var attempted = false;
     desk.busy = true;
-    var controls = byId('my-practice').querySelectorAll('button, #self-email, #self-code, #self-billing');
+    var controls = byId('my-practice').querySelectorAll('button, input, select');
     controls.forEach(function(item) { item.disabled = true; });
     try {
       var payload = selfPayload(mode);
@@ -414,12 +504,44 @@
       if (!token) throw new Error('請先完成人機驗證。');
       message.textContent = '處理中，請稍候…';
       attempted = true;
-      // Never replay a cancellation or interpret a registration receipt as its result.
+      // Never replay a cancellation or move after a transport failure.
       var data = await callPublicApi('submit', { practice: payload }, token);
       if (!byId('my-practice').open) return;
       if (mode === 'email') {
         if (!data || data.accepted !== true) throw new Error('尚未確認寄送結果，請稍後查看信箱。');
         selfMode('verify', '驗證碼申請已收到，請查看信箱。');
+      } else if (mode === 'moveDate') {
+        if (!data || data.date !== payload.date) throw new Error('無法核對日期，請重新查詢。');
+        desk.options = practiceMoveChoices(data, desk.selected);
+        if (!desk.options.length) {
+          selfMode('moveDate', '這天沒有可改的空教室，原預約仍保留。請換一天看看。');
+        } else {
+          selfMode('moveConfirm');
+          var rooms = byId('self-move-room');
+          rooms.innerHTML = desk.options.map(function(r) {
+            return '<option value="' + r.room + '">' + practiceVenue(r.room) + '館 ' + r.room + ' 教室</option>';
+          }).join('');
+          rooms.value = desk.options.some(function(r) { return r.room === desk.selected.room; })
+            ? desk.selected.room : desk.options[0].room;
+          renderMoveTimes();
+        }
+      } else if (mode === 'moveConfirm') {
+        var booking = data && data.booking;
+        var choice = currentMoveChoice();
+        if (!booking || data.outcome !== 'moved' || data.participantId !== payload.participantId ||
+            booking.participantId !== payload.participantId || booking.date !== payload.date || booking.room !== payload.room ||
+            booking.startTime !== payload.startTime || !choice || booking.endTime !== choice.endTime ||
+            !booking.expectedSlot || booking.expectedSlot === payload.expectedSlot || booking.status !== '已成立') {
+          throw new Error('尚未確認改期結果。');
+        }
+        desk.rows = desk.rows.map(function(row) {
+          return row.participantId === booking.participantId ? booking : row;
+        }).sort(function(a,b) { return (a.date+a.startTime).localeCompare(b.date+b.startTime); });
+        recentBookings = recentBookings.filter(function(row) { return row.participantId !== booking.participantId; });
+        rememberBooking(booking);
+        selfMode('list', '已改期至 ' + practiceLabel(booking) + '。');
+        loadAvailability();
+        if (state.inviteId) refreshInvitation();
       } else if (mode === 'confirm') {
         if (!data || data.participantId !== payload.participantId || !['cancelled', 'review'].includes(data.outcome)) {
           throw new Error('尚未確認取消結果。');
@@ -431,7 +553,9 @@
         } else {
           desk.rows = desk.rows.filter(function(row) { return row.participantId !== data.participantId; });
           recentBookings = recentBookings.filter(function(row) { return row.participantId !== data.participantId; });
-          selfMode('list', label + '｜已取消。');
+          var receipt = data.lateCharge === true ? '已取消，這次仍照常計點，VVIP 仍依每月額度折抵。' :
+            data.lateCharge === false ? '已取消，這次免扣。' : '已取消。';
+          selfMode('list', label + '｜' + receipt);
           loadAvailability();
           if (state.inviteId) refreshInvitation();
         }
@@ -445,7 +569,9 @@
         selfMode('list');
       }
     } catch (error) {
-      if (mode === 'confirm' && attempted) {
+      if (mode === 'moveConfirm' && attempted) {
+        selfMode('check', error.code === 'upstream_rejected' ? error.message : '尚未確認改期結果，請更新狀態，勿重複送出。');
+      } else if (mode === 'confirm' && attempted) {
         selfMode('check', error.code === 'upstream_rejected' ? error.message : '尚未確認取消結果，請勿重複送出。');
       } else {
         message.textContent = error.message || '無法確認結果，請稍後再試。';
@@ -475,18 +601,30 @@
       if (desk.mode === 'email' || desk.mode === 'verify') submitSelfDesk();
     });
     byId('self-email-mode').addEventListener('click', function() { resetSelfDesk(true); });
-    byId('self-back').addEventListener('click', function() { selfMode(desk.mode === 'confirm' ? 'list' : 'email'); });
+    byId('self-back').addEventListener('click', function() { selfMode(desk.mode === 'verify' ? 'email' : 'list'); });
+    byId('self-move-date').addEventListener('change', function() {
+      if (desk.mode === 'moveConfirm' || desk.mode === 'moveDate') selfMode('moveDate');
+    });
+    byId('self-move-room').addEventListener('change', renderMoveTimes);
+    byId('self-move-start').addEventListener('change', renderMoveChoice);
     byId('self-list').addEventListener('click', function(event) {
       var button = event.target.closest('[data-self-index]');
       var row = button && desk.rows[button.dataset.selfIndex];
       if (!row || row.reviewPending || desk.busy || !desk.session || desk.mode !== 'list') return;
+      if (button.dataset.move === 'yes' && (!row.canMove || row.lateCharge === true)) return;
       desk.selected = row;
-      selfMode('confirm');
+      if (button.dataset.move === 'yes') {
+        selfMode('moveDate');
+        byId('self-move-date').min = byId('practice-date').min || '';
+        byId('self-move-date').value = normalizeDateInput(row.date);
+      } else {
+        selfMode('confirm');
+      }
       panel.scrollIntoView({ block: 'start' });
       byId('self-back').focus();
     });
     byId('self-billing').addEventListener('change', function(event) {
-      byId('self-action').textContent = event.target.checked ? '送請 Tako 老師確認' : '確認取消';
+      byId('self-action').textContent = event.target.checked ? '送請 Tako 老師確認' : cancelLabel(desk.selected);
     });
     global.addEventListener('pagehide', function() { panel.open = false; resetSelfDesk(); });
     global.addEventListener('load', function() {
@@ -904,7 +1042,7 @@
       byId('booking-dialog').close();
       byId('success-title').textContent = result.status === '已成立' ? '登記已成立' : '申請已收到';
       byId('success-copy').textContent = result.status === '已成立'
-        ? '取消請在開始前到「我的預約」操作。換時間請聯繫官方 LINE。'
+        ? '請到「我的預約」改期或取消。' + cancelPolicy
         : '目前待老師確認資格，尚未成立，請勿重複送出。';
       byId('close-success').textContent = payload.inviteId ? '查看同行登記' : '我知道了';
       byId('success-dialog').showModal();

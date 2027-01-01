@@ -3,6 +3,7 @@
 
   var STORAGE_KEY = 'sherry_student_practice_token_v2';
   var INVITATION_STORAGE_KEY = 'sherry_student_practice_invitations_v1';
+  var RECEIPT_STORAGE_KEY = 'sherry_student_practice_receipts_v1';
   var invitePattern = /^c01ab1e0-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
   var PUBLIC_ROUTES = {
     status: { method: 'POST', path: '/api/student-practice/status', protected: false },
@@ -82,7 +83,7 @@
   var recentBookings = [];
   function rememberBooking(result) {
     if (result && result.participantId && result.date && result.room && result.startTime && result.endTime) {
-      recentBookings.push({ date: result.date, room: result.room, startTime: result.startTime,
+      recentBookings.push({ participantId: result.participantId, date: result.date, room: result.room, startTime: result.startTime,
         endTime: result.endTime, expires: Date.now() + 30000 });
     }
     return result;
@@ -292,6 +293,212 @@
   function storedStudentToken() {
     try { return localStorage.getItem(STORAGE_KEY) || ''; }
     catch (_error) { return ''; }
+  }
+
+  // A registration receipt only grants access to that registration. The
+  // older device token, names and unverified addresses are never credentials here.
+  function practiceReceipts() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(RECEIPT_STORAGE_KEY) || '[]');
+      return Array.isArray(saved) ? saved.filter(function(id) {
+        return typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id) && !invitePattern.test(id);
+      }).slice(0, 20) : [];
+    } catch (_error) { return []; }
+  }
+
+  function rememberPracticeReceipt(id) {
+    var receipts = [id].concat(practiceReceipts().filter(function(previous) { return previous !== id; }));
+    try { localStorage.setItem(RECEIPT_STORAGE_KEY, JSON.stringify(receipts.slice(0, 20))); }
+    catch (_error) { /* Email verification remains available. */ }
+  }
+
+  var desk = { mode: '', session: '', rows: [], selected: null, widget: null, busy: false, timeout: null };
+
+  function practiceLabel(row) {
+    return row.date + ' · ' + practiceVenue(row.room) + '館 ' + row.room + ' 教室 · ' + row.startTime + '–' + row.endTime;
+  }
+
+  function selfMode(mode, message) {
+    desk.mode = mode;
+    var verifying = mode === 'verify';
+    var identifying = mode === 'email' || verifying;
+    var confirming = mode === 'confirm';
+    var listing = mode === 'list';
+    if (!confirming) desk.selected = null;
+    byId('self-message').textContent = message || '';
+    byId('self-intro').textContent = {
+      device: '可查詢這台裝置最近 20 筆登記中尚未開始的預約。找不到時請改用 Email 驗證。',
+      email: '用原登記信箱驗證，即可查看尚未開始的自主練習。',
+      verify: '請在 10 分鐘內輸入驗證碼。若未收到，請檢查垃圾郵件，或等 60 秒再重新寄送。',
+      list: desk.rows.length ? '以下是尚未開始的登記。' : '目前查無尚未開始的登記。',
+      confirm: '要取消這一筆自主練習嗎？',
+      check: '請先更新預約狀態。若仍無法確認，請聯繫官方 LINE。'
+    }[mode] || '';
+    byId('self-identify').hidden = !identifying;
+    byId('self-email').readOnly = verifying;
+    byId('self-code-field').hidden = !verifying;
+    byId('self-code').disabled = !verifying;
+    byId('self-code').value = '';
+    byId('self-confirm').hidden = !confirming;
+    byId('self-billing').checked = false;
+    byId('self-slot').textContent = confirming ? practiceLabel(desk.selected) : '';
+    byId('self-list').innerHTML = listing ? desk.rows.map(function(row, index) {
+      var canCancel = row.participantId && row.expectedSlot && !row.reviewPending;
+      return '<div class="practice-row"><div><strong>' + escapeHtml(row.date + ' · ' + row.startTime + '–' + row.endTime) +
+        '</strong><span>' + escapeHtml(practiceVenue(row.room) + '館 ' + row.room + ' 教室 · ' + row.status) + '</span>' +
+        (row.reviewPending ? '<em>待 Tako 老師確認，原登記保留</em>' : '') + '</div>' +
+        (canCancel ? '<button type="button" class="btn" data-self-index="' + index + '" aria-label="取消登記 ' +
+          escapeHtml(practiceLabel(row)) + '">取消登記</button>' : '') + '</div>';
+    }).join('') : '';
+    byId('self-action').textContent = {
+      device: '查詢本機登記', email: '寄送驗證碼', verify: '驗證並查詢', list: '更新狀態', confirm: '確認取消', check: '更新狀態'
+    }[mode] || '';
+    byId('self-back').hidden = !confirming && !verifying;
+    byId('self-back').textContent = confirming ? '保留預約' : '重填或重寄';
+    byId('self-email-mode').hidden = identifying || confirming;
+    byId('self-email-mode').textContent = desk.session ? '重新驗證 Email' : '改用 Email 驗證';
+  }
+
+  function resetSelfDesk(useEmail) {
+    if (desk.timeout !== null) global.clearTimeout(desk.timeout);
+    desk.timeout = null;
+    desk.session = '';
+    desk.rows = [];
+    byId('self-email').value = '';
+    selfMode(useEmail || !practiceReceipts().length ? 'email' : 'device');
+  }
+
+  function expireSelfDesk() {
+    if (desk.busy) {
+      desk.timeout = global.setTimeout(expireSelfDesk, 500);
+      return;
+    }
+    resetSelfDesk();
+    byId('self-message').textContent = '查詢已逾時，請重新驗證。';
+  }
+
+  function ensureSelfWidget() {
+    if (desk.widget !== null) return;
+    var key = global.SHERRY_TURNSTILE_SITE_KEY || readMetaContent('sherry-turnstile-site-key');
+    if (!key || !global.turnstile || !global.turnstile.render) throw new Error('人機驗證正在載入，請稍後再試。');
+    desk.widget = global.turnstile.render('#self-turnstile', {
+      sitekey: key, action: 'student_practice_submit', theme: 'auto',
+      size: byId('self-turnstile').clientWidth < 300 ? 'compact' : 'normal'
+    });
+  }
+
+  function selfPayload(mode) {
+    if (mode === 'device') return { selfAction: 'list', receipts: practiceReceipts() };
+    if (mode === 'email') return { selfAction: 'sendCode', email: byId('self-email').value.trim() };
+    if (mode === 'verify') return { selfAction: 'list', email: byId('self-email').value.trim(), code: byId('self-code').value.trim() };
+    if (mode === 'confirm') return {
+      selfAction: 'cancel', sessionToken: desk.session, participantId: desk.selected.participantId,
+      expectedSlot: desk.selected.expectedSlot, billingConcern: byId('self-billing').checked
+    };
+    return { selfAction: 'list', sessionToken: desk.session };
+  }
+
+  async function submitSelfDesk() {
+    var mode = desk.mode;
+    if (desk.busy || !mode) return;
+    if ((mode === 'email' || mode === 'verify') && !byId('self-identify').reportValidity()) return;
+    var message = byId('self-message');
+    var attempted = false;
+    desk.busy = true;
+    var controls = byId('my-practice').querySelectorAll('button, #self-email, #self-code, #self-billing');
+    controls.forEach(function(item) { item.disabled = true; });
+    try {
+      var payload = selfPayload(mode);
+      ensureSelfWidget();
+      var token = global.turnstile.getResponse(desk.widget);
+      if (!token) throw new Error('請先完成人機驗證。');
+      message.textContent = '處理中，請稍候…';
+      attempted = true;
+      // Never replay a cancellation or interpret a registration receipt as its result.
+      var data = await callPublicApi('submit', { practice: payload }, token);
+      if (!byId('my-practice').open) return;
+      if (mode === 'email') {
+        if (!data || data.accepted !== true) throw new Error('尚未確認寄送結果，請稍後查看信箱。');
+        selfMode('verify', '驗證碼申請已收到，請查看信箱。');
+      } else if (mode === 'confirm') {
+        if (!data || data.participantId !== payload.participantId || !['cancelled', 'review'].includes(data.outcome)) {
+          throw new Error('尚未確認取消結果。');
+        }
+        var label = practiceLabel(desk.selected);
+        if (data.outcome === 'review') {
+          desk.selected.reviewPending = true;
+          selfMode('list', label + '｜待 Tako 老師確認，原登記先保留，請勿重複申請。');
+        } else {
+          desk.rows = desk.rows.filter(function(row) { return row.participantId !== data.participantId; });
+          recentBookings = recentBookings.filter(function(row) { return row.participantId !== data.participantId; });
+          selfMode('list', label + '｜已取消。');
+          loadAvailability();
+          if (state.inviteId) refreshInvitation();
+        }
+      } else {
+        if (!data || !data.sessionToken || !Array.isArray(data.bookings)) throw new Error('無法確認登記，請重新查詢。');
+        // A refresh uses the same server session and never extends its lifetime.
+        if (!desk.session) desk.timeout = global.setTimeout(expireSelfDesk, 15 * 60 * 1000);
+        desk.session = data.sessionToken;
+        desk.rows = data.bookings;
+        byId('self-email').value = '';
+        selfMode('list');
+      }
+    } catch (error) {
+      if (mode === 'confirm' && attempted) {
+        selfMode('check', error.code === 'upstream_rejected' ? error.message : '尚未確認取消結果，請勿重複送出。');
+      } else {
+        message.textContent = error.message || '無法確認結果，請稍後再試。';
+      }
+    } finally {
+      desk.busy = false;
+      controls.forEach(function(item) { item.disabled = false; });
+      byId('self-code').disabled = desk.mode !== 'verify';
+      if (attempted && desk.widget !== null) global.turnstile.reset(desk.widget);
+      if (!byId('my-practice').open) resetSelfDesk();
+      else byId('my-practice').scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function initSelfDesk() {
+    var panel = byId('my-practice');
+    panel.querySelector('summary').addEventListener('click', function(event) { if (desk.busy) event.preventDefault(); });
+    panel.addEventListener('toggle', function() {
+      resetSelfDesk();
+      if (panel.open) {
+        try { ensureSelfWidget(); } catch (error) { byId('self-message').textContent = error.message; }
+      }
+    });
+    byId('self-action').addEventListener('click', submitSelfDesk);
+    byId('self-identify').addEventListener('submit', function(event) {
+      event.preventDefault();
+      if (desk.mode === 'email' || desk.mode === 'verify') submitSelfDesk();
+    });
+    byId('self-email-mode').addEventListener('click', function() { resetSelfDesk(true); });
+    byId('self-back').addEventListener('click', function() { selfMode(desk.mode === 'confirm' ? 'list' : 'email'); });
+    byId('self-list').addEventListener('click', function(event) {
+      var button = event.target.closest('[data-self-index]');
+      var row = button && desk.rows[button.dataset.selfIndex];
+      if (!row || row.reviewPending || desk.busy || !desk.session || desk.mode !== 'list') return;
+      desk.selected = row;
+      selfMode('confirm');
+      panel.scrollIntoView({ block: 'start' });
+      byId('self-back').focus();
+    });
+    byId('self-billing').addEventListener('change', function(event) {
+      byId('self-action').textContent = event.target.checked ? '送請 Tako 老師確認' : '確認取消';
+    });
+    global.addEventListener('pagehide', function() { panel.open = false; resetSelfDesk(); });
+    global.addEventListener('load', function() {
+      if (panel.open && desk.widget === null && global.turnstile) {
+        try { ensureSelfWidget(); byId('self-message').textContent = ''; }
+        catch (error) { byId('self-message').textContent = error.message; }
+      }
+    });
+    global.addEventListener('hashchange', function() {
+      if (global.location.hash === '#my-practice') panel.open = true;
+    });
+    if (global.location.hash === '#my-practice') panel.open = true;
   }
 
   function showNotice(message, type) {
@@ -687,6 +894,8 @@
       if (result.studentToken && !state.usingOtherIdentity) {
         try { localStorage.setItem(STORAGE_KEY, result.studentToken); } catch (_storageError) { /* Registration is already saved. */ }
       }
+      if (!state.usingOtherIdentity) rememberPracticeReceipt(payload.requestId);
+      if (byId('my-practice').open && !desk.busy) resetSelfDesk();
       if (payload.inviteId) {
         rememberInvitation(payload.inviteId, payload.inviteRole, payload.requestId, result);
         refreshInvitation();
@@ -695,7 +904,7 @@
       byId('booking-dialog').close();
       byId('success-title').textContent = result.status === '已成立' ? '登記已成立' : '申請已收到';
       byId('success-copy').textContent = result.status === '已成立'
-        ? '已完成登記。如需取消或換時間，請在開始前聯繫官方 LINE。'
+        ? '取消請在開始前到「我的預約」操作。換時間請聯繫官方 LINE。'
         : '目前待老師確認資格，尚未成立，請勿重複送出。';
       byId('close-success').textContent = payload.inviteId ? '查看同行登記' : '我知道了';
       byId('success-dialog').showModal();
@@ -711,6 +920,7 @@
   }
 
   function init() {
+    initSelfDesk();
     var today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
     }).format(new Date());

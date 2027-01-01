@@ -14,6 +14,19 @@
     button,input,select,textarea{font:inherit}.app{width:min(760px,100%);margin:auto;padding:0 18px 52px}.topbar{height:76px;margin:0 -18px;padding:env(safe-area-inset-top) 20px 0;display:flex;align-items:center;gap:12px;background:#873F3B;color:#fff;position:sticky;top:0;z-index:5;box-shadow:0 1px rgba(255,255,255,.2)}.logo{width:42px;height:42px;border-radius:12px}.brand{display:grid;gap:1px}.brand strong{font-size:16px}.brand span{font-size:11px;opacity:.78}.hero{padding:34px 4px 22px;border-bottom:1px solid var(--line)}.eyebrow{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#956A29}.hero h1{font-size:34px;line-height:1.12;margin:6px 0 10px}.hero p{color:var(--muted);margin:0;line-height:1.6}.controls{display:grid;grid-template-columns:1fr;gap:12px;margin:20px 0;min-width:0}.field{display:grid;gap:7px;font-size:13px;font-weight:700;min-width:0}.field input,.field select,.field textarea{width:100%;min-width:0;max-width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:13px 14px;outline:0}.field input[type=date]{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;padding-inline:0;text-align:center}.field input:focus,.field select:focus,.field textarea:focus{border-color:#956A29;box-shadow:0 0 0 3px rgba(149,106,41,.16)}.rooms{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.room-tab{border:1px solid var(--line);background:rgba(255,252,246,.72);border-radius:14px;padding:10px 4px;color:var(--muted);display:grid;gap:2px}.room-tab b{font-size:18px}.room-tab span{font-size:10px}.room-tab.active{background:var(--card);border-color:#956A29;color:var(--ink);box-shadow:var(--shadow)}.legend{display:flex;align-items:center;gap:14px;margin:18px 2px 10px;color:var(--muted);font-size:12px}.legend i{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:5px;background:var(--rose)}.legend span+span i{background:#956A29}.slots{display:grid;gap:11px}.slot-card{width:100%;text-align:left;border:1px solid var(--line);border-left:5px solid #956A29;border-radius:18px;background:var(--card);padding:16px 17px;display:grid;grid-template-columns:1fr auto;gap:5px 14px;color:var(--ink);box-shadow:0 3px 12px rgba(72,46,45,.04)}.slot-card.shared{border-left-color:#956A29;background:#FFFCF6}.slot-time{grid-column:1;color:#956A29;font-size:13px;font-weight:800}.slot-card strong{grid-column:1;font-size:16px;line-height:1.4}.slot-meta{grid-column:1;color:var(--muted);font-size:12px}.slot-action{grid-column:2;grid-row:1/4;align-self:center;color:#873F3B;font-size:12px;font-weight:800}.slot-action i{font-style:normal;font-size:20px}.notice{display:none;margin:12px 0;border-radius:13px;padding:12px 14px;font-size:13px;line-height:1.5}.notice.visible{display:block;background:#F0DFCC}.notice.error{background:#f3dfe0;color:#874d52}.empty-state{border:1px dashed #E1CEBA;border-radius:18px;padding:36px 18px;text-align:center;display:grid;gap:8px;background:rgba(255,255,255,.4)}.empty-state span{color:var(--muted);font-size:13px}.loading-card{height:112px;border-radius:18px;background:linear-gradient(90deg,#F0DFCC,#F7F1E8,#F0DFCC);background-size:220% 100%;animation:pulse 1.3s infinite}@keyframes pulse{to{background-position:-220% 0}}.policy{margin:24px 0 0;padding:17px;border-radius:17px;background:#F0DFCC;color:#873F3B;font-size:13px;line-height:1.65}.policy b{color:var(--ink)}dialog{border:0;border-radius:22px;padding:0;width:min(450px,calc(100% - 28px));background:var(--card);color:var(--ink);box-shadow:0 25px 80px rgba(44,53,60,.25)}dialog::backdrop{background:rgba(41,50,57,.46);backdrop-filter:blur(2px)}.dialog-body{padding:23px}.dialog-body h2{font-size:22px;margin:0 0 5px}.dialog-summary{background:#F7F1E8;border-radius:13px;padding:11px 12px;color:var(--muted);font-size:13px;margin:13px 0 18px}.identity{display:grid;grid-template-columns:1fr;gap:10px}.dialog-actions{display:grid;grid-template-columns:1fr 1.55fr;gap:9px;margin-top:18px}.btn{border:1px solid var(--line);border-radius:13px;padding:13px;font-weight:800;background:var(--card);color:var(--ink)}.btn.primary{background:var(--taupe);border-color:var(--taupe);color:white}.success-mark{width:54px;height:54px;border-radius:50%;background:var(--blue);color:var(--blue-ink);display:grid;place-items:center;font-size:27px;margin-bottom:14px}.success-copy{color:var(--muted);line-height:1.65}.full{grid-column:1/-1}.fineprint{font-size:11px;color:var(--muted);line-height:1.5;margin:10px 0 0}
     @media(min-width:620px){.app{padding-left:24px;padding-right:24px}.topbar{margin-left:-24px;margin-right:-24px;padding-left:26px}.controls{grid-template-columns:220px 1fr;align-items:end}.slots{grid-template-columns:1fr 1fr}.slot-card{min-height:132px}.hero h1{font-size:40px}}
     [hidden]{display:none!important}
+    #my-practice{scroll-margin-top:90px;line-height:1.55;font-size:14px}
+    #my-practice summary{cursor:pointer;font-size:16px;font-weight:800;color:var(--taupe)}
+    #my-practice summary span{float:right;font-size:14px;color:var(--muted);font-weight:500}
+    #my-practice .field{margin:12px 0}#my-practice .field input{font-size:16px}
+    #my-practice .btn{font-size:14px;min-height:44px;padding:9px 12px}
+    #my-practice button:disabled{opacity:.6}
+    #my-practice .practice-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+    #my-practice .practice-row span{display:block;color:var(--muted)}
+    #my-practice .practice-row em{display:block;font-style:normal;color:var(--taupe);font-weight:700}
+    #my-practice .review-choice{display:flex;gap:8px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--paper);margin:12px 0}
+    .review-choice input{width:18px;height:18px;flex:none;margin:2px 0}
+    #self-turnstile{margin:12px 0}#self-message:empty{display:none}
+    #self-message{background:var(--rose);padding:10px 12px;border-radius:12px;overflow-wrap:anywhere}
     .practice-panel{min-width:0;margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:17px;background:var(--card)}
     .practice-panel h2{margin:0 0 8px;font-size:17px}.practice-panel p{line-height:1.5;margin:8px 0}
     .practice-panel .slots{margin-top:10px}.panel-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -34,6 +47,27 @@
   <main class="app">
     <header class="topbar"><img class="logo" src="assets/app-icon-192.png" alt=""><div class="brand"><strong>Sherry Aerial Studio</strong><span>學生自主練習</span></div></header>
     <section class="hero"><span class="eyebrow">Student Practice</span><h1>選擇自主練習時間</h1><p>僅顯示目前可登記的教室空檔。</p></section>
+    <details id="my-practice" class="practice-panel">
+      <summary>我的預約<span>查詢與取消</span></summary>
+      <p id="self-message" role="status" aria-live="polite"></p>
+      <p id="self-intro"></p>
+      <form id="self-identify" hidden>
+        <label class="field">登記自主練習的 Email<input type="email" autocomplete="email" id="self-email" maxlength="254" required></label>
+        <label class="field" id="self-code-field" hidden>6 位數驗證碼<input type="text" id="self-code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required disabled></label>
+      </form>
+      <div id="self-list"></div>
+      <div id="self-confirm" hidden>
+        <strong id="self-slot"></strong>
+        <p>確認後，符合條件的登記會立即取消。若影響其他人或需核對扣點，會先保留原登記，請 Tako 老師確認。</p>
+        <label class="review-choice"><input type="checkbox" id="self-billing">已扣點或額度有疑問，請 Tako 老師確認</label>
+      </div>
+      <div id="self-turnstile" aria-label="人機驗證"></div>
+      <div class="panel-actions">
+        <button type="button" class="btn" id="self-back" hidden>返回</button>
+        <button type="button" class="btn primary" id="self-action">查詢本機登記</button>
+        <button type="button" class="btn" id="self-email-mode">改用 Email 驗證</button>
+      </div>
+    </details>
     <section id="invitation-panel" class="practice-panel" aria-labelledby="invitation-heading" hidden>
       <h2 id="invitation-heading">同行登記</h2>
       <label id="invitation-list-field" class="field" hidden>查看我的邀請<select id="invitation-list"></select></label>
@@ -60,7 +94,7 @@
       <p id="alternative-message" class="fineprint" role="status"></p>
       <button id="more-alternatives" class="btn" type="button" hidden>繼續找更晚的時段</button>
     </section>
-    <aside class="policy"><b>登記前請注意</b><br>最晚請於開始前 2 小時完成登記。第一次使用可能需由老師確認自主練習資格；如需取消或換時間，請在開始前聯繫官方 LINE，請勿重複登記。</aside>
+    <aside class="policy"><b>登記前請注意</b><br>最晚請於開始前 2 小時完成登記。第一次使用可能需由老師確認自主練習資格。取消請在開始前到「我的預約」操作，換時間請聯繫官方 LINE，請勿重複登記。</aside>
   </main>
 
   <dialog id="booking-dialog">

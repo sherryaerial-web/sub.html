@@ -12983,7 +12983,7 @@
         const end = Date.parse(`${date}T${item.endTime || ""}:00+08:00`);
         return Number.isFinite(end) && end <= now;
       };
-      const needsStudentReview = (item) => item.status === "待確認資格" ||
+      const needsStudentReview = (item) => !!item.cancelReview || item.status === "待確認資格" ||
         item.status === "時段異動待處理" || item.changeStatus === "時段異動待處理";
       const reviewStudentRequests = studentRequests.filter(needsStudentReview);
       const currentStudentRequests = studentRequests.filter((item) => !needsStudentReview(item) && !isEndedStudentRequest(item));
@@ -12993,7 +12993,7 @@
         const companion = item.qualificationRole === "陪同者";
         const changePending = item.status === "時段異動待處理" || item.changeStatus === "時段異動待處理";
         const qualificationVenue = item.qualificationVenue || (["A", "B"].includes(item.room) ? "晴光" : "劍潭");
-        const statusText = [pending ? "待確認資格" : "", changePending ? "時段異動待處理" : ""].filter(Boolean).join("／") || (companion ? "陪同者" : item.status);
+        const statusText = [item.cancelReview ? "取消待核對" : "", pending ? "待確認資格" : "", changePending ? "時段異動待處理" : ""].filter(Boolean).join("／") || (companion ? "陪同者" : item.status);
         return `<article class="practice-admin-card" data-student-practice-participant="${escapeHtml(item.participantId)}" data-slot-version="${escapeHtml(item.slotVersion || "")}">
           <details class="practice-student-details"${needsStudentReview(item) ? " open" : ""}>
           <summary class="practice-admin-card-head">
@@ -13002,13 +13002,15 @@
           </summary>
           <div class="practice-admin-detail-body">
           <div class="item-meta">${escapeHtml(item.email)}｜${escapeHtml(qualificationVenue)}資格</div>
+          ${item.cancelReview ? `<div class="item-meta" role="note"><strong>學員申請取消，已保留原預約</strong>　${escapeHtml(item.cancelReview.reason)} 請核對同行者與扣點後，再決定是否取消。若已開始，請先人工核對紀錄再結案。</div>` : ""}
           ${item.joinedAt ? `<div class="item-meta">原始登記時間 ${escapeHtml(item.joinedAt)}</div>` : ""}
           ${item.venueHold ? '<div class="item-meta">與教室包場或前後 15 分鐘重疊，原登記已保留，請先協調時段。</div>' : ""}
           ${item.note ? `<div class="item-meta">備註：${escapeHtml(item.note)}</div>` : ""}
           <div class="admin-item-actions">
-            ${pending && !item.venueHold ? `<button class="primary-button inline-button" type="button" data-admin-action="confirm-student-practice-qualification" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="badge-check"></i>確認${escapeHtml(qualificationVenue)}資格並成立</button>` : ""}
-            ${item.canMarkAsCompanion ? `<button class="compact-button" type="button" data-admin-action="mark-student-practice-companion" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="users"></i>設為陪同者並成立</button>` : ""}
-            <button class="compact-button" type="button" data-admin-action="move-student-practice-participant" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="calendar-clock"></i>協助換時間</button>
+            ${item.cancelReview ? `<button class="compact-button" type="button" data-admin-action="keep-student-practice" data-participant-id="${escapeHtml(item.participantId)}">保留原預約並結案</button>` : ""}
+            ${pending && !item.venueHold && !item.cancelReview ? `<button class="primary-button inline-button" type="button" data-admin-action="confirm-student-practice-qualification" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="badge-check"></i>確認${escapeHtml(qualificationVenue)}資格並成立</button>` : ""}
+            ${item.canMarkAsCompanion && !item.cancelReview ? `<button class="compact-button" type="button" data-admin-action="mark-student-practice-companion" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="users"></i>設為陪同者並成立</button>` : ""}
+            ${item.cancelReview ? "" : `<button class="compact-button" type="button" data-admin-action="move-student-practice-participant" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="calendar-clock"></i>協助換時間</button>`}
             <button class="danger-button" type="button" data-admin-action="cancel-student-practice-participant" data-participant-id="${escapeHtml(item.participantId)}"><i data-lucide="calendar-x"></i>取消這位學生</button>
           </div>
           </div>
@@ -15089,12 +15091,29 @@ https://sherryaerial-web.github.io/sub.html/
           await fetchPracticeAdminDashboard();
           return;
         }
+        if (action === "keep-student-practice") {
+          const item = reviewedStudentPractice(button);
+          if (!item.cancelReview) throw new Error("取消申請已變更，請重新查詢。");
+          const reason = window.prompt("確認保留原預約？請說明已核對的結果。此操作不會退點或傳訊息。", "");
+          if (reason === null) return;
+          if (!reason.trim()) throw new Error("請填寫核對結果。");
+          await callApi("resolvePracticeSelfReview", {
+            expectedSlot: item.slotVersion, participantId: item.participantId,
+            reviewVersion: item.cancelReview.version, reason: reason.trim()
+          });
+          setNotice("已保留原預約並結案，請向學員說明結果。");
+          await fetchPracticeAdminDashboard();
+          return;
+        }
         if (action === "cancel-student-practice-participant") {
           const item = reviewedStudentPractice(button);
-          const reason = window.prompt("請填寫取消原因（例如：學生由官方 LINE 申請取消）", "");
+          const reason = window.prompt(item.cancelReview
+            ? "確認已核對扣點與同行人員？若為最後一位合格者，同場未具資格的同學會一起取消。此操作不會退點。請填寫核對結果。"
+            : "請填寫取消原因（例如：學生由官方 LINE 申請取消）", "");
           if (reason === null) return;
           if (!reason.trim()) throw new Error("請填寫取消原因。");
           const result = await callApi("cancelStudentPracticeParticipant", {
+            ...(item.cancelReview ? { reviewVersion: item.cancelReview.version } : {}),
             expectedSlot: item.slotVersion,
             participantId: item.participantId,
             reason: reason.trim()

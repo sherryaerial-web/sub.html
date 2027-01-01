@@ -2562,6 +2562,36 @@
 
 (function(root) {
   'use strict';
+  const reviewedHeaders=['會員年度','OB學員編號','學員姓名','Email',...Array.from({length:12},(_,i)=>(i+1)+'月'),'全年點數'];
+  // One record per line, including the header. Never infer a roster from a debit export.
+  function reviewedRows(source,separator){
+    if(!source || source.length>1024*1024 || source.includes('\0'))throw Error('請選擇 UTF-8 CSV，或貼上含標題的名單。');
+    const lines=source.replace(/^\uFEFF/,'').replace(/[\r\n]+$/,'').split(/\r\n?|\n/);
+    if(lines.length>501)throw Error('一次最多匯入 500 位學員。');
+    const rows=lines.map((line,i)=>{
+      const fields=[];
+      let value='',quoted=false,closed=false;
+      for(let j=0;j<=line.length;j++){
+        const ch=line[j];
+        if(quoted){
+          if(ch===undefined)throw Error('第 '+(i+1)+' 列引號不完整。');
+          if(ch!=='"')value+=ch;
+          else if(line[j+1]==='"'){value+='"';j++;}
+          else{quoted=false;closed=true;}
+        }else if(ch===separator||ch===undefined){
+          fields.push(value.trim());value='';closed=false;
+          if(fields.length>reviewedHeaders.length)break;
+        }else if(ch==='"'&&!value&&!closed)quoted=true;
+        else if(closed||ch==='"')throw Error('第 '+(i+1)+' 列引號格式錯誤。');
+        else value+=ch;
+      }
+      if(fields.length!==reviewedHeaders.length)throw Error('第 '+(i+1)+' 列須有 17 欄，請使用已核對名單範本。');
+      return fields;
+    });
+    if(rows.shift().some((h,i)=>h!==reviewedHeaders[i]))throw Error('標題或順序不符，請使用已核對名單範本。');
+    if(!rows.length)throw Error('請在標題下加入已核對的學員。');
+    return rows;
+  }
   root.vvipAnnualDesk=function(host,api){
     const doc=host.ownerDocument;
     function el(tag,text,cls){
@@ -2621,6 +2651,7 @@
     const copy=async(text)=>{await root.navigator.clipboard.writeText(text);status('已複製，尚未傳送。');};
     async function mutate(payload){
       const r=await request(payload,true);
+      if(payload.action==='importReviewed')tab='list';
       if(payload.action==='leaveProgress'||payload.action==='cancelIntent')noticeRef=payload.ref;
       preview=null;
       await refresh();
@@ -2842,10 +2873,10 @@
       if(data.managed&&!data.summary&&!cand.length&&!roster.length){
         const empty=el('section',null,'vy-item');
         empty.append(line(head(data.year+' 年 VVIP'),el('span','尚未建立名單','vy-tag')),
-          note('先查看福利與學員入口。待 '+(data.year-1)+' 年的逐筆實扣明細齊全，再試算滿 500 點的邀請名單。'),
-          note('只計 16、36、60、100 點卡的常態課實扣。前一年會員不會自動續會。'),
-          line(button('先看福利總覽',()=>goTab('guide'),true),button('匯入實扣明細',()=>goTab('points'))));
-        body.append(empty,head('開通順序'),note('核對全年實扣 → 邀請達標學員 → 登記接受 → 啟用名單'),
+          note('可匯入 '+(data.year-1)+' 年逐筆實扣明細試算，或匯入管理員已依出席紀錄核對的達標名單。'),
+          note('限 16、36、60、100 點卡的常態課，全年滿 500 點。前一年會員不會自動續會。'),
+          line(button('先看福利總覽',()=>goTab('guide')),button('匯入實扣明細',()=>goTab('points')),reviewedEntry()));
+        body.append(empty,head('開通順序'),note('核對全年點數 → 邀請達標學員 → 登記接受 → 啟用名單'),
           note('12 月提前選 1 月的課，依 12 月資格登記。1 月起的福利使用新年度名單。'));
         return;
       }
@@ -2856,6 +2887,7 @@
         data.managed?'本年度尚未啟用，上一年度權益不會延續。':'目前沿用原選課名單。啟用年度名單後，只有接受邀請的會員能使用該年度福利。';
       body.append(metrics([['符合資格',data.summary?cand.length:'—'],['待邀請',cand.filter(p=>p.state==='candidate').length],
         ['接受邀請',joined],['年度會員',data.published?roster.length:'—']]),note(scope));
+      if(data.summary?.source==='reviewedAttendance')body.append(note('管理員已核對名單。依 '+(data.year-1)+' 年出席紀錄與常態課應扣點數試算，未採用逐筆實扣。'));
       if(!data.published && joined){
         body.append(button('啟用 '+joined+' 位年度會員',async()=>{
           if(root.confirm('確定將 '+data.year+' 年的選課及福利改用這 '+joined+' 位會員？未接受邀請者無法使用。原紀錄會保留。'))
@@ -2905,9 +2937,83 @@
       }
       filter.addEventListener('input',render);render();
     }
+    function canImportReviewed(){
+      return data.managed && !data.summary && !data.published && !data.people.length && !data.members.length;
+    }
+    function reviewedEntry(){
+      const b=button('匯入已核對名單',showReviewedImport,true);
+      b.disabled=!canImportReviewed();
+      return b;
+    }
+    function downloadReviewed(){
+      const link=el('a');
+      link.href=URL.createObjectURL(new Blob(['\uFEFF',reviewedHeaders.join(','),'\r\n'],{type:'text/csv;charset=utf-8'}));
+      link.download='VVIP已核對名單範本.csv';
+      doc.body.append(link);
+      try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}
+    }
+    function showReviewedImport(){
+      if(!canImportReviewed())throw Error('本年度已有名單，無法使用已核對名單覆蓋。');
+      tab='points';preview=null;setupNav();
+      const year=data.year,yr=year-1;
+      const form=el('section',null,'vy-item'),result=el('div');
+      const file=el('input'),paste=el('textarea');
+      file.type='file';file.accept='.csv';file.setAttribute('aria-label','已核對名單 CSV');
+      paste.rows=4;paste.autocomplete='off';paste.spellcheck=false;
+      paste.setAttribute('aria-label','貼上已核對名單');
+      paste.placeholder='從 Excel 複製含標題的 17 欄後貼上';
+      let serial=0;
+      function reset(){
+        serial++;preview=null;result.replaceChildren();status('');
+      }
+      file.addEventListener('change',()=>{reset();if(file.files?.length)paste.value='';});
+      paste.addEventListener('input',()=>{reset();if(paste.value)file.value='';});
+      form.append(head('匯入已核對名單'),note('會員年度 '+year+' 年。請先依 '+yr+' 年 1 至 12 月出席紀錄，按各常態課應扣點數核對。這是試算名單，非逐筆實扣。'),
+        note('限 16、36、60、100 點卡，排除特別課。只填全年滿 500 點的學員，每人一列，無點數的月份填 0，最多 500 位。'),
+        line(button('下載已核對名單範本',downloadReviewed),button('切換到實扣明細',()=>goTab('points'))),
+        note('選擇 UTF-8 CSV 或從 Excel 貼上，請保留範本標題。兩者擇一，以最後輸入為準。'),
+        line(file),paste,line(button('預覽已核對名單',inspect,true)));
+      body.replaceChildren(form,result);
+      async function inspect(){
+        reset();
+        const seq=serial,selectedFile=file.files?.[0],text=paste.value;
+        const current=()=>seq===serial && form.isConnected && tab==='points' && data.year===year &&
+          file.files?.[0]===selectedFile && paste.value===text && canImportReviewed();
+        let rows,r;
+        file.disabled=paste.disabled=true;
+        try{
+          if(selectedFile){
+            if(!/\.csv$/i.test(selectedFile.name)||!selectedFile.size||selectedFile.size>1024*1024)
+              throw Error('請使用 1 MB 以內的 UTF-8 CSV。');
+            const bytes=await selectedFile.arrayBuffer();
+            let csv;
+            try{csv=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+            catch(_){throw Error('請另存為 UTF-8 CSV 後再試。');}
+            rows=reviewedRows(csv,',');
+          }else rows=reviewedRows(text,'\t');
+          if(!current())return;
+          r=await read('reviewedPreview',{rows});
+        }finally{file.disabled=paste.disabled=false;}
+        if(!current())return;
+        if(r.source!=='reviewedAttendance'||r.year!==year||!r.digest||r.issueCount!==0||r.missingMonths.length||
+           r.eligibleCount!==rows.length||r.people.length!==rows.length||r.people.some(p=>!p.eligible||p.points<500))
+          throw Error('名單未通過全年資格核對，請確認每位學員的資料後重新預覽。');
+        const snapshot=preview={result:r,rows};
+        result.append(head(year+' 年待邀請預覽　'+r.eligibleCount+' 位'),
+          note('點姓名查看 OB 編號、Email 及各月點數。建立後只列為待邀請，不發送邀請、不啟用會員。'));
+        for(const p of r.people)result.append(line(personDetails(p)));
+        if(!r.finalizable){result.append(note('請在 '+year+' 年內建立待邀請名單，目前僅提供預覽。'));return;}
+        result.append(button('建立待邀請名單',async()=>{
+          if(preview!==snapshot||!current())throw Error('預覽已失效，請重新預覽。');
+          if(!root.confirm('已核對 '+yr+' 年全年出席、卡別與常態課應扣點數，並排除特別課？確定建立 '+year+' 年 '+r.eligibleCount+' 位待邀請名單？不發送邀請、不啟用會員。'))return;
+          preview=null;result.replaceChildren();
+          await mutate({action:'importReviewed',digest:r.digest,rows,confirmed:true});
+        },true));
+      }
+    }
     function showPoints(){
       const yr=data.year-1;
-      body.append(head(yr+' 年 1–12 月 · 滿 500 點列入邀請'),
+      body.append(line(head(yr+' 年逐筆實扣試算 · 滿 500 點列入邀請'),canImportReviewed()?reviewedEntry():note('本年度已有名單，無法再匯入已核對名單。')),
         note('限 16、36、60、100 點卡。只計常態課實扣淨額，排除特別課、退點及取消。以預約編號去重。'),
         note('請依範本準備每筆預約。課程類型填「常態課」等實際類型，狀態填「已扣點」「已退點」或「已取消」。不可用課程定價或整張卡的累計點數代替。'));
       const file=el('input');file.type='file';file.accept='.csv,.xlsx';file.setAttribute('aria-label','上一年度扣點明細');

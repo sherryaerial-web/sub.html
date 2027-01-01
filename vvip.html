@@ -2,6 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="sherry-public-gateway-url" content="https://sherry-classroom-gateway.sherry-line-ai.workers.dev">
   <meta name="sherry-turnstile-site-key" content="0x4AAAAAAEt4XgXcZZjtHF9k">
@@ -32,6 +33,16 @@
     .notice.error { border-color:#d5aeb6; background:var(--coral-soft); color:var(--coral); }
     .notice.success { border-color:#E1CEBA; background:#F7F1E8; color:var(--success); }
     .member-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
+    .line-entry { grid-column:1/-1; padding:2px 0 14px; border-bottom:1px solid var(--line); }
+    .line-entry h3 { font-size:18px; margin-bottom:4px; }
+    .line-entry p { margin:0; max-width:36em; color:var(--muted); font-size:15px; line-height:1.7; }
+    .line-entry .button { margin:12px 6px 0 0; }
+    .line-entry .button.email-only { border-color:transparent; background:transparent; font-size:14px; text-decoration:underline; text-underline-offset:4px; margin-top:2px; padding:6px 0; min-height:44px; }
+    .line-entry .button:focus-visible { outline:3px solid var(--success); outline-offset:3px; }
+    @media(max-width:620px) {
+      .member-form > * { min-width:0; }
+      .line-entry .button { margin:10px 0 0; }
+    }
     #vvip-lookup-turnstile { grid-column:1/-1; min-height:65px; }
     #vvip-submit-turnstile { min-height:65px; margin-top:14px; }
     label { display:block; color:var(--muted); font-size:12px; font-weight:700; }
@@ -182,7 +193,16 @@
 
     <section class="panel">
       <form id="vvip-member-form" class="member-form">
-        <label for="vvip-email">登記的 Email<input id="vvip-email" type="email" autocomplete="email" maxlength="254" required></label>
+        <section id="vvip-line-entry" class="line-entry" aria-labelledby="vvip-line-title" hidden>
+          <div role="status" aria-live="polite" aria-atomic="true">
+            <h3 id="vvip-line-title" tabindex="-1"></h3>
+            <p id="vvip-line-description"></p>
+          </div>
+          <button id="vvip-line-login" class="button" type="button" hidden>用 LINE 登入</button>
+          <button id="vvip-line-accept" class="button" type="button" aria-describedby="vvip-line-description" hidden>接受邀請並綁定 LINE</button>
+          <button id="vvip-line-back" class="button secondary" type="button" hidden>改用 Email 登入</button>
+        </section>
+        <label id="vvip-email-label" for="vvip-email">登記的 Email<input id="vvip-email" type="email" autocomplete="email" maxlength="254" required></label>
         <label id="vvip-code-label" for="vvip-code" hidden>六位數驗證碼<input id="vvip-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
         <button id="vvip-lookup" class="button" type="submit">寄送驗證碼</button>
         <div id="vvip-lookup-turnstile" aria-label="人機驗證"></div>
@@ -191,7 +211,7 @@
           <button id="vvip-change" class="button secondary" type="button" hidden>重新驗證或切換 Email</button>
         </div>
       </form>
-      <p class="helper">新年度名單啟用後，受邀並完成加入的會員才能收到驗證碼。若尚未開放，請等候社群公告。<a class="member-help" href="https://line.me/R/oaMessage/%40sherryaerial/?VVIP%20%E5%8D%94%E5%8A%A9" target="_blank" rel="noopener noreferrer">聯絡官方 LINE</a></p>
+      <p class="helper"><span id="vvip-auth-help">已開通的會員可用登記的 Email 登入。</span> 如需協助，請<a class="member-help" href="https://line.me/R/oaMessage/%40sherryaerial/?VVIP%20%E5%8D%94%E5%8A%A9" target="_blank" rel="noopener noreferrer">聯絡官方 LINE</a>。</p>
     </section>
 
     <div id="vvip-notice" class="notice" role="status" aria-live="polite"></div>
@@ -211,7 +231,9 @@
     </section>
   </main>
   <script>
+    const VVIP_LIFF_ID = '2013513796-5rWWo6Fx';
     const VVIP_ROUTES = {
+      vvipLineAccess: { method: "POST", path: "/api/vvip/line", protected: true },
       requestVvipCode: { method: "POST", path: "/api/vvip/code", protected: true },
       getVvipSelection: { method: "POST", path: "/api/vvip/selection", protected: true },
       submitVvipSelection: { method: "POST", path: "/api/vvip/submit", protected: true },
@@ -228,6 +250,7 @@
     let lookupRevision = 0;
     let submitting = false;
     let sessionTimer = null;
+    const lineEntry = { ready:false, failed:false, mode:"email", joinToken:"", busy:false };
 
     function escapeHtml(value) { return String(value == null ? "" : value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"); }
     function showNotice(message, type = "") { const el = byId("vvip-notice"); el.textContent = message; el.className = `notice visible ${type}`; }
@@ -246,7 +269,7 @@
       const token = String(turnstileToken || "").trim();
       if (route.protected && !token) throw new Error("請先完成人機驗證。");
       const url = new URL(gatewayUrl + route.path);
-      const request = { method: route.method, redirect: "error", cache: "no-store", credentials: "omit" };
+      const request = { method: route.method, redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" };
       if (route.method === "POST") {
         request.headers = { "Content-Type": "application/json;charset=UTF-8" };
         request.body = JSON.stringify({ ...params, turnstileToken: token });
@@ -267,7 +290,12 @@
         return deskWidgetId;
       }
       if (kind === "lookup") {
-        if (lookupTurnstileWidgetId === null) lookupTurnstileWidgetId = globalThis.turnstile.render("#vvip-lookup-turnstile", { sitekey: siteKey, action: "vvip_selection_lookup", theme: "auto" });
+        if (lookupTurnstileWidgetId === null) lookupTurnstileWidgetId = globalThis.turnstile.render("#vvip-lookup-turnstile", {
+          sitekey: siteKey, action: "vvip_selection_lookup", theme: "auto",
+          size: globalThis.innerWidth < 390 ? "compact" : "flexible",
+          callback: token => { if (lineEntry.mode === "checking") accessVvipLine(false, token); },
+          "error-callback": lineChallengeFailed, "timeout-callback": lineChallengeFailed
+        });
         return lookupTurnstileWidgetId;
       }
       if (submitTurnstileWidgetId === null) submitTurnstileWidgetId = globalThis.turnstile.render("#vvip-submit-turnstile", { sitekey: siteKey, action: "vvip_selection_submit", theme: "auto" });
@@ -277,6 +305,183 @@
     function resetVvipTurnstile(kind) { const id = kind === "lookup" ? lookupTurnstileWidgetId : submitTurnstileWidgetId; if (id !== null && globalThis.turnstile && typeof globalThis.turnstile.reset === "function") globalThis.turnstile.reset(id); }
     function initVvipTurnstile() { try { ensureVvipTurnstile("lookup"); ensureVvipTurnstile("submit"); } catch (_error) {} }
     globalThis.onSherryVvipTurnstileLoad = initVvipTurnstile;
+
+    function lineChallengeFailed() {
+      if (lineEntry.mode === "checking" && !lineEntry.busy) {
+        showLineStep("email");
+        showNotice("人機驗證尚未完成，請稍後再按「用 LINE 登入」。", "error");
+      }
+    }
+
+    // Only the explicit confirmation can exchange this short-lived ticket.
+    // It must never become a membership session or be placed in a link.
+    function showLineStep(mode, data = {}) {
+      const invite = mode === "invite", confirming = mode === "confirm", checking = mode === "checking";
+      const email = mode === "email" || invite, member = mode === "member";
+      lineEntry.mode = mode;
+      lineEntry.joinToken = confirming ? data.joinToken : "";
+      const visible = !member && (mode !== "email" || (lineEntry.ready || lineEntry.failed) && !state.email);
+      byId("vvip-line-entry").hidden = !visible;
+      byId("vvip-email-label").hidden = byId("vvip-email").disabled = !email && !(member && state.email);
+      byId("vvip-lookup").hidden = !email && !member;
+      byId("vvip-line-login").hidden = !visible || !["email","waiting"].includes(mode);
+      byId("vvip-line-accept").hidden = !confirming;
+      byId("vvip-line-back").hidden = !checking && !confirming && (!invite || !!state.email);
+      byId("vvip-line-back").classList.toggle("email-only", invite);
+      byId("vvip-line-back").textContent = confirming ? (data.renewal ? "稍後再決定" : "暫不綁定") :
+        invite ? "已是會員，只用 Email 登入" : "改用 Email 登入";
+      byId("vvip-line-login").textContent = lineEntry.failed ? "重新連接 LINE" : mode === "waiting" ? "重新查詢" : "用 LINE 登入";
+      byId("vvip-line-accept").textContent = data.renewal ? "接受邀請" : data.accepted ? "綁定 LINE" : "接受邀請並綁定 LINE";
+      const lead = document.querySelector?.(".lead");
+      if (lead) lead.hidden = visible;
+      if (!visible) return;
+      const steps = {
+        email: lineEntry.failed ? ["LINE 連線未完成", "請重新連接 LINE，或從教室提供的 VVIP 專屬連結再次進入。"] :
+          ["VVIP 會員登入", "首次加入請先用 LINE 登入，再驗證教室登記的 Email。已綁定的會員可直接登入。"],
+        checking: ["正在確認 LINE 帳號", "若畫面出現人機驗證，請先完成驗證。"],
+        invite: state.email ? ["查看信箱 · 輸入驗證碼", "若此 Email 已登記，您會收到六位數驗證碼，請在 10 分鐘內輸入。若未收到，請檢查垃圾郵件。"] :
+          ["首次綁定 · 驗證 Email", "請輸入在教室登記的 Email。驗證後，再由您決定是否綁定目前的 LINE 帳號。"],
+        confirm: data.renewal ? [data.year + " 年 VVIP · 確認加入",
+          "您的 LINE 已綁定。若您要加入 " + data.year + " 年度 VVIP，請按「接受邀請」，不用再次驗證 Email。"] :
+          [data.year + " 年 VVIP · " + (data.accepted ? "確認綁定" : "確認加入"),
+          "請確認目前登入的是您本人的 LINE。綁定後，使用同一個 LINE 帳號開啟專屬連結，就能自動登入並查看個人福利。"],
+        waiting: [data.year + " 年 VVIP · 已完成綁定", "您已接受邀請。待教室開放本年度福利後，再從同一個連結進入即可。"]
+      };
+      [byId("vvip-line-title").textContent, byId("vvip-line-description").textContent] = steps[mode];
+      if (confirming || mode === "waiting") byId("vvip-line-title").focus();
+    }
+
+    function showLineResult(data, op) {
+      if (op === "login" && data?.entry === "unlinked") {
+        showLineStep("invite");
+        return;
+      }
+      const validYear = ["number","string"].includes(typeof data?.year) && /^20\d\d$/.test(String(data.year));
+      const renewal = op === "login" && data?.accepted === false;
+      if ((op === "verify" || renewal) && data?.entry === "confirm" && validYear && typeof data.accepted === "boolean" &&
+          typeof data.joinToken === "string" && /^[0-9a-f]{64}$/.test(data.joinToken) && !data.sessionToken) {
+        if (!lineEntry.ready || !globalThis.liff?.isLoggedIn() || !globalThis.liff.getIDToken()) {
+          endVvipSession("請從教室提供的 VVIP 專屬連結重新進入，用 LINE 登入後再綁定。");
+          return;
+        }
+        endVvipSession();
+        showLineStep("confirm", { ...data, renewal });
+        sessionTimer = globalThis.setTimeout?.(() => endVvipSession("綁定時間已到，請重新登入。"), 5*60*1000);
+        return;
+      }
+      if (op !== "verify" && data?.entry === "waiting" && validYear) {
+        endVvipSession();
+        showLineStep("waiting", data);
+        return;
+      }
+      if (op === "verify" || data?.entry || data?.joinToken) throw new Error("請重新驗證。");
+      showMemberSelection(data, false);
+    }
+
+    function memberReturnPath() {
+      const pane = entryPane();
+      return location.pathname + (pane ? "#" + pane : "");
+    }
+    async function accessVvipLine(accept, challenge = "") {
+      if (lineEntry.failed && !accept && !challenge && lineEntry.mode === "email" && !state.email) {
+        location.replace(location.origin + memberReturnPath());
+        return;
+      }
+      if (!lineEntry.ready || lineEntry.busy || state.sessionToken || submitting || desk.pending) return;
+      if (accept ? lineEntry.mode !== "confirm" || !lineEntry.joinToken :
+          !["email","checking","waiting"].includes(lineEntry.mode) || state.email || byId("vvip-lookup").disabled) return;
+      const revision = ++lookupRevision;
+      let consumed = false;
+      lineEntry.busy = true;
+      byId("vvip-line-login").disabled = byId("vvip-line-accept").disabled = true;
+      clearNotice();
+      try {
+        const liff = globalThis.liff;
+        if (!liff.isLoggedIn()) {
+          if (accept || challenge || liff.isInClient()) throw new Error();
+          await liff.login({ redirectUri: location.origin + memberReturnPath() });
+          return;
+        }
+        const idToken = liff.getIDToken();
+        if (!idToken) throw new Error();
+        const token = challenge || getVvipTurnstileToken("lookup");
+        if (!token) {
+          showNotice("請先完成人機驗證，再按一次。");
+          return;
+        }
+        const params = accept ? { op:"accept", idToken, joinToken:lineEntry.joinToken, confirmed:true } : { op:"login", idToken };
+        if (!accept) showLineStep("checking");
+        else byId("vvip-line-back").disabled = true;
+        showNotice(accept ? "正在確認綁定，請稍候。" : "正在查詢會員資格，請稍候。");
+        consumed = true;
+        const data = await callVvipApi("vvipLineAccess", params, token);
+        if (revision !== lookupRevision) return;
+        clearNotice();
+        showLineResult(data, params.op);
+      } catch (_error) {
+        if (revision === lookupRevision) endVvipSession(accept ?
+          "尚未確認綁定結果，請再用 LINE 登入查詢。若仍有問題，請聯絡官方 LINE。" :
+          "暫時無法確認 LINE 帳號，請從 VVIP 專屬連結重新進入。已開通會員也可用 Email 登入。");
+      } finally {
+        if (revision === lookupRevision) {
+          lineEntry.busy = false;
+          byId("vvip-line-login").disabled = byId("vvip-line-accept").disabled = false;
+          if (consumed) resetVvipTurnstile("lookup");
+        }
+      }
+    }
+
+    function loadVvipLineSdk() {
+      return new Promise((resolve, reject) => {
+        const timer = globalThis.setTimeout?.(reject, 15000);
+        const init = async () => {
+          try {
+            await globalThis.liff.init({ liffId: VVIP_LIFF_ID });
+            resolve();
+          } catch (_error) { reject(); }
+          finally { globalThis.clearTimeout?.(timer); }
+        };
+        if (globalThis.liff) return init();
+        const sdk = document.createElement("script");
+        sdk.referrerPolicy = "no-referrer";
+        sdk.src = "https://static.line-scdn.net/liff/edge/2/sdk.js";
+        sdk.onload = init;
+        sdk.onerror = () => { globalThis.clearTimeout?.(timer); reject(); };
+        document.head.appendChild(sdk);
+      });
+    }
+
+    async function initMemberAccess() {
+      if (!document.createElement) return;
+      const revision = lookupRevision;
+      if (VVIP_LIFF_ID && location.protocol === "https:") {
+        byId("vvip-auth-help").textContent = "首次加入請使用教室提供的 VVIP 專屬連結。已開通的會員也可用 Email 登入。";
+        showLineStep("checking");
+        try {
+          await loadVvipLineSdk();
+          lineEntry.ready = true;
+          if (revision === lookupRevision) showLineStep(globalThis.liff.isLoggedIn() ? "checking" : "email");
+        } catch (_error) {
+          lineEntry.ready = false;
+          lineEntry.failed = true;
+          if (revision === lookupRevision) endVvipSession();
+        }
+      }
+      // Let LIFF consume its redirect before loading the challenge provider.
+      if (location.search || (location.hash && !entryPane())) history.replaceState(null, "", memberReturnPath());
+      if (!globalThis.turnstile) {
+        const script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSherryVvipTurnstileLoad&render=explicit";
+        script.onerror = () => endVvipSession("人機驗證無法載入，請重新整理頁面。");
+        document.head.appendChild(script);
+      } else {
+        initVvipTurnstile();
+        if (lineEntry.mode === "checking") {
+          const token = getVvipTurnstileToken("lookup");
+          if (token) await accessVvipLine(false, token);
+        }
+      }
+    }
 
     function clearPersonalView() {
       Object.assign(desk, { pane:"", view:null, pending:false, uncertain:false });
@@ -306,6 +511,10 @@
       clearPersonalView();
       state.email = "";
       state.sessionToken = "";
+      lineEntry.busy = false;
+      for (const id of ["vvip-line-login","vvip-line-accept","vvip-line-back"]) byId(id).disabled = false;
+      showLineStep("email");
+      byId("vvip-change").textContent = "重新驗證或切換 Email";
       submitting = false;
       byId("vvip-email").readOnly = false;
       byId("vvip-email").value = "";
@@ -765,14 +974,48 @@
       renderCounter(); renderCourses(); renderSummary();
     }
 
+    function showMemberSelection(data, refresh) {
+      if (!data || data.entry || data.joinToken || typeof data.sessionToken !== "string" || !data.sessionToken) throw new Error("請重新驗證 Email。");
+      const pane = refresh ? desk.pane : entryPane();
+      const unresolved = refresh ? desk.uncertain : false;
+      clearPersonalView();
+      desk.uncertain = unresolved;
+      desk.pane = pane;
+      state.sessionToken = data.sessionToken;
+      if (!refresh) {
+        globalThis.clearTimeout?.(sessionTimer);
+        sessionTimer = globalThis.setTimeout?.(() => endVvipSession("驗證已到期，請重新登入。"), 30*60*1000);
+      }
+      byId("vvip-code").value = "";
+      byId("vvip-code").required = false;
+      byId("vvip-code-label").hidden = true;
+      byId("vvip-resend").hidden = true;
+      byId("vvip-lookup").textContent = "更新福利與課程";
+      byId("vvip-change").hidden = false;
+      byId("vvip-change").textContent = "登出會員";
+      showLineStep("member");
+      state.data = data;
+      state.selectedCalendarIds = new Set();
+      state.existingCalendarIds = new Set((selectionUnavailable(data) ? [] : data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
+      expandedVvipDates.clear();
+      renderWorkspace();
+      if (data.selectionEligible === false) showNotice(`${data.month} 優先選課資格尚未開通。`);
+      else if (data.selectionClosed) showNotice(`${data.month} 優先選課尚未開放或已截止。`);
+      else showNotice(`已載入 ${data.month} 課程。目前已累積 ${data.count} 堂。`, "success");
+      if (pane) byId("vvip-desk").scrollIntoView({block:"start"});
+    }
+
     async function lookupVvip(event, resend = false) {
       event.preventDefault();
       const button = byId("vvip-lookup");
-      if (submitting || desk.pending || button.disabled || (resend && state.sessionToken)) return;
+      if (lineEntry.busy || !["email","invite","member"].includes(lineEntry.mode) ||
+          submitting || desk.pending || button.disabled || (resend && state.sessionToken)) return;
       const revision = ++lookupRevision;
       const input = byId("vvip-email");
       const email = state.email || input.value.trim();
-      const requesting = !state.email || resend;
+      const requesting = !state.sessionToken && (!state.email || resend);
+      const invite = lineEntry.mode === "invite" && !state.sessionToken;
+      const identity = invite ? { email, invite:true } : { email };
       input.readOnly = true;
       byId("vvip-resend").disabled = true;
       button.disabled = true;
@@ -780,48 +1023,31 @@
       try {
         const token = getVvipTurnstileToken("lookup");
         if (requesting) {
-          await callVvipApi("requestVvipCode", { email }, token);
+          await callVvipApi("requestVvipCode", identity, token);
           if (revision !== lookupRevision) return;
           state.email = email;
+          showLineStep(invite ? "invite" : "email");
+          byId("vvip-code").value = "";
           byId("vvip-code-label").hidden = false;
           byId("vvip-code").required = true;
           byId("vvip-resend").hidden = false;
           byId("vvip-change").hidden = false;
-          button.textContent = "驗證並查看福利與課程";
-          showNotice("若此 Email 已登記，您會收到六位數驗證碼，10 分鐘內有效。若未收到，請檢查垃圾郵件或聯絡教室。");
+          button.textContent = invite ? "驗證 Email" : "驗證並查看福利與課程";
+          if (!invite) showNotice("若此 Email 已登記，您會收到六位數驗證碼，10 分鐘內有效。若未收到，請檢查垃圾郵件或聯絡教室。");
           byId("vvip-code").focus();
           return;
         }
-        const credentials = state.sessionToken ? { sessionToken: state.sessionToken } : { email, code: byId("vvip-code").value.trim() };
+        const credentials = state.sessionToken ? { sessionToken: state.sessionToken } : { ...identity, code: byId("vvip-code").value.trim() };
         const data = await callVvipApi("getVvipSelection", credentials, token);
         if (revision !== lookupRevision) return;
-        if (!data || typeof data.sessionToken !== "string" || !data.sessionToken) throw new Error("請重新驗證 Email。");
-        const pane = credentials.sessionToken ? desk.pane : entryPane();
-        const unresolved = credentials.sessionToken ? desk.uncertain : false;
-        clearPersonalView();
-        desk.uncertain = unresolved;
-        desk.pane = pane;
-        state.sessionToken = data.sessionToken;
-        if (!credentials.sessionToken) {
-          globalThis.clearTimeout?.(sessionTimer);
-          sessionTimer = globalThis.setTimeout?.(() => endVvipSession("驗證已到期，請重新驗證 Email。"), 30*60*1000);
-        }
-        byId("vvip-code").value = "";
-        byId("vvip-code").required = false;
-        byId("vvip-code-label").hidden = true;
-        byId("vvip-resend").hidden = true;
-        button.textContent = "更新福利與課程";
-        state.data = data;
-        state.selectedCalendarIds = new Set();
-        state.existingCalendarIds = new Set((selectionUnavailable(data) ? [] : data.selections || []).filter((item) => !isCancelledVvipCourse(item)).map((item) => item.calendarId));
-        expandedVvipDates.clear();
-        renderWorkspace();
-        if (data.selectionEligible === false) showNotice(`${data.month} 優先選課資格尚未開通。`);
-        else if (data.selectionClosed) showNotice(`${data.month} 優先選課尚未開放或已截止。`);
-        else showNotice(`已載入 ${data.month} 課程。目前已累積 ${data.count} 堂。`, "success");
-        if (pane) byId("vvip-desk").scrollIntoView({block:"start"});
+        if (invite) showLineResult(data, "verify");
+        else showMemberSelection(data, !!credentials.sessionToken);
       } catch (error) {
         if (revision !== lookupRevision) return;
+        if (invite) {
+          showNotice(requesting ? "請先完成人機驗證，稍後再試。" : "暫時無法驗證，請檢查驗證碼與有效時間，或聯絡官方 LINE。", "error");
+          return;
+        }
         if (state.sessionToken && /重新驗證|驗證已|未啟用|尚未開通|找不到 VVIP 名單|登入已|無效|資格已/.test(error.message || "")) {
           endVvipSession("請重新驗證 Email。"); return;
         }
@@ -925,8 +1151,11 @@
     byId("vvip-retry").addEventListener("click", () => byId("vvip-member-form").requestSubmit());
     byId("vvip-resend").addEventListener("click", (event) => lookupVvip(event, true));
     byId("vvip-change").addEventListener("click", () => { endVvipSession(); byId("vvip-email").focus(); });
+    byId("vvip-line-login").addEventListener("click", () => accessVvipLine(false));
+    byId("vvip-line-accept").addEventListener("click", () => accessVvipLine(true));
+    byId("vvip-line-back").addEventListener("click", () => { endVvipSession(); byId("vvip-email").focus(); });
     globalThis.addEventListener?.("pagehide", () => endVvipSession());
+    initMemberAccess().catch(() => endVvipSession("會員驗證暫時無法使用，請重新整理頁面。"));
   </script>
-  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onSherryVvipTurnstileLoad&amp;render=explicit" async defer></script>
 </body>
 </html>
